@@ -1,0 +1,124 @@
+#!/usr/bin/env python3
+"""Insert Phase 4 static verdicts into a test-case file — the mechanics by script, not by a sub-agent.
+
+Measured before: a separate sub-agent did the insertion in four runs — 25-48 editor calls each, with no judgement.
+Verdicts are produced by the main session or a verdict sub-agent (brief: references/roles/briefs.md, Phase 4); they
+arrive here as a file where every verdict sits under the heading of its case:
+
+    ### TC-1.2
+    **Static verdict:** 🟡 Partly — the runtime part live
+      • Why: …
+      • Action: …
+
+The verdict goes to the end of the case section `### TC-…` in the test-case file — before the `---` separator when
+one closes the section. A case that already has `**Static verdict:**` is not touched (reported as "already had"); a
+reference stub with `Deferred reason:` is not touched either (Phase 4 Step 1 leaves them as they are; the Phase 5
+close-out check `check-tc-verdicts.py` counts them as closed too).
+
+  insert-static-verdicts.py TC_FILE VERDICTS_FILE [VERDICTS_FILE ...] [--dry-run]
+
+Prints (JSON): inserted · already had · deferred · verdicts without a case in the file (names) · cases without a
+verdict after the insertion (names). A verdict without a case, a case without a verdict, or a verdict block that does
+not start with `**Static verdict:**` is a violation (exit 2): completeness by names, not by a number.
+The edit is idempotent: running it again inserts nothing.
+
+Exit codes: 0 complete · 2 violation (see above) · 4 TC file or verdicts file missing · 64 usage error.
+This script needs no config file.
+"""
+from __future__ import annotations
+
+import re
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import _common  # noqa: E402
+
+HEAD = re.compile(r"^### (TC-[^\s:—]+)")
+END = re.compile(r"^#{2,3} ")
+
+
+def verdicts(paths):
+    out, cur = {}, None
+    for p in paths:
+        for line in _common.read_text(p, "verdicts file").split("\n"):
+            m = HEAD.match(line)
+            if m:
+                cur = m.group(1).rstrip(".")
+                out[cur] = []
+            elif END.match(line):
+                cur = None
+            elif cur:
+                out[cur].append(line)
+    # The `---` the verdict writer put between blocks already exists between cases in the TC file — do not duplicate.
+    clean = lambda v: re.sub(r"(?:\n\s*---\s*)+$", "", "\n".join(v).strip()).strip()
+    return {k: clean(v) for k, v in out.items() if clean(v)}
+
+
+def main(argv):
+    _, argv = _common.split_config_arg(argv)
+    ap = _common.make_parser("insert-static-verdicts.py", __doc__,
+                             "insert-static-verdicts.py TC_FILE VERDICTS_FILE [VERDICTS_FILE ...] [--dry-run]")
+    ap.add_argument("tc_file", metavar="TC_FILE")
+    ap.add_argument("verdict_files", nargs="+", metavar="VERDICTS_FILE")
+    ap.add_argument("--dry-run", action="store_true", help="report only; do not modify the file")
+    a = ap.parse_args(argv)
+    tc, vfiles = a.tc_file, a.verdict_files
+    V = verdicts(vfiles)
+    bad_form = [k for k, v in V.items() if not v.startswith("**Static verdict:**")]
+    lines = _common.read_text(tc, "test-case file").split("\n")
+    starts = [(i, HEAD.match(l).group(1).rstrip(".")) for i, l in enumerate(lines) if HEAD.match(l)]
+    out, pos, done, had, without, deferred = [], 0, [], [], [], []
+    for n, (s, tid) in enumerate(starts):
+        e = s + 1
+        while e < len(lines) and not END.match(lines[e]):
+            e += 1
+        out += lines[pos:s]
+        sec = lines[s:e]
+        has = any("**Static verdict:**" in l for l in sec)
+        if not has and any("Deferred reason:" in l for l in sec) and tid not in V:
+            deferred.append(tid)
+            out += sec
+            pos = e
+            continue
+        if tid in V and not has and tid not in bad_form:
+            j = len(sec)
+            while j > 1 and not sec[j - 1].strip():
+                j -= 1
+            if j > 1 and sec[j - 1].strip() == "---":
+                k = j - 1
+                while k > 1 and not sec[k - 1].strip():
+                    k -= 1
+                sec = sec[:k] + ["", "", V[tid], ""] + sec[j - 1:]
+            else:
+                sec = sec[:j] + ["", "", V[tid], ""] + sec[j:]
+            done.append(tid)
+        elif has:
+            had.append(tid)
+        else:
+            without.append(tid)
+        out += sec
+        pos = e
+    out += lines[pos:]
+    names = {t for _, t in starts}
+    orphan = sorted(set(V) - names)
+    violations = []
+    if bad_form:
+        violations.append(f"block does not start with `**Static verdict:**` (not inserted): {', '.join(sorted(bad_form))}")
+    if orphan:
+        violations.append(f"verdict without a case in the file: {', '.join(orphan)}")
+    if without:
+        violations.append(f"cases without a verdict: {', '.join(without)}")
+    _common.info(f"source: `### TC-…` sections in {tc}; verdicts — `### TC-…` in {', '.join(vfiles)}")
+    _common.info(f"inserted: {len(done)} · already had: {len(had)} · deferred (Deferred reason): {len(deferred)} "
+                 f"· cases in file: {len(starts)}")
+    if not a.dry_run and done:
+        Path(tc).write_text("\n".join(out), encoding="utf-8")
+    elif a.dry_run:
+        _common.info("(--dry-run: the file was not changed)")
+    return _common.verdict("insert-static-verdicts", violations, inserted=done, already_had=had, deferred=deferred,
+                           cases=len(starts), dry_run=a.dry_run, file=tc)
+
+
+if __name__ == "__main__":
+    _common.run(main)

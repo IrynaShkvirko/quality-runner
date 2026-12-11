@@ -1,0 +1,14 @@
+{
+  "name": "qa-feature-flow",
+  "owner": {
+    "name": "Iryna Shkvirko"
+  },
+  "description": "Marketplace for the qa-feature-flow plugin.",
+  "plugins": [
+    {
+      "name": "qa-feature-flow",
+      "source": "./",
+      "description": "Phase-gated QA workflow for one feature."
+    }
+  ]
+}

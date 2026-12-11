@@ -1,0 +1,26 @@
+name: Adapter request
+description: Ask for (or offer) an adapter for another agent.
+labels: [adapter]
+body:
+  - type: input
+    id: agent
+    attributes:
+      label: Agent and version
+    validations:
+      required: true
+  - type: textarea
+    id: capabilities
+    attributes:
+      label: What the agent offers
+      description: >-
+        Hooks (which events, can they block?), sub-agents, a session id, a shell. Links to the agent's official
+        docs. adapters/PORTING.md lists what the method needs (C1–C11).
+    validations:
+      required: true
+  - type: dropdown
+    id: help
+    attributes:
+      label: Can you run a live test in that agent?
+      options: ["Yes", "No"]
+    validations:
+      required: true

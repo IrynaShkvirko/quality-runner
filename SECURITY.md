@@ -1,0 +1,61 @@
+# Security
+
+## What the package runs on your machine
+
+The Claude Code plugin registers hooks ([`hooks/hooks.json`](hooks/hooks.json)) on ten agent events. Each hook is a
+`python3` process that reads one JSON payload from the agent on stdin, runs a gate script from
+`skills/qa-feature-flow/scripts/` and answers on stdout. The Codex and Cursor adapters run the same scripts from their
+own hook files. In Claude Code a tool call starts one such process before it (`normalize.py pre` runs every
+pre-action gate) and one or two after it.
+
+- **Only in a feature-flow project.** Every hook first looks for `feature-flow.toml` (from the session's folder
+  upward, and up to three levels down). Without one it exits at once and does nothing else.
+- **No network.** The hooks and scripts make no network calls and send nothing anywhere. They use the Python
+  standard library only; nothing is downloaded or installed.
+- **No secrets in the config.** `feature-flow.toml` holds only the names of the files and variables that hold
+  secrets. The scripts do not read those files; the agent reads them when a phase needs a login.
+
+## What the hooks read
+
+- The hook payload from the agent (tool name and input, session id, working directory, transcript path).
+- `feature-flow.toml` and the QA files it points to: run journals, feature notes, test cases, gate markers.
+- The agent's session transcript (Claude Code: `~/.claude/projects/…/*.jsonl`), on `Stop`, `PostCompact` and
+  `SessionEnd`, to measure context size and read the last message of a turn; `transcript.py` reads it on request.
+- Agent definitions (`.claude/agents/*.md`, `~/.claude/agents/*.md`), to check that a sub-agent has a model.
+
+## What the hooks write, and where
+
+| What | Where | In git? |
+|---|---|---|
+| Run events: sessions, prompts, turns, gates, sub-agents, commits | `~/.qa-feature-flow/run-events/<session>.jsonl` (machine-local buffer) | no |
+| The same events, once a session writes a run journal | `<qa.runs>/<run>.events.jsonl` beside the journal | **yes**, committed at every gate |
+| Gate state (stop-gate counters, skeptic packets, adapter offsets) | `~/.qa-feature-flow/` (`QA_FEATURE_FLOW_HOME` moves it) | no |
+| Full output of tools whose output is capped (`guards.output_cap_tool_patterns`, off by default) | `<qa.root>/.tool-output/` | not by the package; add it to `.gitignore` if you do not want it committed |
+
+**`{run}.events.jsonl` is committed and contains:** the host name and the working directory of each session, branch
+names, session ids, sub-agent descriptions, commit subjects, an excerpt (≤ 200 characters) of each human message, and
+the tail (≤ 240 characters) of the agent's last message in a turn. Tool output and file contents are not stored. If
+your QA repository is public, the host name and home-folder paths reach the public; keep the repository private or
+remove those fields before publishing.
+
+The skill itself (not the hooks) writes the QA artifacts you asked for — notes, test cases, journals, bug drafts — into
+the folders named in `feature-flow.toml`, and commits them at the gates.
+
+## What the agent does
+
+The hooks only check and record. The agent that runs the skill reads your code, runs commands (`git`, `python3`,
+`curl` and whatever channels you configure) and may drive a browser or a device on the environments you list in
+`feature-flow.toml`. Production environments default to `live_allowed = no` and `write_allowed = no`. Review the
+permissions you grant to the agent as you would for any coding agent.
+
+## Reporting a vulnerability
+
+Please report it privately. Preferred: GitHub private vulnerability reporting — the repository's **Security** tab →
+**Report a vulnerability** (if the button is not there, the maintainer has not enabled it yet; use the fallback below).
+
+Fallback: open a minimal public issue titled "Security contact request" that says only that you have a security report
+and asks for a private way to send it. Put **no details** in the issue — no description, no steps, no affected
+component. The maintainer will answer with a private channel.
+
+Either way, include the package version, the agent and its version, and the steps to reproduce — in the private
+report, never in a public issue.

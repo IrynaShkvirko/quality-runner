@@ -1,0 +1,4 @@
+# Codex: start this skill only explicitly ($qa-feature-flow), the same as `disable-model-invocation: true` in SKILL.md.
+# https://learn.chatgpt.com/docs/build-skills ("Optional metadata")
+policy:
+  allow_implicit_invocation: false

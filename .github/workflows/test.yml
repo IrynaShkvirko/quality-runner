@@ -1,0 +1,35 @@
+name: test
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  unittest:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ["3.11", "3.12", "3.13"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+      - name: Manifests are valid JSON
+        run: |
+          for f in .claude-plugin/plugin.json .claude-plugin/marketplace.json .codex-plugin/plugin.json \
+                   .cursor-plugin/plugin.json hooks/hooks.json adapters/codex/hooks.json \
+                   adapters/cursor/hooks.json adapters/cursor/hooks.plugin.json; do
+            python -m json.tool "$f" > /dev/null || { echo "invalid JSON: $f"; exit 1; }
+          done
+      - name: Manifest consistency and config contract
+        run: |
+          python -m unittest discover -v -s tests -p "test_manifests.py"
+          python -m unittest discover -v -s tests -p "test_config_contract.py"
+      - name: Unit tests
+        run: python -m unittest discover -s tests

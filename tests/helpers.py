@@ -1,0 +1,101 @@
+"""Shared helpers for the script tests (stdlib unittest only)."""
+from __future__ import annotations
+
+import atexit
+import json
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+# --- Test isolation ------------------------------------------------------------------------------------------
+# The scripts keep machine-local state under $HOME (~/.qa-feature-flow: stop-gate counters, skeptic packets, run-event
+# buffers, adapter offsets) and read user-level Claude config (~/.claude/agents). A test run must neither write to nor
+# depend on the real home directory: parallel or repeated runs would share counters, and a user's own agent
+# definitions would change the results. Every test module imports this file first, so the whole process (and every
+# subprocess it starts) gets a throwaway HOME and none of the override variables a developer may have exported.
+REAL_HOME = os.path.expanduser("~")
+FAKE_HOME = tempfile.mkdtemp(prefix="qaff-test-home-")
+atexit.register(shutil.rmtree, FAKE_HOME, ignore_errors=True)
+for _v in ("QA_FEATURE_FLOW_CONFIG", "QA_RUN_EVENTS_DIR", "QA_STOP_GATE_STATE", "QA_SKEPTIC_DIR", "QA_HYGIENE_STATE",
+           "QA_CLAUDE_PROJECTS", "QA_FEATURE_FLOW_SKILL_MD", "CLAUDE_PLUGIN_ROOT", "CLAUDE_PROJECT_DIR"):
+    os.environ.pop(_v, None)
+os.environ["HOME"] = FAKE_HOME
+os.environ["QA_FEATURE_FLOW_HOME"] = str(Path(FAKE_HOME) / ".qa-feature-flow")
+os.environ["GIT_CONFIG_GLOBAL"] = os.devnull     # no user gitconfig either (tests pass -c user.* where they commit)
+
+
+
+def real_state_files() -> dict:
+    """Files under the REAL ~/.qa-feature-flow whose names are test-style session ids (sess-*): path -> (mtime, size)."""
+    out = {}
+    root = Path(REAL_HOME) / ".qa-feature-flow"
+    if root.is_dir():
+        for p in root.rglob("sess-*"):
+            try:
+                st = p.stat()
+                out[str(p)] = (st.st_mtime_ns, st.st_size)
+            except OSError:
+                pass
+    return out
+
+
+REAL_STATE_AT_START = real_state_files()
+
+REPO = Path(__file__).resolve().parents[1]
+SCRIPTS = REPO / "skills" / "qa-feature-flow" / "scripts"
+FIXTURES = Path(__file__).resolve().parent / "fixtures"
+
+BASE_TOML = """\
+[project]
+name = "demo"
+language = "en"
+
+[qa]
+root = "qa-work"
+"""
+
+
+def make_project(tmpdir: str | os.PathLike, toml_extra: str = "", toml_base: str = BASE_TOML) -> Path:
+    """Create a minimal project with feature-flow.toml in ``tmpdir`` and return its path."""
+    root = Path(tmpdir)
+    (root / "feature-flow.toml").write_text(toml_base + toml_extra, encoding="utf-8")
+    return root
+
+
+def run_script(name: str, args: list[str] | None = None, stdin: str | dict | None = None,
+               cwd: str | os.PathLike | None = None, env: dict | None = None) -> tuple[int, str, str]:
+    """Run ``scripts/<name>`` and return (exit code, stdout, stderr). ``stdin`` dicts are JSON-encoded."""
+    e = dict(os.environ)
+    e.pop("QA_FEATURE_FLOW_CONFIG", None)
+    e["PYTHONDONTWRITEBYTECODE"] = "1"
+    e.update(env or {})
+    if isinstance(stdin, (dict, list)):
+        stdin = json.dumps(stdin)
+    p = subprocess.run([sys.executable, str(SCRIPTS / name), *(args or [])], input=stdin or "", capture_output=True,
+                       text=True, cwd=str(cwd) if cwd else None, env=e, timeout=120)
+    return p.returncode, p.stdout, p.stderr
+
+
+def write(path: str | os.PathLike, text: str) -> Path:
+    p = Path(path)
+    p.parent.mkdir(parents=True, exist_ok=True)
+    p.write_text(text, encoding="utf-8")
+    return p
+
+
+class TempProject:
+    """Context manager: temp dir with feature-flow.toml; ``.root`` is the project path."""
+
+    def __init__(self, toml_extra: str = ""):
+        self.toml_extra = toml_extra
+
+    def __enter__(self):
+        self._td = tempfile.TemporaryDirectory()
+        self.root = make_project(os.path.realpath(self._td.name), self.toml_extra)
+        return self
+
+    def __exit__(self, *a):
+        self._td.cleanup()

@@ -1,0 +1,28 @@
+# Fixtures for blocked-claim-gate.py. P = a claim that must be caught; N = text that must pass.
+# English
+P|iOS is unavailable right now: xcrun simctl fails, so I will verify on Android only.
+P|The dedup check is impossible - the tracker MCP is not authorized.
+P|I cannot verify the permission cases because I cannot switch the role in the browser.
+P|A human login is needed here, so the run is blocked until the browser session is reconnected.
+P|To prove the live scheduler on stage I suggest waiting 5 hours.
+P|The device is busy with another run, I recommend waiting for a window.
+P|Maestro is unavailable, so the mobile cards are deferred.
+P|I am unable to log in as the admin role, the token has expired.
+# Ukrainian (COMPAT)
+P|iOS зараз недоступний: xcrun simctl падає, тож веду лише на Android.
+P|Дедуп проти трекера неможливий: MCP не авторизований.
+P|Пауза: тут потрібен людський вхід Admin — перемкнути роль у браузері сам я не можу.
+# --- negative control ---
+N|iOS is unavailable right now.\nattempt: `check-platform ios` -> simctl: unable to find utility "simctl", DEVELOPER_DIR is empty.
+N|The iOS axis is not run on this machine.\nbasis: setup note "machine roles" - Linux does not run iOS.
+N|The Delete button is unavailable for the User role - expected per the permissions matrix.
+N|Permissions on the geo fields are unavailable on dev as well, where the columns exist.
+N|Phase 5 closed: all 8 cards done, failed: 0.
+N|| TC-3.2 | User (+04) | Playwright | blocked-env · env: web/dev · gitSha 1a2c6fd4 |
+N|The owner reminded me of the rule: "channel unavailable" is valid only after every fallback.
+N|Returning through the scanner is impossible on the phone altogether (BUG-K) - a product defect.
+N|The run is closed, everything is committed and pushed.
+N|The iOS axis was deferred for lack of time: the regression crowded it out, we will come back on 2026-11-02.
+N|The tracker answered 503 twice, so I switched to the file export.
+N|Інструмент відповів, тож проблем немає. Кнопка Delete недоступна для ролі User.
+N|iOS недоступний.\nспроба: `check-platform ios` → simctl: не знайдено.

@@ -1,0 +1,154 @@
+import json
+import os
+import subprocess
+import sys
+import tempfile
+import time
+import unittest
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from helpers import REPO, make_project, write  # noqa: E402
+
+SCRIPT = REPO / "adapters" / "claude-code" / "agent-model-guard.py"
+ON = '\n[guards]\nrequire_agent_model = "yes"\n'
+
+
+def A(**kw):
+    return {"tool_name": "Agent", "tool_input": kw}
+
+
+class ModelGuard(unittest.TestCase):
+    def setUp(self):
+        self._td = tempfile.TemporaryDirectory()
+        self.d = Path(self._td.name).resolve()
+        (self.d / "p").mkdir()
+        self.root = make_project(self.d / "p", ON)
+        self.home = self.d / "home"
+        (self.home / ".claude/agents").mkdir(parents=True)
+        self.plugin = self.d / "plugin"
+        (self.plugin / "agents").mkdir(parents=True)
+        (self.plugin / "skills").symlink_to(REPO / "skills")      # scripts are found through the plugin root
+        pa = self.root / ".claude/agents"
+        write(pa / "Explore.md", "---\nname: Explore\nmodel: sonnet\n---\nbody\n")
+        write(pa / "nomodel.md", "---\nname: nomodel\ndescription: x\n---\nmodel: opus in the body does not count\n")
+        write(pa / "shadow.md", "---\nname: shadow\n---\n")
+        write(self.home / ".claude/agents/shadow.md", "---\nname: shadow\nmodel: opus\n---\n")
+        write(self.home / ".claude/agents/useronly.md", "---\nname: useronly\nmodel: haiku\n---\n")
+        write(pa / "broken.md", "---\nname: broken\ndescription: Search. In the brief give\n  breadth: 'medium' - moderate\n"
+                                "model: sonnet\n---\n")
+        write(pa / "nested.md", "---\nname: nested\ndescription: Executor - `file:line`, no verdicts.\n"
+                                "tools: Bash, Read\nmcpServers:\n  - browser\n  - name: x\nmodel: sonnet\n---\n")
+        write(pa / "renamed-file.md", "---\nname: byname\nmodel: opus\n---\n")
+        write(pa / "crlf.md", "---\r\nname: crlf\r\ndescription: a # b\r\nmodel: sonnet\r\n---\r\n")
+        write(self.plugin / "agents/withmodel.md", "---\nname: withmodel\nmodel: sonnet\n---\n")
+        write(self.plugin / "agents/nomodel.md", "---\nname: nomodel\ndescription: z\n---\n")
+        self.old = write(self.d / "old.jsonl", "")
+        t0 = self.old.stat().st_mtime
+        os.utime(pa / "Explore.md", (t0 - 100, t0 - 100))
+        os.utime(pa / "nested.md", (t0 + 100, t0 + 100))
+
+    def tearDown(self):
+        self._td.cleanup()
+
+    def run_guard(self, payload, root=None, args=("hook",), env=None, raw=None):
+        root = root or self.root
+        payload = payload if raw is not None else {"cwd": str(root), **payload}
+        e = dict(os.environ, HOME=str(self.home), CLAUDE_PLUGIN_ROOT=str(self.plugin), CLAUDE_PROJECT_DIR=str(root))
+        e.pop("QA_FEATURE_FLOW_CONFIG", None)
+        e.update(env or {})
+        p = subprocess.run([sys.executable, str(SCRIPT), *args], input=raw if raw is not None else json.dumps(payload),
+                           capture_output=True, text=True, cwd=str(root), env=e)
+        return p.returncode, p.stdout, p.stderr
+
+    def deny(self, payload, **kw):
+        c, out, err = self.run_guard(payload, **kw)
+        self.assertEqual(c, 0, err)
+        return '"deny"' in out
+
+    def test_fixture_cases(self):
+        cases = [
+            ("general-purpose without a model", A(description="x", prompt="y"), True),
+            ("explicit general-purpose without a model", A(subagent_type="general-purpose", prompt="y"), True),
+            ("Plan without a model", A(subagent_type="Plan", prompt="y"), True),
+            ("empty model", A(subagent_type="general-purpose", model=" ", prompt="y"), True),
+            ("definition without model: (model: in the body)", A(subagent_type="nomodel", prompt="y"), True),
+            ("project definition without model: shadows the user one", A(subagent_type="shadow", prompt="y"), True),
+            ("plugin agent, call without a model, definition without one", A(subagent_type="plug:nomodel", prompt="y"), True),
+            ("plugin agent not found", A(subagent_type="plug:ghost", prompt="y"), True),
+            ("Task (old name) without a model", {"tool_name": "Task", "tool_input": {"prompt": "y"}}, True),
+            ("broken YAML with model:", A(subagent_type="broken", prompt="y"), True),
+            ("nested lists and file:line in a description", A(subagent_type="nested", prompt="y"), False),
+            ("general-purpose with a model", A(subagent_type="general-purpose", model="sonnet", prompt="y"), False),
+            ("plugin agent with a model in the call", A(subagent_type="plug:helper", model="opus", prompt="y"), False),
+            ("plugin agent whose definition has a model", A(subagent_type="plug:withmodel", prompt="y"), False),
+            ("Explore with the project definition", A(subagent_type="Explore", prompt="y"), False),
+            ("user definition with model:", A(subagent_type="useronly", prompt="y"), False),
+            ("fork", A(subagent_type="fork", prompt="y"), False),
+            ("definition by name:, file named otherwise", A(subagent_type="byname", prompt="y"), False),
+            ("CRLF and ' #' in a description", A(subagent_type="crlf", prompt="y"), False),
+            ("definition changed after the session start", {**A(subagent_type="nested", prompt="y"),
+                                                            "transcript_path": str(self.old)}, True),
+            ("definition older than the session", {**A(subagent_type="Explore", prompt="y"),
+                                                   "transcript_path": str(self.old)}, False),
+            ("no transcript - start time unknown", {**A(subagent_type="Explore", prompt="y"),
+                                                    "transcript_path": str(self.d / "none.jsonl")}, False),
+            ("another tool", {"tool_name": "Bash", "tool_input": {"command": "ls"}}, False),
+        ]
+        birth = hasattr(os.stat(self.old), "st_birthtime")
+        for name, p, want in cases:
+            if name == "definition changed after the session start" and not birth:
+                # No file birth time on this platform (Linux): the session start is unknown, so the guard cannot see
+                # a definition changed after it and allows the call (documented in adapters/claude-code/README.md).
+                want = False
+            self.assertEqual(self.deny(p), want, name)
+
+    def test_without_pyyaml_same_answers(self):
+        # The heuristic path: block `import yaml` through a sitecustomize-free trick (a stub package that raises).
+        stub = self.d / "stub"
+        write(stub / "yaml.py", "raise ImportError('blocked for the test')\n")
+        env = {"PYTHONPATH": str(stub)}
+        self.assertTrue(self.deny(A(subagent_type="broken", prompt="y"), env=env))
+        self.assertFalse(self.deny(A(subagent_type="nested", prompt="y"), env=env))
+        self.assertFalse(self.deny(A(subagent_type="crlf", prompt="y"), env=env))
+        self.assertTrue(self.deny(A(subagent_type="nomodel", prompt="y"), env=env))
+
+    def test_off_by_default(self):
+        with tempfile.TemporaryDirectory() as t:
+            root = make_project(Path(t).resolve())                      # require_agent_model not set
+            c, out, err = self.run_guard(A(prompt="y"), root=root)
+            self.assertEqual((c, out.strip()), (0, ""))
+            (Path(t) / "x").mkdir()
+            root2 = make_project(Path(t).resolve() / "x", '\n[guards]\nrequire_agent_model = "no"\n')
+            self.assertEqual(self.run_guard(A(prompt="y"), root=root2)[1].strip(), "")
+
+    def test_denial_is_permission_decision_json(self):
+        c, out, _ = self.run_guard(A(prompt="y"))
+        d = json.loads(out)["hookSpecificOutput"]
+        self.assertEqual((c, d["hookEventName"], d["permissionDecision"]), (0, "PreToolUse", "deny"))
+        self.assertIn("without an explicit model", d["permissionDecisionReason"])
+
+    def test_no_config_is_silent_zero(self):
+        with tempfile.TemporaryDirectory() as t:
+            c, out, err = self.run_guard(A(prompt="y"), root=Path(t).resolve())
+            self.assertEqual((c, out, err), (0, "", ""))
+
+    def test_bad_config_is_loud(self):
+        write(self.root / "feature-flow.toml", "= = nope")
+        c, _, err = self.run_guard(A(prompt="y"))
+        self.assertEqual(c, 3)
+
+    def test_unreadable_payload_is_error(self):
+        c, _, err = self.run_guard({}, raw="{nope")
+        self.assertEqual(c, 1)
+        self.assertIn("not a JSON", err)
+
+    def test_help_and_usage(self):
+        c, out, _ = self.run_guard({}, args=("--help",), raw="")
+        self.assertEqual(c, 0)
+        self.assertIn("exit codes", out)
+        self.assertEqual(self.run_guard({}, args=("bogus",), raw="")[0], 64)
+
+
+if __name__ == "__main__":
+    unittest.main()

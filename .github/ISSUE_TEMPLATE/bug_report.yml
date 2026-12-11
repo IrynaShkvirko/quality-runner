@@ -1,0 +1,50 @@
+name: Bug report
+description: A script, hook, adapter or method step does not do what the docs say.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Do not paste secrets, tokens, internal hostnames or customer data. For a security problem use
+        Security → Report a vulnerability instead (see SECURITY.md).
+  - type: input
+    id: version
+    attributes:
+      label: Package version
+      description: "`version` in .claude-plugin/plugin.json, or the tag you installed"
+      placeholder: "0.5.1"
+    validations:
+      required: true
+  - type: dropdown
+    id: agent
+    attributes:
+      label: Agent
+      options: [Claude Code (plugin), Claude Code (skill only), Codex, Cursor, Other / by hand]
+    validations:
+      required: true
+  - type: input
+    id: env
+    attributes:
+      label: Agent version, OS, Python
+      placeholder: "Claude Code 2.1.287 · macOS 15 · Python 3.12.3"
+    validations:
+      required: true
+  - type: input
+    id: phase
+    attributes:
+      label: Phase and script
+      placeholder: "Phase 3 · check-coverage-map.py"
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened and what you expected
+    validations:
+      required: true
+  - type: textarea
+    id: repro
+    attributes:
+      label: Steps to reproduce
+      description: The command line, its exit code and stderr. A minimal file that reproduces it helps most.
+      render: text
+    validations:
+      required: true

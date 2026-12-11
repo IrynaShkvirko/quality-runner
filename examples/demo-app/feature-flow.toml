@@ -1,0 +1,184 @@
+# feature-flow.toml for the qa-feature-flow demo (examples/demo-app).
+# make-history.sh copies it into the run folder, next to the orders-api repository.
+# Contract: skills/qa-feature-flow/references/config.md. Everything the demo cannot offer is "none" or "human".
+
+[project]
+name = "Orders demo"
+description = "A small orders service of a vehicle service shop: managers keep the order list, front-desk staff look it up."
+users = "shop managers (change orders), front-desk viewers (read only)"
+language = "en"
+terms = "order — a job for one vehicle; organization — one shop; CRM — the external system some orders are imported from"
+risk_defaults = "cross-organization data access"
+
+[repos]
+read_via = "direct"
+deployed_ref = "none"
+local_run = "yes"
+migrations_dir = "migrations"
+source_dir = "src"
+
+[[repos.list]]
+name = "orders-api"
+path = "./orders-api"
+role = "backend"
+stack = "Python 3.11 stdlib (http.server + sqlite3), static HTML/JS page"
+main_branch = "main"
+history = "full"
+
+[truth]
+api_spec = "none"
+permissions_matrix = "orders-api/docs/api.md"
+data_layer = "none"
+legacy_marker = "none"
+invariants = "none"
+ddl_extra = "none"
+
+[truth.validation]
+frontend = "orders-api/src/static/app.js"
+backend = "orders-api/src/routes_rename.py"
+
+# Order = priority on conflict.
+[[truth.sources]]
+name = "the ticket"
+path = "tickets/"
+describes = "what the business asked for"
+
+[[truth.sources]]
+name = "API documentation"
+path = "orders-api/docs/"
+describes = "roles, endpoints, rename rules"
+
+[[truth.sources]]
+name = "backend handlers"
+path = "orders-api/src/"
+describes = "implementation"
+
+[[truth.sources]]
+name = "migrations"
+path = "orders-api/migrations/"
+describes = "DDL, constraints"
+
+[tracker]
+kind = "none"
+prefix = "DEMO"
+read = "cat tickets/{id}.md"         # the demo's tickets are files in the run folder
+search = "none"
+create = "human"
+bug_template = "qa/templates/_BUG_REPORT_TEMPLATE.md"
+bug_language = "en"
+assignee_rule = "none"
+ticket_branch_pattern = "DEMO-[0-9]+"
+
+[envs]
+default = "local"
+org_scope = "multiple"               # two seeded organizations: North Garage, South Garage
+# A reset needs a restart: the running server keeps its open database, so `--reset-only` does not reach it.
+seed = "human"                       # stop the server, start it again: python3 orders-api/src/app.py --reset
+cleanup = "human"                    # the same restart with --reset
+
+[[envs.list]]
+name = "local"
+base_url = "http://127.0.0.1:8765"
+api_url = "http://127.0.0.1:8765/api"
+live_allowed = "yes"
+write_allowed = "yes"
+note = "started by hand: python3 orders-api/src/app.py --reset"
+
+[roles]
+secrets_file = ".env"
+app_role_source = "DB (users.role)"
+clean_accounts = "maria.manager@north.test, victor.viewer@north.test, sam.manager@south.test"
+
+[[roles.list]]
+role = "manager"
+can = "see and change the orders of their organization"
+account = "$DEMO_MANAGER_NORTH_TOKEN (North) / $DEMO_MANAGER_SOUTH_TOKEN (South)"
+
+[[roles.list]]
+role = "viewer"
+can = "see the orders of their organization"
+account = "$DEMO_VIEWER_NORTH_TOKEN"
+
+[channels]
+permissions = "none"
+email = "none"
+payments = "none"
+webhooks = "none"
+
+[channels.api]
+tool = "curl"
+auth = "Bearer"
+
+[channels.state]
+tool = "python3 orders-api/tools/query.py"
+write = "no"
+
+[channels.web]
+tool = "none"                        # with Playwright MCP added (demo README): "mcp__playwright__", and in
+                                     # [guards] device_tool_prefixes = ["mcp__playwright__"]
+login = "human"
+viewport = "1440x900"
+session_check = "none"
+role_switch = "in-session"
+inspect = "none"
+
+[channels.mobile]
+tool = "none"
+platforms = "android"
+devices = "none"
+build_source = "none"
+build_manifest = "none"
+login = "none"
+locators = "none"
+inspect = "none"
+device_up = "none"
+session_check = "none"
+flows_dir = "none"
+
+[qa]
+root = "qa"
+modules = "orders"
+feature_notes = "qa/feature-notes/{module}/{feature}.md"
+test_cases = "qa/test-cases/{module}/{type}-vX.Y.md"
+coverage_matrix = "qa/test-cases/{module}/coverage-matrix.md"
+runs = "qa/feature-flow/runs/"
+tags = "qa/test-cases/_TAGS.md"
+templates = "qa/templates/"
+security_backlog = "qa/security-backlog.md"
+no_ui_findings = "bug-with-oracle"   # a direct-request-only finding is a bug when the docs promise the refusal
+improvements = "qa/feature-flow/improvements.md"
+cheatsheets = "none"
+known_bugs = "none"
+executor_agent = "general"
+mobile_registry = "none"
+
+[git]
+main_branch = "main"
+worktree_per_session = "no"
+worktree_setup = "none"
+sync = "plain"
+commit_prefix = "none"
+product_branch_pattern = "none"
+product_flow = "main → local"
+
+[guards]
+stop_gate = "none"
+decision_list_check = "python3 <skill>/scripts/check-decision-list.py"
+coverage_matrix_gen = "none"
+doctor = "none"
+docs_drift = "none"
+parity_run = "none"
+env_lock = "none"
+env_overview = "none"
+locator_lookup = "none"
+geometry_check = "none"
+context_meter = "none"
+gesture_check = "none"
+# Phase 2 skeptic isolation: the code under test the skeptic may not read (cited files inside these prefixes).
+# Added after the sample run, which used an empty list and had to re-arm with --deny (see examples/sample-run).
+skeptic_zones_web = ["orders-api/src", "orders-api/migrations"]
+
+[meta]
+filled = "2026-11-07"
+by = "qa-feature-flow maintainers (demo)"
+sources = { "project.name" = "default", "repos.list" = "auto", "channels.api.tool" = "auto", "qa.root" = "default" }

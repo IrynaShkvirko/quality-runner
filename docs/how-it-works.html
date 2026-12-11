@@ -1,0 +1,600 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>qa-feature-flow — how it works</title>
+<style>
+  :root{
+    --bg: #0a111c;
+    --panel: #121d2c;
+    --panel-2: #101a28;
+    --border: #28374a;
+    --accent: #5aa7f5;
+    --accent-dim: #2d6cab;
+    --accent-bg: #16314f;
+    --text: #eaf1fb;
+    --text-dim: #9db1c7;
+    --text-faint: #5f7389;
+  }
+  *{box-sizing:border-box;}
+  body{
+    margin:0;
+    background:var(--bg);
+    color:var(--text);
+    font-family: -apple-system, "Inter", "Segoe UI", Helvetica, Arial, sans-serif;
+    padding: 44px 56px 90px;
+    font-size: 17px;
+  }
+  h1{
+    font-size: 42px;
+    font-weight: 800;
+    line-height: 1.22;
+    margin: 0 0 30px;
+    max-width: 1060px;
+  }
+
+  /* ---- layout: ladder rail on the left, content on the right ---- */
+  .layout{
+    display:flex;
+    gap: 60px;
+    align-items:flex-start;
+  }
+  .main{ flex:1; min-width:0; }
+
+  /* ---- vertical gate-ladder (6 phases) ---- */
+  .track{
+    display:flex;
+    flex-direction:column;
+    align-items:center;
+    flex:none;
+    width: 168px;
+    padding-top: 8px;
+  }
+  .node-col{
+    display:flex;
+    flex-direction:column;
+    align-items:center;
+    gap:10px;
+    flex:none;
+    cursor:pointer;
+    width:100%;
+  }
+  .node{
+    width:76px; height:76px;
+    border-radius:50%;
+    border:3px solid var(--border);
+    background:var(--panel-2);
+    display:flex; align-items:center; justify-content:center;
+    font-weight:800; font-size:18px;
+    transition: border-color .15s, background .15s, transform .15s;
+    flex:none;
+  }
+  .node-col:hover .node{ border-color: var(--accent-dim); }
+  .node-col.active .node{
+    border-color: var(--accent);
+    background: var(--accent-bg);
+    transform: scale(1.08);
+    box-shadow: 0 0 0 7px rgba(90,167,245,.14);
+  }
+  .node-col .nlabel{
+    font-size:14px;
+    text-transform:uppercase;
+    letter-spacing:.03em;
+    color: var(--text-dim);
+    text-align:center;
+    line-height:1.3;
+    max-width: 148px;
+  }
+  .node-col.active .nlabel{ color: var(--text); font-weight:700; }
+  .connector{
+    width:3px;
+    height:52px;
+    background: var(--border);
+    position:relative;
+    margin: 8px 0;
+    flex:none;
+  }
+  .connector .gate{
+    position:absolute; left:50%; top:50%;
+    width:15px; height:15px;
+    background: var(--bg);
+    border:3px solid var(--accent-dim);
+    transform:translate(-50%,-50%) rotate(45deg);
+  }
+  .connector .gatelabel{
+    position:absolute; left: 28px; top:50%;
+    transform:translateY(-50%);
+    font-size:11px;
+    letter-spacing:.08em;
+    color: var(--text-faint);
+    white-space:nowrap;
+    text-transform:uppercase;
+  }
+  @media (max-width: 900px){
+    .layout{ flex-direction:column; }
+    .track{ flex-direction:row; width:100%; overflow-x:auto; padding:0 0 14px; }
+    .node-col{ width:auto; }
+    .connector{ width:48px; height:3px; margin:0 4px; }
+    .connector .gatelabel{ display:none; }
+  }
+
+  .what-block{
+    display:flex;
+    gap:20px;
+    border-left: 4px solid var(--accent);
+    padding: 4px 0 4px 22px;
+    margin-bottom: 30px;
+  }
+  .what-block .label{
+    font-size:13px;
+    letter-spacing:.08em;
+    color: var(--accent);
+    font-weight:700;
+    text-transform: uppercase;
+    white-space:nowrap;
+    padding-top:3px;
+  }
+  .what-block p{
+    margin:0;
+    color: var(--text-dim);
+    font-size: 18px;
+    line-height: 1.6;
+    max-width: 1100px;
+  }
+
+  /* ---- inner stage timeline for the selected phase ---- */
+  .stage-track{
+    display:flex;
+    align-items:stretch;
+    margin-bottom: 22px;
+    max-width: 1200px;
+  }
+  .stage-node{
+    flex:1;
+    border:1px solid var(--border);
+    background: var(--panel-2);
+    border-radius: 12px;
+    padding: 16px 18px;
+    cursor:pointer;
+    min-width: 0;
+  }
+  .stage-node:hover{ border-color: var(--accent-dim); }
+  .stage-node.active{
+    border-color: var(--accent);
+    background: var(--accent-bg);
+  }
+  .stage-node .stag{
+    font-size:12px;
+    color: var(--text-faint);
+    text-transform:uppercase;
+    letter-spacing:.04em;
+  }
+  .stage-node .stitle{
+    font-size:16.5px;
+    font-weight:700;
+    margin-top:5px;
+    line-height:1.3;
+  }
+  .stage-arrow{
+    flex:none;
+    display:flex; align-items:center; justify-content:center;
+    width: 28px;
+    color: var(--text-faint);
+    font-size: 20px;
+  }
+
+  .stage-detail{
+    border:1px solid var(--border);
+    background: var(--panel-2);
+    border-radius: 16px;
+    padding: 26px 30px;
+    margin-bottom: 30px;
+    max-width: 1200px;
+  }
+  .role-row{
+    display:flex;
+    gap: 38px;
+    flex-wrap: wrap;
+  }
+  .role-col{ flex:1; min-width: 260px; }
+  .role-col .rh{
+    font-size:13px;
+    letter-spacing:.06em;
+    text-transform:uppercase;
+    font-weight:800;
+    margin-bottom:11px;
+  }
+  .role-col.human .rh{ color: var(--accent); }
+  .role-col.agent .rh{ color: var(--text-dim); }
+  .role-col.sub .rh{ color: var(--text-faint); }
+  .role-col ul{
+    margin:0; padding-left:20px;
+    color: var(--text-dim);
+    font-size: 16px;
+    line-height: 1.65;
+  }
+  .role-col .none{
+    color: var(--text-faint);
+    font-size: 15px;
+    font-style: italic;
+  }
+
+  .toolbar{
+    display:flex;
+    gap:12px;
+    flex-wrap: wrap;
+    margin-bottom: 24px;
+  }
+  .pill{
+    border: 1px solid var(--border);
+    background: var(--panel-2);
+    color: var(--text-dim);
+    border-radius: 999px;
+    padding: 12px 22px;
+    font-size: 13.5px;
+    letter-spacing:.06em;
+    text-transform: uppercase;
+    font-weight: 700;
+    cursor: pointer;
+  }
+  .pill:hover{ border-color: var(--accent-dim); color: var(--text); }
+  .pill.active{
+    border-color: var(--accent);
+    background: var(--accent-bg);
+    color: var(--text);
+  }
+  .pill.nav{ color: var(--text-faint); }
+
+  .content-panel{
+    border:1px solid var(--border);
+    background: var(--panel-2);
+    border-radius: 16px;
+    padding: 28px 32px;
+    margin-bottom: 30px;
+    max-width: 1200px;
+    display:none;
+  }
+  .content-panel.show{ display:block; }
+  .content-panel h3{
+    margin:0 0 12px;
+    font-size: 19px;
+    color: var(--accent);
+  }
+  .content-panel p{
+    margin: 0;
+    color: var(--text-dim);
+    font-size: 16.5px;
+    line-height:1.65;
+  }
+
+  footer{
+    max-width: 1200px;
+    margin-top: 10px;
+    color: var(--text-faint);
+    font-size: 12.5px;
+    line-height:1.6;
+  }
+  @media (max-width: 900px){
+    .track{ overflow-x:auto; }
+    .stage-track{ flex-wrap:wrap; }
+    .stage-arrow{ display:none; }
+  }
+</style>
+</head>
+<body>
+
+<div class="layout">
+  <div class="track" id="track"></div>
+
+  <div class="main">
+    <h1 id="title"></h1>
+
+    <div class="what-block">
+      <div class="label">What phase does</div>
+      <p id="whatText"></p>
+    </div>
+
+    <div class="stage-track" id="stageTrack"></div>
+    <div class="stage-detail" id="stageDetail"></div>
+
+    <div class="toolbar" id="toolbar"></div>
+
+    <div class="content-panel" id="panel-output"></div>
+    <div class="content-panel" id="panel-bugs"></div>
+    <div class="content-panel" id="panel-walkthrough"></div>
+    <div class="content-panel" id="panel-gate"></div>
+
+    <footer>
+      English walkthrough of the <strong>qa-feature-flow</strong> method (6 phases, human gate between each) — built from the skill's own phase files, not a live demo run. Ladder view: each rung is a phase; each diamond on the rail is the human gate between them.
+    </footer>
+  </div>
+</div>
+
+<script>
+const PHASES = [
+  {
+    id: "P1", label: "Explore",
+    title: "P1 · Explore: the agent maps what the code actually does",
+    what: "Before anything can be judged, the agent reads the code and writes down what it actually does today — not what the ticket says, not what it should do. It pins the scope, maps the feature file-by-file, lists completeness anchors, and names what it couldn't resolve, so Phase 2 has solid ground to build rules on.",
+    stages: [
+      {tag:"Stage 1 · targeting", title:"Scope & source of truth",
+        human:["Confirms the ticket/module and platform (web / mobile / both) if it was ambiguous."],
+        agent:["Pins six targeting points: platform, feature flavor, source of truth, existing note, scope, time position.","Decides whether this is a standalone feature or an integration hub."],
+        sub:[]},
+      {tag:"Stage 2 · code map", title:"Where it lives, what it does",
+        human:[],
+        agent:["Writes the code map itself — only from what it has actually read, cited at file:line.","Assembles the \"system boundaries\" block from the mappers' tables."],
+        sub:["Code mappers — one per layer (frontend / backend+DB / legacy), read-only, in parallel.","Each returns a file:line table of findings, or \"not found\" for its query."]},
+      {tag:"Stage 3 · anchors & limits", title:"Completeness check",
+        human:[],
+        agent:["Builds the full anchor list (6 sets) — the carrier of completeness, covered case-by-case in Phase 3.","Records \"Knowledge limits\": what the map could not settle."],
+        sub:[]},
+      {tag:"Stage 4 · handoff", title:"Human decides scope",
+        human:["Reviews scope, environment fitness, and anchor completeness at the gate.","OKs the scope (or sends it back) before Phase 2 starts."],
+        agent:["Writes the flow + insights, then the explicit contract to Phase 2/3 — the \"don't invent\" boundary."],
+        sub:[]},
+    ],
+    output: "Feature note §2 (code map), §2 sub-block (anchors), §4 (flow), §5 (insights + Knowledge limits). This is read by every later phase — it is the only source of \"what the code actually does.\"",
+    bugs: "Explore does not file bugs. It only notes what it could not resolve (\"Knowledge limits\") — those become questions for Phase 2, not findings.",
+    walkthrough: "The agent pins scope → spins up one code-mapper per layer in parallel → folds their file:line findings into its own map, written only from what it has actually read → builds the anchor list and knowledge limits → hands off with an explicit \"don't invent\" boundary. One session, ends at the gate.",
+    gate: "Gate P1→P2: scope + environment fitness + the \"System boundaries\" block + anchor completeness. The human doesn't re-derive completeness from the code — they're shown the mechanical checks, the surfaces in plain language with a reverse check, and the exclusions, then OK the parts that need judgement.",
+  },
+  {
+    id: "P2", label: "Define",
+    title: "P2 · Define: the agent writes the rules the feature will be judged by",
+    what: "Phase 1 described how the feature is built. That isn't necessarily correct. Phase 2 answers \"what should it do\": the agent drafts rules the feature will later be judged against, and for each one finds support outside the code — because a rule derived only from the code it's meant to check always \"passes\".",
+    stages: [
+      {tag:"Stage 1 · purpose & sources", title:"Purpose & candidate rules",
+        human:[],
+        agent:["Writes the feature's purpose — why it exists, for whom, where the result goes.","Drafts candidate rules from the Phase 1 \"is\", then gathers sources outside the code: the ticket, business rules, neighboring features."],
+        sub:[]},
+      {tag:"Stage 2 · rules", title:"Consequence, oracle, edges",
+        human:[],
+        agent:["Writes a violation consequence for every rule, in business language — what breaks if it's violated.","For each rule, finds support not in the code but in the task, business rules, or neighboring features.","Scores risk per rule: likelihood of violation × impact on the person or business — risk decides how many edge cases to cover."],
+        sub:[]},
+      {tag:"Stage 3 · checks", title:"Independent audit",
+        human:[],
+        agent:["Runs a deterministic schema check (not a model judgement) over the rules block.","Writes open business questions as full sentences, in plain language."],
+        sub:["Skeptic — one per rules block, read-only, no shell, no writing.","For each rule: searches independently, returns \"confirmed\" / \"lower confidence\" / \"needs rephrasing\", each with its own source quote, plus any \"missed rules\"."]},
+      {tag:"Stage 4 · human decision", title:"Decision list",
+        human:["Validates the 🔍 decision list: bug-or-design calls, unconfirmed rules, open questions.","Doesn't have to proofread the whole rules block — only the judgement calls.","OK → Phase 3 starts."],
+        agent:["Builds the decision list so the gate is a real decision, not a formality.","Applies the skeptic's lowerings; only raises a confidence back up with a new source quote."],
+        sub:[]},
+    ],
+    output: "Rules block in note §3: 🔍 decision list → purpose → rules (each with consequence, oracle level, edge taxonomy). Read in full by Phase 3 and Phase 6; Phase 5 reads just the decision list.",
+    bugs: "A rule that is already being violated by the current \"is\" becomes a decision-list item (bug or design?) for the human — not a direct bug yet; that call happens here, at the gate.",
+    walkthrough: "The agent drafts purpose and candidate rules → adds consequence, oracle citation and edge taxonomy to each → an isolated skeptic sub-agent audits every rule against its own search, never seeing the drafter's reasoning or the code under test → the agent applies the skeptic's confidence calls → builds the decision list → stops for the human.",
+    gate: "Gate P2→P3: the human validates the decision list (bug/design calls, unconfirmed rules, open questions) and echoes it back as OK. The skeptic's isolation is enforced mechanically, not just by prompt — if it can't run, the affected rules go out labelled \"unaudited\".",
+  },
+  {
+    id: "P3", label: "Design",
+    title: "P3 · Design: the agent writes how to check every rule, task and anchor",
+    what: "With rules (should) and a map (is) in hand, Phase 3 writes the actual test cases. Three coverage axes — Phase 2's rules, real human tasks, and Phase 1's anchors — are combined so nothing is tested twice and nothing is missed; every expected result is checked against the real screen code before it's written down.",
+    stages: [
+      {tag:"Stage 1 · setup", title:"Feature type & rules axis",
+        human:[],
+        agent:["Confirms the feature type (CRUD / process / etc.) — it decides which test techniques apply.","Writes one technique per rule from Phase 2, covering the rule's own edge taxonomy."],
+        sub:[]},
+      {tag:"Stage 2 · tasks & anchors", title:"Human tasks & completeness",
+        human:[],
+        agent:["Writes scenarios and transitions for the human tasks axis — what a real person actually does with the feature.","Checks the anchors axis against Phase 1's list — nothing from Explore may be silently dropped."],
+        sub:[]},
+      {tag:"Stage 3 · ground-truth check", title:"Check against the real code",
+        human:[],
+        agent:["Checks every expected result against the actual screen code, not against assumption — discrepancies become bug candidates.","Routes each finding by the persona's actual UI path."],
+        sub:[]},
+      {tag:"Stage 4 · sample & gate", title:"Sample case → full set",
+        human:["Reviews the coverage map, the case-count line, and one sample case at the gate.","OK → the agent expands the rest of the set."],
+        agent:["Writes the whole table and every case itself — a case needs the whole picture of rules and gate decisions, so this isn't delegated.","Expands the remaining cases and checks the output once approved."],
+        sub:[]},
+    ],
+    output: "Test-case file: coverage map (rules × tasks × anchors → cases) + the cases themselves. Net-new bug candidates are appended to note §6.",
+    bugs: "This is where most bug candidates first appear: any expected result that doesn't match the real screen code is logged as a candidate, not asserted as confirmed.",
+    walkthrough: "The agent combines three coverage axes into one table → writes a sample case and the coverage numbers → stops for a gate on the form before committing to the whole set → once approved, writes out every remaining case and double-checks the result.",
+    gate: "Gate P3→P4: on the set and case form — coverage map, the numbers line from the checking script, and one sample case.",
+  },
+  {
+    id: "P4", label: "Verify",
+    title: "P4 · Verify: which cases the code can already decide",
+    what: "Before spending time on a live environment, Phase 4 asks which cases can already be judged from the code alone. Each non-bug case gets a dry run against the code and a verdict at a fixed threshold; what's left — the genuinely live-dependent cases — becomes the \"Remainder\" for Phase 5.",
+    stages: [
+      {tag:"Stage 1 · split", title:"Separate by origin",
+        human:[],
+        agent:["Splits the case set: bug-candidate cases handled separately from the rest."],
+        sub:[]},
+      {tag:"Stage 2 · dry run", title:"Judge from the code",
+        human:[],
+        agent:["Judges the one or two groups it keeps for itself.","Issues each verdict against a fixed threshold, not a feeling."],
+        sub:["Verdictor — judges a batch of whole test-case groups (up to three at once), read-only.","Returns a file of static-verdict blocks, \"not judged\" items, and any net-new static-fail."]},
+      {tag:"Stage 3 · record", title:"Verdict next to every case",
+        human:[],
+        agent:["Inserts verdicts via script next to every case, for the human to scan.","Rereads the quoted evidence behind every static-pass before it's trusted.","A net-new static-fail is written up as a bug."],
+        sub:[]},
+      {tag:"Stage 4 · human decision", title:"What goes live",
+        human:["Reviews the \"Remainder\" — exactly which cases still need a real environment.","OK → Phase 5 starts."],
+        agent:["Writes the Remainder block (recommended manual run order) and states the method's own limits honestly."],
+        sub:[]},
+    ],
+    output: "Static verdict written next to each case in the test-case file, plus a \"Remainder\" block listing what still needs live verification.",
+    bugs: "A case that fails statically against the code, and wasn't already a known bug candidate, is logged as a net-new static-fail — a confirmed bug without needing a live run.",
+    walkthrough: "The agent splits the set → delegates the bulk of the judging to a verdictor sub-agent in batches, keeping a couple of groups for itself → inserts every verdict and rereads the evidence behind each pass → writes the Remainder for Phase 5.",
+    gate: "Gate P4→P5: on the Remainder — exactly what is left for live verification, and why.",
+  },
+  {
+    id: "P5", label: "Execute",
+    title: "P5 · Execute: what actually happens on a real environment",
+    what: "The Remainder from Phase 4 is sliced into cards and actually run — against a real UI, API, or state channel — with evidence, not assumption. A sub-agent drives the live environment; the main agent never lets a card result become a verdict without checking it first.",
+    stages: [
+      {tag:"Stage 1 · preflight", title:"Environment must be green",
+        human:[],
+        agent:["Checks the environment before anything starts — the phase does not begin on a red environment.","Slices the Remainder into verification cards, grouped sensibly for execution."],
+        sub:[]},
+      {tag:"Stage 2 · plan gate", title:"One OK for the whole plan",
+        human:["Approves the executor's action plan once: which write actions, under which role, on which environment — for the whole card batch, not case by case."],
+        agent:["Writes the plan the human is asked to approve."],
+        sub:[]},
+      {tag:"Stage 3 · execution", title:"Cards run, evidence collected",
+        human:[],
+        agent:["Reconciles what the executor reports into an actual verdict — the executor itself never gives one.","Records findings with evidence as they come in, card by card."],
+        sub:["Card executor — the only role that drives the live device/API (UI and REST).","Returns raw observations with evidence; it does not decide pass or fail."]},
+      {tag:"Stage 4 · triage & gate", title:"Human reviews live verdicts",
+        human:["Reviews the summary of live verdicts and the evidence behind each.","OK → Phase 6 starts."],
+        agent:["Triages findings before the gate is even shown, and checks every single case has a named verdict — not just a count."],
+        sub:[]},
+    ],
+    output: "Live verdicts with evidence in the test-case file, findings in note §6, and a full execution log in §7.",
+    bugs: "This is where findings get hard evidence: a live discrepancy becomes a confirmed finding, carried into Phase 6 for final triage.",
+    walkthrough: "The agent checks the environment → slices the Remainder into cards → gets one plan approved up front for the whole batch → a card-executor sub-agent runs each card against the real environment and reports observations → the agent turns those into verdicts, triages, and checks every case is accounted for before showing the gate.",
+    gate: "Two gates in this phase: a pre-execution gate on the action plan (before anything runs live), and a gate on the summary of live verdicts afterward.",
+  },
+  {
+    id: "P6", label: "Report",
+    title: "P6 · Report: what gets reported, and how (terminal)",
+    what: "The final phase turns everything gathered into one consolidated, business-first report: confirmed bugs first, then what passed, what was checked statically, what had to be done by hand, and any gaps in the method itself. Nothing is filed as a ticket until the human has approved the final verdicts.",
+    stages: [
+      {tag:"Stage 1 · consolidate", title:"Bring findings together",
+        human:[],
+        agent:["Consolidates every finding across the whole run into one picture.","Sets severity by human consequence, not by how it looks technically.","Runs a final reality-check pass before anything is called a bug."],
+        sub:[]},
+      {tag:"Stage 2 · dedup & disposition", title:"One outcome per finding",
+        human:[],
+        agent:["Checks each finding against the tracker as a pre-screener for duplicates — never an auto-closer.","Assigns one disposition per finding from a fixed taxonomy (new bug, duplicate, by design, etc.)."],
+        sub:[]},
+      {tag:"Stage 3 · draft report", title:"Ticket-ready draft",
+        human:[],
+        agent:["Writes a ticket-ready draft for every new bug — business explanation first, technical detail attached.","Builds the consolidated report: bug table first, then passed / confirmed-static / by-hand / skill-gap blocks."],
+        sub:[]},
+      {tag:"Stage 4 · human gate", title:"Final sign-off",
+        human:["Approves final verdicts, dispositions, and any edits — the terminal gate of the whole run.","Only after this OK may a ticket actually be filed, in the tracker's own language."],
+        agent:["Closes the run: commits the artifacts and writes the run-journal entry (what the method itself learned, not the feature's findings)."],
+        sub:[]},
+    ],
+    output: "The bug table (first block), then ✅ passed-live / 🟢 confirmed-statically (separate tables), 🖐 left-by-hand, and 🔧 skill-run gaps. Closes with a commit and a run-journal entry.",
+    bugs: "Every bug candidate and finding from every earlier phase is judged here, one final time, before anything is called confirmed.",
+    walkthrough: "The agent consolidates all findings → sets severity by real consequence → runs a reality-check pass → dedupes against the tracker → assigns one disposition per finding → drafts a ticket-ready report → stops for the human's final OK → closes the run.",
+    gate: "Terminal gate: the human approves final verdicts and dispositions, plus any edits, before the run is closed and anything is filed.",
+  },
+];
+
+let active = 0;
+let activeStage = 0;
+let activeTab = null; // null = stage detail view; else one of output/bugs/walkthrough/gate
+
+function renderTrack(){
+  const track = document.getElementById("track");
+  track.innerHTML = "";
+  PHASES.forEach((p, i) => {
+    if(i>0){
+      const c = document.createElement("div");
+      c.className = "connector";
+      c.innerHTML = `<div class="gate"></div><div class="gatelabel">gate</div>`;
+      track.appendChild(c);
+    }
+    const col = document.createElement("div");
+    col.className = "node-col" + (i===active ? " active" : "");
+    col.innerHTML = `<div class="node">${p.id}</div><div class="nlabel">${p.label}</div>`;
+    col.onclick = () => { active = i; activeStage = 0; activeTab = null; render(); };
+    track.appendChild(col);
+  });
+}
+
+function renderStageTrack(p){
+  const el = document.getElementById("stageTrack");
+  el.innerHTML = "";
+  p.stages.forEach((s, i) => {
+    if(i>0){
+      const arrow = document.createElement("div");
+      arrow.className = "stage-arrow";
+      arrow.textContent = "→";
+      el.appendChild(arrow);
+    }
+    const node = document.createElement("div");
+    node.className = "stage-node" + (i===activeStage && activeTab===null ? " active" : "");
+    node.innerHTML = `<div class="stag">${s.tag}</div><div class="stitle">${s.title}</div>`;
+    node.onclick = () => { activeStage = i; activeTab = null; render(); };
+    el.appendChild(node);
+  });
+}
+
+function roleList(items, emptyText){
+  if(!items.length) return `<div class="none">${emptyText}</div>`;
+  return `<ul>${items.map(t=>`<li>${t}</li>`).join("")}</ul>`;
+}
+
+function renderStageDetail(p){
+  const s = p.stages[activeStage];
+  const el = document.getElementById("stageDetail");
+  el.innerHTML = `
+    <div class="role-row">
+      <div class="role-col human">
+        <div class="rh">Human · Tester</div>
+        ${roleList(s.human, "Nothing for the human at this stage.")}
+      </div>
+      <div class="role-col agent">
+        <div class="rh">Agent · Main</div>
+        ${roleList(s.agent, "No main-agent action at this stage.")}
+      </div>
+      <div class="role-col sub">
+        <div class="rh">Sub-agents · helpers</div>
+        ${roleList(s.sub, "No sub-agent delegated here — the main agent does it.")}
+      </div>
+    </div>
+  `;
+}
+
+function renderToolbar(){
+  const bar = document.getElementById("toolbar");
+  bar.innerHTML = "";
+  const items = [
+    {key:"prev", label:"← Prev phase", nav:true},
+    {key:null, label:"Stage detail"},
+    {key:"walkthrough", label:"Whole phase"},
+    {key:"output", label:"Output"},
+    {key:"bugs", label:"Bug candidates"},
+    {key:"gate", label:"Gate report"},
+    {key:"next", label:"Next phase →", nav:true},
+  ];
+  items.forEach(it=>{
+    const b = document.createElement("div");
+    b.className = "pill" + (it.nav ? " nav" : "") + (activeTab===it.key && !it.nav ? " active" : "");
+    b.textContent = it.label;
+    b.onclick = () => {
+      if(it.key==="prev"){ active = Math.max(0, active-1); activeStage=0; activeTab=null; }
+      else if(it.key==="next"){ active = Math.min(PHASES.length-1, active+1); activeStage=0; activeTab=null; }
+      else { activeTab = it.key; }
+      render();
+    };
+    bar.appendChild(b);
+  });
+}
+
+function render(){
+  const p = PHASES[active];
+  document.getElementById("title").textContent = p.title;
+  document.getElementById("whatText").textContent = p.what;
+  renderTrack();
+  renderStageTrack(p);
+  renderToolbar();
+
+  document.getElementById("stageDetail").style.display = activeTab===null ? "block" : "none";
+  if(activeTab===null) renderStageDetail(p);
+
+  const panels = {
+    output: {title:"What this phase produces", text:p.output},
+    bugs: {title:"How bugs surface here", text:p.bugs},
+    walkthrough: {title:"Whole phase, start to finish", text:p.walkthrough},
+    gate: {title:"What the human sees at the gate", text:p.gate},
+  };
+  ["output","bugs","walkthrough","gate"].forEach(key=>{
+    const el = document.getElementById("panel-"+key);
+    el.classList.toggle("show", activeTab===key);
+    if(activeTab===key){
+      el.innerHTML = `<h3>${panels[key].title}</h3><p>${panels[key].text}</p>`;
+    }
+  });
+}
+
+render();
+</script>
+</body>
+</html>
