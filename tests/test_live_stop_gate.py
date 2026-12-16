@@ -27,7 +27,7 @@ class LiveStopGate(unittest.TestCase):
         self.p = self.proj.__enter__()
         self.addCleanup(self.proj.__exit__)
         self.state = tempfile.mkdtemp()
-        self.j = self.p.root / "qa-work/feature-flow/runs/2026-11-01-demo-web.md"
+        self.j = self.p.root / "qa-work/quality-runner/runs/2026-11-01-demo-web.md"
 
     def put(self, text):
         write(self.j, text)
@@ -112,14 +112,6 @@ class LiveStopGate(unittest.TestCase):
         self.assertEqual(code, 2)
         self.assertIn("no `P5-PLAN` marker", err)
 
-    def test_legacy_markers_are_recognised(self):
-        self.put(f"---\nstatus: in-progress\nphases: [Ф0, Ф3]\n---\n<!-- Ф3-ПЛАН session={SID} карток=3 -->\n"
-                 f"<!-- Ф3-КАРТКА session={SID} n=1 -->\n")
-        self.assertEqual(self.stop()[0], 2)
-        self.put(f"---\nstatus: in-progress\nphases: [Ф3]\n---\n<!-- Ф3-ПЛАН session={SID} карток=1 -->\n"
-                 f"<!-- Ф3-ЗАКРИТО session={SID} -->\n")
-        self.assertEqual(self.stop()[0], 0)
-
     def test_no_journals_passes_and_reports_it(self):
         code, out, _ = self.stop()
         self.assertEqual(code, 0)
@@ -171,16 +163,6 @@ class StopGateZones(unittest.TestCase):
         self.assertIn("skills/regression: stop conditions", err)
         self.assertIn("The REG run is NOT FINISHED", err)
         self.assertNotIn("Phase 5", err)
-
-    def test_live_regex_and_ukrainian_markers_count(self):
-        # the run shows life by a cell row (no PLAN marker); the old Ukrainian markers are recognised
-        write(self.reg, self.run_md("REG", [f"<!-- REG-ОДИНИЦЯ session={SID} n=1 -->"], body="| CELL-1 | ok |"))
-        code, _, err = self.stop()
-        self.assertEqual(code, 2, err)
-        self.assertIn("no `REG-PLAN` marker", err)
-        write(self.reg, self.run_md("REG", [f"<!-- REG-ПЛАН session={SID} одиниць=1 -->",
-                                            f"<!-- REG-ОДИНИЦЯ session={SID} n=1 -->"]))
-        self.assertEqual(self.stop()[0], 0)                            # every planned unit is reported
 
     def test_closed_foreign_and_not_live_pass(self):
         plan = f"<!-- VER-PLAN session={SID} units=2 -->"

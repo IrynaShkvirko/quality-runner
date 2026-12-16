@@ -7,8 +7,7 @@ from helpers import FIXTURES, run_script
 
 FX = FIXTURES / "note-section"
 NOTE = str(FX / "note.md")
-ENV = {"QA_FEATURE_FLOW_SKILL_MD": str(FX / "SKILL.md")}
-OLD_P3 = "Ф" + "1"          # COMPAT: the old Cyrillic number of the test-cases phase
+ENV = {"QUALITY_RUNNER_SKILL_MD": str(FX / "SKILL.md")}
 
 
 def ns(*a, env=None):
@@ -45,9 +44,6 @@ class NoteSection(unittest.TestCase):
         self.assertNotIn("flows text", out)
         c, out, _ = ns(NOTE, "--phase", "dispatcher", env=ENV)
         self.assertIn("flows text", out)
-        c, out, _ = ns(NOTE, "--phase", OLD_P3, env=ENV)       # COMPAT mapping to P3
-        self.assertEqual(c, 0)
-        self.assertIn("decision text", out)
 
     def test_ranges(self):
         c, out, _ = ns(NOTE, "4", "--ranges")
@@ -64,7 +60,7 @@ class NoteSection(unittest.TestCase):
         c, _, err = ns(str(FX / "none.md"), "--toc")
         self.assertEqual(c, 4)
         self.assertIn("does not exist", err)
-        c, _, err = ns(NOTE, "--phase", "P2", env={"QA_FEATURE_FLOW_SKILL_MD": str(FX / "missing-skill.md")})
+        c, _, err = ns(NOTE, "--phase", "P2", env={"QUALITY_RUNNER_SKILL_MD": str(FX / "missing-skill.md")})
         self.assertEqual(c, 4)
         c, _, err = ns(NOTE, "--phase", "P6", env=ENV)         # no such row in the map
         self.assertEqual(c, 4)

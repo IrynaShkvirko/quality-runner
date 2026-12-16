@@ -1,5 +1,5 @@
 blank_issues_enabled: true
 contact_links:
   - name: Security vulnerability
-    url: https://github.com/irash_labs/qa-feature-flow/security/policy
+    url: https://github.com/IrynaShkvirko/quality-runner/security/policy
     about: Read SECURITY.md for how to report it privately. If private reporting is not available, open a minimal issue asking for a private contact, with no details.

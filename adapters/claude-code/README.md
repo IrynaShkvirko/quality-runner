@@ -17,34 +17,34 @@ plugin installs it ([README → Install in Claude Code](../../README.md#install-
 
 [`hooks/hooks.json`](../../hooks/hooks.json) registers ten events: `SessionStart`, `UserPromptSubmit`, `PreToolUse`,
 `PostToolUse`, `PostToolUseFailure`, `Stop`, `SubagentStart`, `SubagentStop`, `PostCompact`, `SessionEnd`. Each runs
-`python3` with a script from `skills/qa-feature-flow/scripts/` through `normalize.py`. `PreToolUse` is one hook,
+`python3` with a script from `skills/quality-runner/scripts/` through `normalize.py`. `PreToolUse` is one hook,
 `normalize.py pre`: it matches the tool name against each pre-action gate (run events, gate wait, skeptic guard,
 executor guard, model guard, output hygiene; `PRE_GATES` in `normalize.py`), searches for the config once and runs the
 applicable gates in parallel; any denial becomes one deny with every reason.
 
-- Every hook first looks for `feature-flow.toml`; without one it exits 0 at once and does nothing.
+- Every hook first looks for `quality-runner.toml`; without one it exits 0 at once and does nothing.
 - A gate violation on `PreToolUse` denies the tool call with a reason; on `Stop` it returns the turn to the agent with
   the reason. A missing or failing script is reported as an error, never as a pass.
-- Each hook starts one `python3` process; outside a feature-flow project it only looks for the config and exits.
+- Each hook starts one `python3` process; outside a quality-runner project it only looks for the config and exits.
   What the hooks read and write: [SECURITY.md](../../SECURITY.md).
 
 ## Environment variables
 
 | Variable | Default | Meaning |
 |---|---|---|
-| `QA_FEATURE_FLOW_CONFIG` | search from the session folder | path to `feature-flow.toml` |
-| `QA_FEATURE_FLOW_HOME` | `~/.qa-feature-flow` | machine-local state: event buffers, gate counters, skeptic packets, adapter offsets |
-| `QA_RUN_EVENTS_DIR`, `QA_STOP_GATE_STATE`, `QA_SKEPTIC_DIR`, `QA_HYGIENE_STATE` | under `QA_FEATURE_FLOW_HOME` | move one kind of state elsewhere |
+| `QUALITY_RUNNER_CONFIG` | search from the session folder | path to `quality-runner.toml` |
+| `QUALITY_RUNNER_HOME` | `~/.quality-runner` | machine-local state: event buffers, gate counters, skeptic packets, adapter offsets |
+| `QA_RUN_EVENTS_DIR`, `QA_STOP_GATE_STATE`, `QA_SKEPTIC_DIR`, `QA_HYGIENE_STATE` | under `QUALITY_RUNNER_HOME` | move one kind of state elsewhere |
 | `QA_CLAUDE_PROJECTS` | `~/.claude/projects` | where `transcript.py` looks for session transcripts |
 
 `CLAUDE_PLUGIN_ROOT` and `CLAUDE_PROJECT_DIR` are set by Claude Code.
 
 ## Turning it off
 
-- For one project: do not create `feature-flow.toml` there (the hooks stay silent), or disable the plugin in that
-  project's `.claude/settings.json` (`"enabledPlugins": {"qa-feature-flow@qa-feature-flow": false}`).
-- Everywhere: `claude plugin disable qa-feature-flow@qa-feature-flow`, or uninstall it
+- For one project: do not create `quality-runner.toml` there (the hooks stay silent), or disable the plugin in that
+  project's `.claude/settings.json` (`"enabledPlugins": {"quality-runner@quality-runner": false}`).
+- Everywhere: `claude plugin disable quality-runner@quality-runner`, or uninstall it
   ([README → Update and uninstall](../../README.md#update-and-uninstall)).
 - Single guards are config keys: output caps are off until `guards.output_cap_tool_patterns` names a tool, the frame
   budget is off until `guards.frame_tools` names one, and the model guard is off until `guards.require_agent_model = yes`
-  ([`references/config.md`](../../skills/qa-feature-flow/references/config.md)).
+  ([`references/config.md`](../../skills/quality-runner/references/config.md)).

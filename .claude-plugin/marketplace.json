@@ -1,12 +1,12 @@
 {
-  "name": "qa-feature-flow",
+  "name": "quality-runner",
   "owner": {
     "name": "Iryna Shkvirko"
   },
-  "description": "Marketplace for the qa-feature-flow plugin.",
+  "description": "Marketplace for the quality-runner plugin.",
   "plugins": [
     {
-      "name": "qa-feature-flow",
+      "name": "quality-runner",
       "source": "./",
       "description": "Phase-gated QA workflow for one feature."
     }

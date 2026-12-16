@@ -5,14 +5,14 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from helpers import SCRIPTS, run_script, make_project, write
+from helpers import make_project, run_script, script, write
 
 SID = "aaaa1111-0000-0000-0000-000000000001"
 REPLAYED_AT = "2026-11-07T00:00:00Z"
 
 
 def load_module():
-    spec = importlib.util.spec_from_file_location("run_events_under_test", SCRIPTS / "run-events.py")
+    spec = importlib.util.spec_from_file_location("run_events_under_test", script("run-events.py"))
     m = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(m)
     return m
@@ -75,7 +75,7 @@ class ReadEventsReplay(unittest.TestCase):
 
     def test_show_json_reports_replayed_sessions(self):
         root = make_project(self.td.name)
-        runs = root / "qa-work/feature-flow/runs"
+        runs = root / "qa-work/quality-runner/runs"
         target = write(runs / "run.events.jsonl", self.path.read_text())
         c, out, err = run_script("run-events.py", ["show", str(target), "--json"], cwd=root)
         self.assertEqual(c, 0, err)

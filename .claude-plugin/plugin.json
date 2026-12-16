@@ -1,12 +1,12 @@
 {
-  "name": "qa-feature-flow",
+  "name": "quality-runner",
   "version": "0.5.1",
   "description": "Phase-gated QA workflow for one feature, from code discovery to a triaged report, with human gates between phases and deterministic checks.",
   "author": {
     "name": "Iryna Shkvirko"
   },
-  "repository": "https://github.com/irash_labs/qa-feature-flow",
-  "homepage": "https://github.com/irash_labs/qa-feature-flow#readme",
+  "repository": "https://github.com/IrynaShkvirko/quality-runner",
+  "homepage": "https://github.com/IrynaShkvirko/quality-runner#readme",
   "license": "MIT",
   "keywords": [
     "qa",

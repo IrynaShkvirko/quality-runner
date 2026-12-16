@@ -19,7 +19,7 @@ phases: [P1, P2, P3, P4, P5]
 
 
 def project(tp, run_text, manifests=None):
-    write(tp.root / "qa-work/feature-flow/runs/2026-11-02-orders-mobile.md", run_text)
+    write(tp.root / "qa-work/quality-runner/runs/2026-11-02-orders-mobile.md", run_text)
     art = tp.root / "qa-work/mobile/artifacts"
     art.mkdir(parents=True, exist_ok=True)
     for name, data in (manifests or {}).items():
@@ -63,14 +63,6 @@ class CheckBlockedFreshness(unittest.TestCase):
             self.assertEqual(code, 2)
             self.assertIn("without a stand passport", err)
 
-    def test_legacy_phase_and_passport_tokens_accepted(self):
-        run = RUN_OK.replace("[P1, P2, P3, P4, P5]", "[Ф0, Ф3]").replace("stand:", "стенд:")
-        with TempProject() as tp:
-            project(tp, run, {"dev-android.json": {"gitSha": "abc", "builtAt": "20261102-100000"},
-                              "dev-ios.json": {"gitSha": "abc", "builtAt": "20261102-100500"}})
-            code, _, err = run_script(S, [], cwd=tp.root)
-            self.assertEqual(code, 0, err)
-
     def test_missing_runs_dir_is_input_error(self):
         with TempProject() as tp:
             code, _, err = run_script(S, [], cwd=tp.root)
@@ -79,7 +71,7 @@ class CheckBlockedFreshness(unittest.TestCase):
 
     def test_missing_artifacts_dir_is_input_error(self):
         with TempProject() as tp:
-            write(tp.root / "qa-work/feature-flow/runs/a.md", RUN_OK)
+            write(tp.root / "qa-work/quality-runner/runs/a.md", RUN_OK)
             code, _, err = run_script(S, [], cwd=tp.root)
             self.assertEqual(code, 4)
             self.assertIn("channels.mobile.build_manifest", err)

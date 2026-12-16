@@ -19,7 +19,7 @@ class StateIsolation(unittest.TestCase):
         out = subprocess.run([sys.executable, "-c", "from pathlib import Path; print(Path.home())"],
                              capture_output=True, text=True, env=dict(os.environ)).stdout.strip()
         self.assertEqual(os.path.realpath(out), os.path.realpath(FAKE_HOME))
-        self.assertTrue(os.environ["QA_FEATURE_FLOW_HOME"].startswith(FAKE_HOME))
+        self.assertTrue(os.environ["QUALITY_RUNNER_HOME"].startswith(FAKE_HOME))
         for v in ("QA_STOP_GATE_STATE", "QA_SKEPTIC_DIR", "QA_RUN_EVENTS_DIR", "QA_HYGIENE_STATE", "CLAUDE_PLUGIN_ROOT"):
             self.assertNotIn(v, os.environ)
 
@@ -27,7 +27,7 @@ class StateIsolation(unittest.TestCase):
         sid = "iso-" + uuid.uuid4().hex
         with tempfile.TemporaryDirectory() as td:
             root = make_project(Path(td).resolve())
-            write(root / "qa-work/feature-flow/runs/r.md",
+            write(root / "qa-work/quality-runner/runs/r.md",
                   f"---\nstatus: in-progress\nphases: [P5]\n---\n<!-- P5-PLAN session={sid} cards=2 -->\n")
             # live-stop-gate: reminder counter (continuation stop writes it)
             c, _, _ = run_script("live-stop-gate.py", [], cwd=root,
@@ -38,14 +38,14 @@ class StateIsolation(unittest.TestCase):
                                    stdin={"kind": "session.start", "session_id": sid, "cwd": str(root),
                                           "data": {"source": "startup"}})
             self.assertEqual(c, 0, err)
-        fake = Path(FAKE_HOME) / ".qa-feature-flow"
+        fake = Path(FAKE_HOME) / ".quality-runner"
         self.assertTrue((fake / "stop-gate" / f"{sid}.json").is_file(), list(fake.rglob("*")))
         self.assertTrue((fake / "run-events" / f"{sid}.jsonl").is_file())
-        real = Path(REAL_HOME) / ".qa-feature-flow"
+        real = Path(REAL_HOME) / ".quality-runner"
         self.assertEqual(list(real.rglob(f"*{sid}*")) if real.is_dir() else [], [])
 
     def test_test_session_files_in_the_real_home_are_untouched(self):
-        # Earlier, unisolated runs left files such as sess-1.json in the real ~/.qa-feature-flow; whatever is there
+        # Earlier, unisolated runs left files such as sess-1.json in the real ~/.quality-runner; whatever is there
         # must not be created or modified by this run.
         self.assertEqual(helpers.real_state_files(), helpers.REAL_STATE_AT_START)
 

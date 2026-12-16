@@ -12,7 +12,7 @@ from helpers import TempProject, make_project, run_script, write  # noqa: E402
 
 SCRIPT = "run-events.py"
 SID = "11111111-aaaa-bbbb-cccc-000000000001"
-RUNS = "qa-work/feature-flow/runs"
+RUNS = "qa-work/quality-runner/runs"
 
 
 class Base(unittest.TestCase):
@@ -97,11 +97,6 @@ class Hook(Base):
         self.assertIn("OK on the set", gates[0]["ask"])
         self.assertEqual(gates[0]["answer"], "OK, go on")
 
-    def test_legacy_markers_are_normalised(self):
-        self.write_journal(f"<!-- Ф3-ПЛАН session={SID} карток=2 -->\n<!-- Ф3-ЗАКРИТО session={SID} -->\n")
-        got = {(r["phase"], r["kind"]) for r in self.rows() if r["ev"] == "marker"}
-        self.assertEqual(got, {("P5", "PLAN"), ("P5", "CLOSED")})
-
     def test_shell_redirect_into_journal_binds(self):
         cmd = f"echo '<!-- P5-CARD session={SID} n=2 -->' >> {self.journal}"
         self.tool_after("shell", "Bash", {"command": cmd})
@@ -116,7 +111,7 @@ class Hook(Base):
             {"label": "Approve", "message": "Yes, approve the plan"}, {"label": "Change"}]})
         self.send("prompt", text="Yes, approve the plan")
         self.send("prompt", text="my own words here")
-        self.send("prompt", text="/qa-feature-flow checkout", )
+        self.send("prompt", text="/quality-runner checkout", )
         self.send("prompt", text="Task (from the session that started this one): do things")
         kinds = [(r["kind"], r.get("label")) for r in self.rows() if r["ev"] == "prompt"]
         self.assertEqual(kinds, [("click", "Approve"), ("human", None), ("command", None), ("session-msg", None)])
@@ -166,7 +161,7 @@ class HookChannels(Base):
         self.tool_after("shell", "Bash", {"command": sender})
         self.tool_after("shell", "Bash", {"command": "python3 -c \"import urllib.request as u; u.urlopen('http://x')\""})
         # negative control: an ordinary python3 script and a git command are not API calls
-        self.tool_after("shell", "Bash", {"command": "python3 scripts/check-tc-tags.py qa/tc.md"})
+        self.tool_after("shell", "Bash", {"command": "python3 scripts/cases/check-tc-tags.py qa/tc.md"})
         self.tool_after("shell", "Bash", {"command": "git log --oneline"})
         self.send("turn.end", text="ok")
         turn = next(r for r in self.rows() if r["ev"] == "turn")
@@ -229,17 +224,6 @@ class Commits(Base):
         code, out, _ = run_script(SCRIPT, ["show", str(self.journal)], cwd=self.root, env={"QA_RUN_EVENTS_DIR": self.buf})
         self.assertEqual(code, 0)
         self.assertIn("P5", out)
-
-    def test_legacy_phase_in_subject_maps_to_new_number(self):
-        self.git("init", "-q")
-        self.write_journal()
-        write(self.root / "a.txt", "a")
-        self.git("add", ".")
-        self.git("commit", "-q", "-m", "Ф3: card 1")
-        self.tool_after("shell", "Bash", {"command": "git commit -m 'Ф3: card 1'"}, data={"duration_ms": self.LONG_CALL_MS})
-        _, out, _ = run_script(SCRIPT, ["show", str(self.events), "--json"], cwd=self.root,
-                               env={"QA_RUN_EVENTS_DIR": self.buf})
-        self.assertEqual(json.loads(out)["phases"][0]["phase"], "P5")
 
     def test_commit_older_than_the_call_window_is_not_attributed_to_the_call(self):
         """The window still means something: a commit made long before the call is not this call's commit."""

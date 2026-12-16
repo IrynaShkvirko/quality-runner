@@ -6,7 +6,9 @@ sub-agent. Measured over 30 days of one project: about a third of the calls had 
 type got different models (the same built-in type ran on a small and on the largest model). The matrix "action type ->
 model / effort" (SKILL.md, section "Model and effort per action") is held by discipline alone without a mechanism.
 This is a Claude Code specific rule and it is optional: it acts only when `guards.require_agent_model = "yes"`
-in feature-flow.toml (default "no": the guard exits 0 silently).
+in quality-runner.toml (default "no": the guard exits 0 silently, and the model used is only recorded in the run
+events). With it on, a spawn of a package role (by agent type, or a description that starts with `<role>:`) whose
+model differs from `models.roles` is refused as well.
 
 WHAT IT DOES. An `Agent` / `Task` call passes when: the agent type is `fork` (inherits the model by construction) ·
 the call has a non-empty `model` · the agent definition named `name: <type>` (project `.claude/agents/*.md`, then
@@ -16,7 +18,7 @@ looked up in `${CLAUDE_PLUGIN_ROOT}/agents/y.md` as well. Otherwise the call is 
 a Workflow do not go through `Agent` and are not seen.
 
 The denial is the JSON `hookSpecificOutput.permissionDecision: "deny"` with exit 0. A project without
-feature-flow.toml is not a feature-flow project: exit 0, silently.
+quality-runner.toml is not a quality-runner project: exit 0, silently.
 
 Usage:
   agent-model-guard.py hook [--config FILE]       (PreToolUse payload on stdin)
@@ -35,7 +37,7 @@ import _claude as C  # noqa: E402
 C.use_scripts_on_path()
 import _pyguard  # noqa: E402
 
-_pyguard.defer()   # a hook: outside a feature-flow project it stays silent on any Python; checked in main()
+_pyguard.defer()   # a hook: outside a quality-runner project it stays silent on any Python; checked in main()
 import _common  # noqa: E402
 import normalize as N  # noqa: E402
 
@@ -139,6 +141,34 @@ def decide(payload: dict, roots: list, plugin_agents: Path | None = None):
             f"got a small and the largest model alike. {HINT}.")
 
 
+def model_mismatch(payload: dict, cfg, roots: list, plugin_agents: Path | None = None):
+    """None, or the denial reason when the spawn's model differs from its role's in `models.roles` (scripts/run/models.py).
+    The role is the agent type (`plugin:name` -> name) or a description that starts with `<role>:`; other spawns are
+    not the package's roles and are left to `decide`."""
+    if payload.get("tool_name") not in ("Agent", "Task"):
+        return None
+    import _models as MD
+    inp = payload.get("tool_input") or {}
+    t = inp.get("subagent_type") or "general-purpose"
+    if t == "fork":
+        return None
+    role = MD.role_of(cfg, t, str(inp.get("description") or ""))
+    if not role:
+        return None
+    want = MD.resolve(cfg, role)["model"]
+    if want == "inherit":
+        return None
+    given = str(inp.get("model") or "").strip()
+    if not given:
+        search = [plugin_agents] if ":" in t and plugin_agents else roots
+        _, _, given = def_model(t.split(":")[-1], search)
+        given = given or ""
+    if given and not MD.same_model(given, want):
+        return (f"{GATE}: role `{role}` is configured as `{want}` (models.roles in quality-runner.toml), but this spawn "
+                f"uses `{given}` - pass model=\"{want}\" (python3 scripts/run/models.py resolve {role}).")
+    return None
+
+
 def roots_for(payload: dict) -> list:
     pr = project_root(payload)
     rs = [pr / ".claude" / "agents"] if pr else []
@@ -157,7 +187,7 @@ def main(argv: list[str]) -> int:
         print(f"{GATE}: stdin is not a JSON hook payload", file=sys.stderr)
         return _common.EXIT_ERROR
     cwd = payload.get("cwd") or os.getcwd()
-    if not cfg_arg and not N.has_feature_flow(cwd):
+    if not cfg_arg and not N.has_quality_runner(cwd):
         return 0
     if not _pyguard.ok():
         return C.old_python_answer(payload.get("session_id"))
@@ -165,7 +195,8 @@ def main(argv: list[str]) -> int:
     cfg = _config.load_for_dir(cfg_arg, cwd)       # an invalid config is loud (exit 3)
     if str(cfg.get("guards.require_agent_model", "no")).strip().lower() != "yes":
         return 0                                   # optional rule: off unless the project asks for it
-    why = decide(payload, roots_for(payload), C.plugin_root() / "agents")
+    why = (model_mismatch(payload, cfg, roots_for(payload), C.plugin_root() / "agents")
+           or decide(payload, roots_for(payload), C.plugin_root() / "agents"))
     if why:
         print(json.dumps({"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny",
                                                  "permissionDecisionReason": why}}, ensure_ascii=False))

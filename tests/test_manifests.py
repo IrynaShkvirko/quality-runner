@@ -9,7 +9,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from helpers import REPO  # noqa: E402
 
-SKILL = REPO / "skills" / "qa-feature-flow"
+SKILL = REPO / "skills" / "quality-runner"
 
 
 def manifest(folder):
@@ -24,7 +24,7 @@ class Manifests(unittest.TestCase):
         self.assertTrue(f"`{v}`" in (REPO / "README.md").read_text(encoding="utf-8"), f"README Status must name `{v}`")
 
     def test_hooks_point_at_claude_code_adapter(self):
-        self.assertEqual(manifest(".claude-plugin")["name"], "qa-feature-flow")
+        self.assertEqual(manifest(".claude-plugin")["name"], "quality-runner")
         hooks = json.loads((REPO / "hooks" / "hooks.json").read_text(encoding="utf-8"))["hooks"]
         self.assertIn("adapters/claude-code/", json.dumps(hooks))
 

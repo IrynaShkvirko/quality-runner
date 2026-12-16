@@ -4,21 +4,22 @@
 
 The Claude Code plugin registers hooks ([`hooks/hooks.json`](hooks/hooks.json)) on ten agent events. Each hook is a
 `python3` process that reads one JSON payload from the agent on stdin, runs a gate script from
-`skills/qa-feature-flow/scripts/` and answers on stdout. The Codex and Cursor adapters run the same scripts from their
-own hook files. In Claude Code a tool call starts one such process before it (`normalize.py pre` runs every
+`skills/quality-runner/scripts/` and answers on stdout. In Claude Code a tool call starts one such process before it (`normalize.py pre` runs every
 pre-action gate) and one or two after it.
 
-- **Only in a feature-flow project.** Every hook first looks for `feature-flow.toml` (from the session's folder
+- **Only in a quality-runner project.** Every hook first looks for `quality-runner.toml` (from the session's folder
   upward, and up to three levels down). Without one it exits at once and does nothing else.
-- **No network.** The hooks and scripts make no network calls and send nothing anywhere. They use the Python
-  standard library only; nothing is downloaded or installed.
-- **No secrets in the config.** `feature-flow.toml` holds only the names of the files and variables that hold
+- **No network from the hooks.** The hooks make no network calls and send nothing anywhere. They use the Python
+  standard library only; nothing is downloaded or installed. Two scripts the agent runs can use the network, both
+  opt-in: `run-events.py otel` sends metadata-only telemetry to `observability.endpoint` when `[observability]
+  enabled = "yes"`, and `run-report.py publish` runs a `[[reports.publish]]` command you configured, after your OK.
+- **No secrets in the config.** `quality-runner.toml` holds only the names of the files and variables that hold
   secrets. The scripts do not read those files; the agent reads them when a phase needs a login.
 
 ## What the hooks read
 
 - The hook payload from the agent (tool name and input, session id, working directory, transcript path).
-- `feature-flow.toml` and the QA files it points to: run journals, feature notes, test cases, gate markers.
+- `quality-runner.toml` and the QA files it points to: run journals, feature notes, test cases, gate markers.
 - The agent's session transcript (Claude Code: `~/.claude/projects/…/*.jsonl`), on `Stop`, `PostCompact` and
   `SessionEnd`, to measure context size and read the last message of a turn; `transcript.py` reads it on request.
 - Agent definitions (`.claude/agents/*.md`, `~/.claude/agents/*.md`), to check that a sub-agent has a model.
@@ -27,9 +28,12 @@ pre-action gate) and one or two after it.
 
 | What | Where | In git? |
 |---|---|---|
-| Run events: sessions, prompts, turns, gates, sub-agents, commits | `~/.qa-feature-flow/run-events/<session>.jsonl` (machine-local buffer) | no |
+| Run events: sessions, prompts, turns, gates, sub-agents, commits | `~/.quality-runner/run-events/<session>.jsonl` (machine-local buffer) | no |
 | The same events, once a session writes a run journal | `<qa.runs>/<run>.events.jsonl` beside the journal | **yes**, committed at every gate |
-| Gate state (stop-gate counters, skeptic packets, adapter offsets) | `~/.qa-feature-flow/` (`QA_FEATURE_FLOW_HOME` moves it) | no |
+| Gate state (stop-gate counters, skeptic packets, adapter offsets) | `~/.quality-runner/` (`QUALITY_RUNNER_HOME` moves it) | no |
+| Text a run kept out of the agent's context (prompt-injection quarantine) | `~/.quality-runner/quarantine/<project>/<feature>.md` (`security.quarantine_dir`), file mode 600; no role may read it | no |
+| Quarantine decisions and code suspects (ids, sources, patterns — never the text) | `<qa.root>/context/<feature>.security.md` | yes |
+| Telemetry export state (span ids already sent) | `~/.quality-runner/otel/` | no |
 | Full output of tools whose output is capped (`guards.output_cap_tool_patterns`, off by default) | `<qa.root>/.tool-output/` | not by the package; add it to `.gitignore` if you do not want it committed |
 
 **`{run}.events.jsonl` is committed and contains:** the host name and the working directory of each session, branch
@@ -39,13 +43,21 @@ your QA repository is public, the host name and home-folder paths reach the publ
 remove those fields before publishing.
 
 The skill itself (not the hooks) writes the QA artifacts you asked for — notes, test cases, journals, bug drafts — into
-the folders named in `feature-flow.toml`, and commits them at the gates.
+the folders named in `quality-runner.toml`, and commits them at the gates.
+
+## Untrusted input
+
+Tickets, comments, pull requests, designs, the code under test and the product's pages can carry text aimed at the
+agent or commands aimed at your machine. The run treats them as data: isolated readers, a quarantine the human
+reviews, tools per role, a network allowlist and refused dangerous or copied commands
+([`skills/quality-runner/references/security.md`](skills/quality-runner/references/security.md)). The event file
+records each check-script result and each guard refusal (`check`, `guard` rows).
 
 ## What the agent does
 
 The hooks only check and record. The agent that runs the skill reads your code, runs commands (`git`, `python3`,
 `curl` and whatever channels you configure) and may drive a browser or a device on the environments you list in
-`feature-flow.toml`. Production environments default to `live_allowed = no` and `write_allowed = no`. Review the
+`quality-runner.toml`. Production environments default to `live_allowed = no` and `write_allowed = no`. Review the
 permissions you grant to the agent as you would for any coding agent.
 
 ## Reporting a vulnerability

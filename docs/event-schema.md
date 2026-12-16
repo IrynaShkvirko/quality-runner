@@ -1,23 +1,15 @@
 # Normalized event schema (v1)
 
-The gate scripts in `skills/qa-feature-flow/scripts/` never parse an agent's native hook payload. They read one
+The gate scripts in `skills/quality-runner/scripts/` never parse an agent's native hook payload. They read one
 **normalized event** — a JSON object — on stdin. An adapter produces it:
 
 - Claude Code: `adapters/claude-code/normalize.py` translates the hook payload and then calls the gate.
-- OpenAI Codex: `adapters/codex/normalize.py` (not live-tested yet). Payloads have the Claude Code shape; `actor` comes
-  from `agent_type`, which the generated schema puts on tool hooks but the prose docs do not (unverified). Codex has no
-  structured question tool, so no `gate` / `ask_human` events: gate waits (`gate-wait-hook.py`) rely on the
-  `GATE-OPEN` / `GATE-CLOSED` markers alone. Shell reads produce no `read` events.
-- Cursor: `adapters/cursor/normalize.py` (not live-tested yet). Cursor's tool hooks carry **no sub-agent field**, so
-  tool events always have `actor: main` (or the role in `QFF_CURSOR_ACTOR` for a whole separate session); only
-  `actor.start` / `actor.end` from `subagentStart` / `subagentStop` name the sub-agent. Gate waits rely on the markers,
-  as in Codex. The stop gates answer with a follow-up message instead of a block; `continuation` is `loop_count > 0`.
 - Any other agent (or a human at level L1): write the JSON by hand or from the agent's own hook, then pipe it in.
 
 ```
 echo '{"kind":"tool.before","session_id":"s1","cwd":"/work/app","actor":"main",
        "tool":{"name":"Bash","kind":"shell","input":{"command":"adb shell input tap 1 2"}}}' \
-  | python3 scripts/live-executor-guard.py hook
+  | python3 scripts/guards/live-executor-guard.py hook
 ```
 
 The schema is deliberately small. A field an agent cannot supply is simply omitted; each gate documents which
@@ -30,12 +22,12 @@ fields it needs and fails with exit code 4 (input error, never a silent pass) wh
 | `schema` | int, optional | Schema version. `1` if present. |
 | `kind` | string, required | Event kind, see below. |
 | `session_id` | string | Id of the working session. Gates scope their markers by it. |
-| `cwd` | string | Absolute working directory of the session. The scripts search `feature-flow.toml` upward from here. |
+| `cwd` | string | Absolute working directory of the session. The scripts search `quality-runner.toml` upward from here. |
 | `actor` | string, default `main` | `main` for the top-level session, otherwise the **role name** of the sub-session or sub-agent that makes the call (for example `live-verifier`, `rules-skeptic`). Role names are matched against `guards.executor_actor` / `guards.skeptic_actor` in the config. |
 | `actor_id` | string, optional | Instance id of the sub-agent (to count its tool calls apart from the main session's). |
 | `ts` | string, optional | ISO-8601 UTC time of the event. |
 | `text` | string, optional | `prompt`: the user's message. `turn.end`: the assistant's last message of the turn. |
-| `continuation` | bool, optional | `turn.end` only: `true` when this stop follows a reminder the stop gate itself produced (Claude Code and Codex: `stop_hook_active`; Cursor: `loop_count > 0`). |
+| `continuation` | bool, optional | `turn.end` only: `true` when this stop follows a reminder the stop gate itself produced (Claude Code: `stop_hook_active`). |
 | `transcript_path` | string, optional | Path to a transcript file. **Optional everywhere**: gates that can use it also have a journal-based path. |
 | `tool` | object | Present for `tool.*` events, see below. |
 | `data` | object, optional | Event-specific extras (see `session.start`, `actor.end`, `compact`). |
@@ -45,14 +37,26 @@ fields it needs and fails with exit code 4 (input error, never a silent pass) wh
 | `kind` | When | Used by |
 |---|---|---|
 | `session.start` | A session begins. `data`: `source` (`startup`/`resume`), `host`, `branch`. | `run-events.py` |
-| `session.end` | A session ends. `data.reason`. | `run-events.py` |
+| `session.end` | A session ends. `data.reason`; optional `data.usage` (calls after the last `turn.end`). | `run-events.py` |
 | `prompt` | The user (or another session) sends a message. `text`. | `run-events.py` |
 | `tool.before` | Before a tool call runs; the exit code of the gate decides whether it runs. | `live-executor-guard.py`, `gate-wait-hook.py`, `skeptic-guard.py`, `run-events.py` (event-file protection) |
 | `tool.after` | After a tool call succeeded. `tool.output` optional. | `run-events.py` |
 | `tool.failed` | After a tool call failed. `tool.error` optional. | `run-events.py` |
-| `turn.end` | The assistant finished a turn and would stop. `text` = last message. | `live-stop-gate.py`, `blocked-claim-gate.py`, `run-events.py` |
-| `actor.start` / `actor.end` | A sub-agent / sub-session starts / ends. `actor` = its role, `actor_id`. `data` (end): `tokens`, `calls`, `ms`. | `run-events.py` |
+| `turn.end` | The assistant finished a turn and would stop. `text` = last message. Optional `data.ctx` (peak context), `data.usage` and `data.tool_calls` (see below). | `live-stop-gate.py`, `blocked-claim-gate.py`, `run-events.py` |
+| `actor.start` / `actor.end` | A sub-agent / sub-session starts / ends. `actor` = its role, `actor_id`. `data` (end): `tokens`, `usage` (cumulative over the sub-agent), `calls`, `ms`, `tool_calls`. | `run-events.py` |
+| `guard.block` | Sent by an adapter after a guard refused an action (a pre-action gate denied a tool call, a stop gate sent the turn back). `data`: `gates` (script names), `reason`, `tool`. Not sent to the guards themselves. | `run-events.py` |
 | `compact` | The context was compacted. `data`: `trigger`, `pre`, `post` (token counts). | `run-events.py` |
+
+**Usage object** (`data.usage`): tokens per model, `{"<model id>": {"in": N, "out": N, "cw": N, "cr": N}}` - input,
+output, cache write and cache read tokens of the API calls the event covers. An adapter that cannot tell them apart
+leaves `usage` out and reports only `tokens`; the run then shows those tokens without a cost.
+
+**Tool calls** (`data.tool_calls` on `turn.end`, `session.end` and `actor.end`): `{"<tool>": [calls, failed, denied,
+total ms, max ms]}`, where `<tool>` is the tool name, or `Bash|<program>` for a shell call (`Bash|git`,
+`Bash|python3 api-call.py`). `failed` = the call ran and returned an error; `denied` = it never ran (a hook guard or a
+permission refusal; no duration). On `turn.end` / `session.end` the tally covers the main session since the previous
+one; on `actor.end` it covers the sub-agent's whole transcript (a reader keeps the last). Names only - never arguments,
+paths or output. An adapter that cannot count tools leaves it out. Helpers: `scripts/lib/_tools.py`.
 
 ## `tool` object
 
@@ -130,11 +134,6 @@ Markdown:
 | `<!-- P5-CLOSED session=<id> -->` | The phase is done. |
 | `<!-- P5-ABORTED session=<id> reason="…" -->` | Deliberate stop, with a reason. |
 
-**Compatibility branch** (remove when no open run uses it): the readers of run journals (`live-stop-gate.py`,
-`live-executor-guard.py`, `check-blocked-freshness.py`, `run-events.py`) also accept the old form of older run journals
-`Ф3-ПЛАН`, `Ф3-КАРТКА`, `Ф3-ДИСПЕТЧЕР`, `Ф3-ЗАКРИТО`, `Ф3-ПЕРЕРВАНО`, the attributes `карток=`/`одиниць=`/`причина=`
-and the reason words `людина`/`нестійкість`. Phase numbers map `Ф0→P1, Ф0.1→P2, Ф1→P3, Ф2→P4, Ф3→P5, Ф4→P6`.
-
 ## Event file (`<journal>.events.jsonl`)
 
 `run-events.py` appends one JSON object per line next to the journal; the harness writes it, the model never does.
@@ -144,7 +143,7 @@ reader command is `run-events.py show <journal.md|file.events.jsonl> [--json]`.
 
 A `turn` event carries `q` (the turn ends with a question to the human: a `?` in its tail, or a gate report),
 `gate_form` (the last message is a gate report by its fixed strings — `**Decision:**` plus a `Details:` line or a
-`## P{N} ·` heading, [markers.md](../skills/qa-feature-flow/references/markers.md) §"Gate report" — so a text gate is
+`## P{N} ·` heading, [markers.md](../skills/quality-runner/references/markers.md) §"Gate report" — so a text gate is
 recorded without relying on punctuation), `ask` (the first decision line of that report), `cont` (the stop followed a
 stop hook's own reminder) and `tail`. `gate-wait-hook.py` treats a `gate_form` turn as an open gate until the human's
 next `prompt`; `run-events.py show` lists it among the gates, and a `cont` turn keeps the gate it follows.

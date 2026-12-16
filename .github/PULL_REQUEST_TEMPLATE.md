@@ -13,4 +13,4 @@
 
 ## Not tested
 
-<!-- What you could not check (e.g. a live run in Codex or Cursor), or "nothing". -->
+<!-- What you could not check (e.g. a live run in another agent), or "nothing". -->

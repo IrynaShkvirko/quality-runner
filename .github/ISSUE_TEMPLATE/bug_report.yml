@@ -19,7 +19,7 @@ body:
     id: agent
     attributes:
       label: Agent
-      options: [Claude Code (plugin), Claude Code (skill only), Codex, Cursor, Other / by hand]
+      options: [Claude Code (plugin), Claude Code (skill only), Other / by hand]
     validations:
       required: true
   - type: input

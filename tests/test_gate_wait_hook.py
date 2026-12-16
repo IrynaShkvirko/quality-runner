@@ -21,7 +21,7 @@ class GateWait(unittest.TestCase):
     def setUp(self):
         self._td = tempfile.TemporaryDirectory()
         self.root = make_project(Path(self._td.name).resolve())
-        self.runs = self.root / "qa-work/feature-flow/runs"
+        self.runs = self.root / "qa-work/quality-runner/runs"
         self.note = str(self.root / "qa-work/feature-notes/orders/report.md")
         self.tc = str(self.root / "qa-work/test-cases/orders/functional-v1.0.md")
 
@@ -118,7 +118,7 @@ class GateWait(unittest.TestCase):
         for cmd in blocked:
             self.assertEqual(self.code(ev("shell", {"command": cmd}, self.root)), 2, cmd)
         for cmd in ["cat qa-work/feature-notes/o/x.md", "git status",
-                    "cat >> qa-work/feature-flow/runs/r.md <<'EOF'\nsee qa-work/feature-notes/o/x.md\nEOF"]:
+                    "cat >> qa-work/quality-runner/runs/r.md <<'EOF'\nsee qa-work/feature-notes/o/x.md\nEOF"]:
             self.assertEqual(self.code(ev("shell", {"command": cmd}, self.root)), 0, cmd)
 
     def test_transcript_fallback(self):

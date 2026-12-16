@@ -1,6 +1,6 @@
-"""Python version guard (scripts/_pyguard.py): an interpreter older than 3.11 never ends in a traceback.
+"""Python version guard (scripts/lib/_pyguard.py): an interpreter older than 3.11 never ends in a traceback.
 
-Covers the Claude Code adapter. Outside a feature-flow project every hook entry point stays silent
+Covers the Claude Code adapter. Outside a quality-runner project every hook entry point stays silent
 (exit 0) on any Python; inside one a hook says once per session that Python is too old (stderr, exit 1),
 SessionStart puts the same text into the model's context, and a direct script run prints one line and exits 3.
 
@@ -21,7 +21,7 @@ import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from helpers import REPO, SCRIPTS, make_project  # noqa: E402
+from helpers import LIB, REPO, commands, make_project  # noqa: E402
 
 ADAPTER = REPO / "adapters" / "claude-code"
 NORMALIZE = ADAPTER / "normalize.py"
@@ -47,7 +47,7 @@ CONTEXT_HOOKS = [
     (NORMALIZE, ["session-id"], "SessionStart", None),
 ]
 
-DIRECT = sorted(p for p in SCRIPTS.glob("*.py") if not p.name.startswith("_")) + [ADAPTER / "transcript.py"]
+DIRECT = commands() + [ADAPTER / "transcript.py"]
 
 # Run a script with the required version raised out of reach: the guard sees "too old" on any interpreter.
 SIMULATE = r"""
@@ -69,11 +69,11 @@ def payload(cwd, sid="sess-pyguard", event="PreToolUse", **extra):
 
 def env_for(home):
     e = dict(os.environ)
-    for k in ("QA_FEATURE_FLOW_CONFIG", "CLAUDE_PLUGIN_ROOT", "PLUGIN_ROOT", "QA_FEATURE_FLOW_ROOT", "PYTHONPATH",
+    for k in ("QUALITY_RUNNER_CONFIG", "CLAUDE_PLUGIN_ROOT", "PLUGIN_ROOT", "QUALITY_RUNNER_ROOT", "PYTHONPATH",
               "PYTHONHOME"):
         e.pop(k, None)
     e["PYTHONDONTWRITEBYTECODE"] = "1"
-    e["QA_FEATURE_FLOW_HOME"] = str(home)
+    e["QUALITY_RUNNER_HOME"] = str(home)
     return e
 
 
@@ -91,7 +91,7 @@ class GuardChecks:
         self.home = Path(self.tmp) / "home"
 
     def assert_message(self, text):
-        self.assertIn("qa-feature-flow needs Python", text)
+        self.assertIn("quality-runner needs Python", text)
         self.assertIn(f"found {self.version} at ", text)
         self.assertIn("brew install python@3.12", text)
         self.assertNotIn("Traceback", text)
@@ -126,7 +126,7 @@ class GuardChecks:
     def test_explicit_config_env_counts_as_project(self):
         p = payload(self.outside, sid="sess-pyguard-env")
         code, out, err = self.run_py(NORMALIZE, ["run", "gate-wait-hook.py", "hook"], p, self.outside,
-                                     {"QA_FEATURE_FLOW_CONFIG": str(self.project / "feature-flow.toml")})
+                                     {"QUALITY_RUNNER_CONFIG": str(self.project / "quality-runner.toml")})
         self.assertEqual(code, 1)
         self.assert_message(err)
 
@@ -156,7 +156,7 @@ class Simulated(GuardChecks, unittest.TestCase):
     def run_py(self, script, args, stdin, cwd, extra_env=None):
         e = env_for(self.home)
         e.update(extra_env or {})
-        p = subprocess.run([sys.executable, "-c", SIMULATE, str(SCRIPTS), str(ADAPTER), str(script), *args],
+        p = subprocess.run([sys.executable, "-c", SIMULATE, str(LIB), str(ADAPTER), str(script), *args],
                            input=stdin if isinstance(stdin, str) else json.dumps(stdin), capture_output=True,
                            text=True, cwd=str(cwd), env=e, timeout=60)
         return p.returncode, p.stdout, p.stderr
@@ -196,7 +196,7 @@ class RealOldPython(GuardChecks, unittest.TestCase):
 class Static(unittest.TestCase):
     """The guard is only as good as what runs before it."""
 
-    BEFORE_GUARD = [SCRIPTS / "_pyguard.py", SCRIPTS / "_config.py", SCRIPTS / "_common.py", ADAPTER / "_claude.py",
+    BEFORE_GUARD = [LIB / "_pyguard.py", LIB / "_config.py", LIB / "_common.py", ADAPTER / "_claude.py",
                     NORMALIZE, ADAPTER / "agent-model-guard.py", ADAPTER / "output-hygiene.py"]
 
     def test_modules_before_the_guard_parse_as_python_3_8(self):
@@ -205,13 +205,13 @@ class Static(unittest.TestCase):
                 ast.parse(f.read_text(encoding="utf-8"), str(f), feature_version=(3, 8))
 
     def test_config_search_does_not_need_tomllib(self):
-        tree = ast.parse((SCRIPTS / "_config.py").read_text(encoding="utf-8"))
+        tree = ast.parse((LIB / "_config.py").read_text(encoding="utf-8"))
         top = [a.name for n in tree.body if isinstance(n, ast.Import) for a in n.names]
         top += [n.module for n in tree.body if isinstance(n, ast.ImportFrom)]
         self.assertNotIn("tomllib", top, "_config.py must import tomllib inside load() only")
 
     def test_every_script_imports_common_first(self):
-        local = {p.stem for p in SCRIPTS.glob("*.py")}
+        local = {p.stem for p in LIB.glob("*.py")}
         for f in DIRECT:
             with self.subTest(script=f.name):
                 tree = ast.parse(f.read_text(encoding="utf-8"))
@@ -224,7 +224,7 @@ class Static(unittest.TestCase):
                     self.assertEqual(first_local, "_common")
 
     def test_current_python_passes(self):
-        sys.path.insert(0, str(SCRIPTS))
+        sys.path.insert(0, str(LIB))
         import _pyguard
         self.assertTrue(_pyguard.ok())
 

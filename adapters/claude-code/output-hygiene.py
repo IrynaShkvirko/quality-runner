@@ -4,7 +4,7 @@
 WHY. Everything a tool returns lands in the context and is re-read by every following request. Measured on live
 runs: tracker MCP output in the hundreds of thousands of characters, test-case files and feature notes read whole and
 rewritten whole, hundreds of screenshots read through the file reader. "Do not read it whole" in prose does not hold,
-so this hook does. The part-wise readers are `scripts/tc.py` and `scripts/note-section.py`.
+so this hook does. The part-wise readers are `scripts/cases/tc.py` and `scripts/cases/note-section.py`.
 
 This is a Claude Code adapter script: it reads the native hook payload on stdin.
 
@@ -24,7 +24,7 @@ WHAT IT DOES
        the context gets the first characters plus the path and size (hookSpecificOutput.updatedToolOutput).
 
 PreToolUse denials are the JSON `hookSpecificOutput.permissionDecision: "deny"` with exit 0 (the adapter convention).
-A project without feature-flow.toml is not a feature-flow project: exit 0, silently.
+A project without quality-runner.toml is not a quality-runner project: exit 0, silently.
 
 Usage:
   output-hygiene.py pre|post [--config FILE]     (hook payload on stdin)
@@ -45,7 +45,7 @@ import _claude as C  # noqa: E402
 C.use_scripts_on_path()
 import _pyguard  # noqa: E402
 
-_pyguard.defer()   # a hook: outside a feature-flow project it stays silent on any Python; checked in main()
+_pyguard.defer()   # a hook: outside a quality-runner project it stays silent on any Python; checked in main()
 import _common  # noqa: E402
 import _config  # noqa: E402
 import _journal as J  # noqa: E402
@@ -82,7 +82,7 @@ class Hygiene:
         self.cap_tools = [re.compile(p) for p in opt_list(cfg, "guards.output_cap_tool_patterns")]
         self.frame_tools = [re.compile(p) for p in opt_list(cfg, "guards.frame_tools")]
         self.runs = cfg.path("qa.runs")
-        self.scripts = C.scripts_dir()
+        self.scripts = C.scripts_dir() / "cases"           # tc.py and note-section.py
 
     # -- helpers -----------------------------------------------------------------------------------
     def state_dir(self) -> Path:
@@ -275,8 +275,8 @@ def main(argv: list[str]) -> int:
         print(f"{GATE}: stdin is not a JSON hook payload", file=sys.stderr)
         return _common.EXIT_ERROR
     cwd = p.get("cwd") or os.getcwd()
-    if not cfg_arg and not N.has_feature_flow(cwd):
-        return 0                                           # not a feature-flow project
+    if not cfg_arg and not N.has_quality_runner(cwd):
+        return 0                                           # not a quality-runner project
     if not _pyguard.ok():
         return C.old_python_answer(p.get("session_id"))
     cfg = _config.load_for_dir(cfg_arg, cwd)

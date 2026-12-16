@@ -88,6 +88,16 @@ class TaskCommits(unittest.TestCase):
         self.assertEqual(c, 2)
         self.assertIn("legacy.ts", out)
 
+    def test_range_takes_the_commits_of_a_pull_request(self):
+        c, r, err = self.run_it("note-covered.md", "--range", f"web:{self.base}..{self.sha}")
+        self.assertEqual(c, 2, err)
+        self.assertEqual([x[1] for x in r["commits"]], [self.sha])         # base excluded, later commit excluded
+        self.assertNotIn("Unlisted", json.dumps(r["files"]))
+        c, _, err = self.run_it("note-covered.md", "--range", "web:nope..alsonope")
+        self.assertEqual(c, 4)
+        self.assertIn("fetch the PR first", err)
+        self.assertEqual(self.run_it("note-covered.md", "--range", "web:abc")[0], 64)
+
     def test_slice_moves_later_commits_aside(self):
         c, r, err = self.run_it("note-gap.md", "--commit", f"web:{self.sha}", "--commit", f"web:{self.sha2}",
                                 "--slice", f"web:{self.sha}")
@@ -180,6 +190,11 @@ class TaskCommits(unittest.TestCase):
     def test_usage_errors(self):
         self.assertEqual(self.run_it("note-gap.md")[0], 64)                              # no ticket/commit
         self.assertEqual(self.run_it("note-gap.md", "--commit", "web")[0], 64)           # bad REPO:SHA
+        victim = self.root / "victim.txt"
+        victim.write_text("precious")
+        for opt in ("--commit", "--range", "--slice"):                                  # an option never reaches git
+            self.assertEqual(self.run_it("note-gap.md", "--commit", f"web:{self.sha}", opt, f"web:--output={victim}")[0], 64)
+        self.assertEqual(victim.read_text(), "precious")
         c, _, err = self.run_it("note-gap.md", "--ticket", "XX-1")
         self.assertEqual(c, 64)                                                          # wrong tracker prefix
         c, out, _ = run_script("task-commits-check.py", ["--help"])

@@ -31,7 +31,7 @@ class ExecutorGuard(unittest.TestCase):
     def setUp(self):
         self._td = tempfile.TemporaryDirectory()
         self.root = make_project(Path(self._td.name).resolve(), EXTRA)
-        self.journal = self.root / "qa-work/feature-flow/runs/2026-10-26-demo-web.md"
+        self.journal = self.root / "qa-work/quality-runner/runs/2026-10-26-demo-web.md"
 
     def tearDown(self):
         self._td.cleanup()
@@ -75,10 +75,6 @@ class ExecutorGuard(unittest.TestCase):
         self.put(d("human: x") + CARD1)          # the next CARD marker closes the exception
         self.assertEqual(self.code(pw), 2)
 
-    def test_legacy_marker_form_still_recognised(self):
-        self.put(f"<!-- Ф3-ПЛАН session={SID} карток=3 -->\n")   # COMPAT branch
-        self.assertEqual(self.code(ev("mcp__playwright__x", "mcp", cwd=self.root)), 2)
-
     def test_shell_device_commands(self):
         self.put(PLAN)
         for cmd, want in [("adb shell input tap 10 20", 2), ("~/.maestro/bin/maestro test x.yaml", 2),
@@ -97,7 +93,7 @@ class ExecutorGuard(unittest.TestCase):
 
         for bad in (CLEAN + "\nCheck BUG-3.", CLEAN + "\nExpected result: 403", "Covers: TC-2.1\n" + CLEAN,
                     CLEAN + "\n**Expected outcome:** 403", CLEAN + "\n- Forecast: fails", CLEAN + "\n(static-fail in P4)",
-                    CLEAN + "\nqa-work/test-cases/orders/x.md", CLEAN + "\nОчікуваний результат: 403"):
+                    CLEAN + "\nqa-work/test-cases/orders/x.md"):
             self.assertEqual(self.code(spawn(bad)), 2, bad)
         self.assertEqual(self.code(spawn(CLEAN)), 0)
         self.assertEqual(self.code(spawn("BUG-3", role="Explore")), 0)
@@ -113,7 +109,7 @@ class ExecutorGuard(unittest.TestCase):
         self.assertEqual(self.code(ev("Bash", "shell", {"command": "cd qa-work && cat test-cases/o/x.md"},
                                       actor="live-verifier", cwd=self.root)), 2)
         self.assertEqual(self.code(r(f"{self.root}/skills/x/references/5-executor-standard.md")), 0)
-        self.assertEqual(self.code(r(f"{self.root}/qa-work/feature-flow/runs/evidence/x/1.png")), 0)
+        self.assertEqual(self.code(r(f"{self.root}/qa-work/quality-runner/runs/evidence/x/1.png")), 0)
         self.assertEqual(self.code(r(f"{self.root}/qa-work/test-cases/o/x.md", actor="main")), 0)
 
     def test_missing_config_is_error_not_pass(self):
@@ -121,7 +117,7 @@ class ExecutorGuard(unittest.TestCase):
             c, out, err = run_script("live-executor-guard.py", ["hook"], cwd=d,
                                      stdin=ev("Bash", "shell", {"command": "adb x"}, cwd=d))
             self.assertEqual(c, 3)
-            self.assertIn("feature-flow.toml", err)
+            self.assertIn("quality-runner.toml", err)
 
     def test_bad_input_is_error(self):
         c, _, err = run_script("live-executor-guard.py", ["hook"], stdin="not json", cwd=self.root)

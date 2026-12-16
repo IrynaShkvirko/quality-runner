@@ -116,17 +116,6 @@ class AnchorsCheck(unittest.TestCase):
         self.assertEqual(c, 4, err)
         self.assertIn("no verdict", err)
 
-    def test_demo_app_python_routes_are_checked(self):
-        demo = REPO / "examples" / "demo-app"
-        note = REPO / "examples" / "sample-run" / "qa" / "feature-notes" / "orders" / "DEMO-12.md"
-        c, out, err = run_script("anchors-check.py", ["--config", str(demo / "feature-flow.toml"), "--note", str(note),
-                                                      "--code", str(demo)], cwd=demo)
-        self.assertEqual(c, 0, err)
-        r = json.loads(out)
-        self.assertEqual(r["routers"], ["orders-api/src/routes_orders.py", "orders-api/src/routes_rename.py"])
-        self.assertIn("in code 3 · covered in map 3", err)
-        self.assertIn("in code 1 · covered in map 1", err)
-
     def alembic_backend(self):
         shutil.rmtree(self.code / "backend" / "migrations")
         shutil.copytree(FX / "alembic", self.code / "backend" / "migrations")
@@ -162,8 +151,8 @@ class AnchorsCheck(unittest.TestCase):
         self.assertEqual(r["migrations"], 3)
         # Column level, through the script's own reader.
         import importlib.util
-        spec = importlib.util.spec_from_file_location("anchors_check", REPO / "skills" / "qa-feature-flow" / "scripts"
-                                                      / "anchors-check.py")
+        spec = importlib.util.spec_from_file_location("anchors_check", REPO / "skills" / "quality-runner" / "scripts"
+                                                      / "cases" / "anchors-check.py")
         mod = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(mod)
         tables, n, fmt = mod.schema(str(self.code / "backend" / "migrations"))
@@ -194,7 +183,7 @@ class AnchorsCheck(unittest.TestCase):
 
     def test_config_errors(self):
         with tempfile.TemporaryDirectory() as d:
-            self.assertEqual(self.check("note-covered.md", root=Path(d))[0], 3)           # no feature-flow.toml
+            self.assertEqual(self.check("note-covered.md", root=Path(d))[0], 3)           # no quality-runner.toml
         with tempfile.TemporaryDirectory() as d:
             make_project(d)                                                              # no repos.list
             c, _, err = self.check("note-covered.md", root=Path(d))

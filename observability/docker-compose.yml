@@ -1,0 +1,20 @@
+# Local observability stack for quality-runner: OpenTelemetry Collector, Prometheus, Tempo, Loki and Grafana in one
+# container (grafana/otel-lgtm - for development, not production). See observability/README.md.
+#   docker compose -f observability/docker-compose.yml up -d     ->  Grafana: http://localhost:3000 (admin / admin)
+# Port taken? Pick others:  GRAFANA_PORT=3001 OTLP_HTTP_PORT=4318 OTLP_GRPC_PORT=4317 docker compose -f … up -d
+# (a different OTLP_HTTP_PORT must also go into [observability] endpoint and OTEL_EXPORTER_OTLP_ENDPOINT)
+services:
+  lgtm:
+    image: grafana/otel-lgtm:latest
+    ports:
+      - "${GRAFANA_PORT:-3000}:3000"     # Grafana
+      - "${OTLP_GRPC_PORT:-4317}:4317"   # OTLP gRPC
+      - "${OTLP_HTTP_PORT:-4318}:4318"   # OTLP HTTP (Claude Code and run-events.py otel send here)
+    environment:
+      PROMETHEUS_EXTRA_ARGS: "--storage.tsdb.retention.time=90d"
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /otel-lgtm/grafana/conf/provisioning/dashboards/custom/quality-runner.json
+    volumes:
+      - ./grafana/quality-runner.json:/otel-lgtm/grafana/conf/provisioning/dashboards/custom/quality-runner.json:ro
+      - lgtm-data:/data
+volumes:
+  lgtm-data:

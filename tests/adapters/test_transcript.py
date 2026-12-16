@@ -13,13 +13,13 @@ from helpers import FIXTURES, REPO, make_project, write  # noqa: E402
 TRANSCRIPT = REPO / "adapters" / "claude-code" / "transcript.py"
 SID = "aaaa1111-0000-0000-0000-000000000001"
 FIX = FIXTURES / "claude"
-JOURNAL = "qa-work/feature-flow/runs/2026-10-26-demo-web.md"
+JOURNAL = "qa-work/quality-runner/runs/2026-10-26-demo-web.md"
 
 
 def run(args, cwd, env=None):
     import os
     e = dict(os.environ, PYTHONDONTWRITEBYTECODE="1")
-    e.pop("QA_FEATURE_FLOW_CONFIG", None)
+    e.pop("QUALITY_RUNNER_CONFIG", None)
     e.update(env or {})
     p = subprocess.run([sys.executable, str(TRANSCRIPT), *args], capture_output=True, text=True, cwd=str(cwd), env=e,
                        timeout=120)
@@ -30,14 +30,14 @@ class Transcript(unittest.TestCase):
     def setUp(self):
         self._td = tempfile.TemporaryDirectory()
         self.root = make_project(Path(self._td.name).resolve())
-        self.runs = self.root / "qa-work/feature-flow/runs"
+        self.runs = self.root / "qa-work/quality-runner/runs"
         self.runs.mkdir(parents=True)
         self.t = self.root / "t"                    # a copy of the fixture the tests can edit
         shutil.copytree(FIX, self.t)
         self.main = self.t / f"{SID}.jsonl"
         self.projects = self.root / "projects" / "proj"
         shutil.copytree(FIX, self.projects)
-        self.env = {"QA_CLAUDE_PROJECTS": str(self.root / "projects"), "QA_FEATURE_FLOW_HOME": str(self.root / "home")}
+        self.env = {"QA_CLAUDE_PROJECTS": str(self.root / "projects"), "QUALITY_RUNNER_HOME": str(self.root / "home")}
 
     def tearDown(self):
         self._td.cleanup()
@@ -111,7 +111,7 @@ class Transcript(unittest.TestCase):
         self.assertEqual(dst.read_text(), before)
 
     def test_extract_into_other_journal_gets_nothing_before_the_switch(self):
-        c, out, err = run(["extract", str(self.main), "--into", "qa-work/feature-flow/runs/2026-10-27-other-web.md"],
+        c, out, err = run(["extract", str(self.main), "--into", "qa-work/quality-runner/runs/2026-10-27-other-web.md"],
                           self.root, self.env)
         self.assertEqual(c, 0, err)
         self.assertEqual(json.loads(out)["appended"], 0)          # the session bound to a different journal

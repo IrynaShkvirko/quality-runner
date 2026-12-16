@@ -1,19 +1,20 @@
 #!/usr/bin/env python3
 """Claude Code adapter: hook payload -> normalized event -> gate script -> hook answer.
 
-The gate scripts in skills/qa-feature-flow/scripts/ never see a Claude Code payload (docs/event-schema.md). This
+The gate scripts in skills/quality-runner/scripts/ never see a Claude Code payload (docs/event-schema.md). This
 program sits between them and the hooks declared in hooks/hooks.json.
 
 Usage:
   normalize.py run [--scan] [--subagent-only] SCRIPT [SCRIPT ARGS...]
       Read one Claude Code hook payload on stdin, translate it to a normalized event, run
-      ${CLAUDE_PLUGIN_ROOT}/skills/qa-feature-flow/scripts/SCRIPT with the event on stdin, translate the answer back.
-        --scan           (Stop / PostCompact / SessionEnd) also read the main transcript: peak context of the turn goes
-                         into the event, every new compaction becomes its own `compact` event
+      ${CLAUDE_PLUGIN_ROOT}/skills/quality-runner/scripts/SCRIPT with the event on stdin, translate the answer back.
+        --scan           (Stop / PostCompact / SessionEnd) also read the main transcript: peak context of the turn and
+                         the tokens of its API calls per model go into the event, every new compaction becomes its
+                         own `compact` event
         --subagent-only  do nothing unless the payload comes from a sub-agent (skeptic guard: it only acts on one)
   normalize.py pre
       (PreToolUse) The one hook for every pre-action gate (PRE_GATES below): matches the tool name against each
-      gate's pattern, searches the config once and runs the applicable gates in parallel. Outside a feature-flow
+      gate's pattern, searches the config once and runs the applicable gates in parallel. Outside a quality-runner
       project it costs one Python start per tool call instead of one per gate. Any denial -> one deny with all reasons.
   normalize.py event
       Print the normalized event for the payload on stdin (debugging, tests).
@@ -22,7 +23,7 @@ Usage:
       context, and nothing else tells the agent its own id. The method stamps `session=<id>` into gate and Phase 5
       markers (references/markers.md), and the gate hooks match those markers against the hook payload's session id,
       so a guessed id silently disables them. Printed again after a compaction (source "compact"). Silent outside a
-      feature-flow project and for sub-agent payloads. On Python < 3.11 inside a project it prints the
+      quality-runner project and for sub-agent payloads. On Python < 3.11 inside a project it prints the
       "needs Python 3.11+" message instead, so the agent tells the human.
 
 Answer translation:
@@ -32,14 +33,14 @@ Answer translation:
       other events        -> exit 2, reason on stderr (Stop: the reason goes back to the model)
   script exit 3/4/64/1    -> LOUD: message on stderr, exit 1 (a non-blocking error Claude Code shows to the user)
 
-Plugin hooks run in every session. A project without feature-flow.toml is not a feature-flow project: this adapter
+Plugin hooks run in every session. A project without quality-runner.toml is not a quality-runner project: this adapter
 exits 0 silently. A project WITH a config but a missing/failing script is an error and says so.
 
-Python < 3.11 (scripts/_pyguard.py): this file and everything it imports parse and run on 3.8+, and the config SEARCH
+Python < 3.11 (scripts/lib/_pyguard.py): this file and everything it imports parse and run on 3.8+, and the config SEARCH
 needs no tomllib, so outside a project the answer is still a silent exit 0. Inside a project the hook reports
-"qa-feature-flow needs Python 3.11+ ..." on stderr with exit 1 once per session (_claude.old_python_answer), then 0.
+"quality-runner needs Python 3.11+ ..." on stderr with exit 1 once per session (_claude.old_python_answer), then 0.
 
-Exit codes: 0 pass or not a feature-flow project · 2 blocking violation (non-PreToolUse events) · 1 error · 64 usage.
+Exit codes: 0 pass or not a quality-runner project · 2 blocking violation (non-PreToolUse events) · 1 error · 64 usage.
 """
 from __future__ import annotations
 
@@ -61,7 +62,7 @@ SCAN_EVENTS = {"Stop", "PostCompact", "SessionEnd"}
 
 
 def role_name(agent_type: str | None) -> str:
-    """`qa-feature-flow:rules-skeptic` (plugin agent) -> `rules-skeptic`."""
+    """`quality-runner:rules-skeptic` (plugin agent) -> `rules-skeptic`."""
     return (agent_type or "").split(":")[-1].strip()
 
 
@@ -87,14 +88,26 @@ def to_event(p: dict, ts: str | None = None) -> dict | None:
             data["branch"] = branch
         return {**base, "kind": "session.start", "data": {k: v for k, v in data.items() if v}}
     if name == "SessionEnd":
-        return {**base, "kind": "session.end", "data": {"reason": p.get("reason")}}
+        data = {"reason": p.get("reason")}
+        if p.get("_usage"):
+            data["usage"] = p["_usage"]          # calls after the last turn end (an interrupted turn)
+        if p.get("_tools"):
+            data["tool_calls"] = p["_tools"]
+        return {**base, "kind": "session.end", "data": data}
     if name == "UserPromptSubmit":
         return {**base, "kind": "prompt", "text": p.get("prompt") or ""}
     if name == "Stop":
         ev = {**base, "kind": "turn.end", "text": p.get("last_assistant_message") or "",
               "continuation": bool(p.get("stop_hook_active"))}
+        data = {}
         if isinstance(p.get("_ctx"), int):
-            ev["data"] = {"ctx": p["_ctx"]}
+            data["ctx"] = p["_ctx"]
+        if p.get("_usage"):
+            data["usage"] = p["_usage"]
+        if p.get("_tools"):
+            data["tool_calls"] = p["_tools"]
+        if data:
+            ev["data"] = data
         return ev
     if name == "PostCompact":
         cm = p.get("_compact") or {}
@@ -133,11 +146,11 @@ def _branch(cwd: str) -> str | None:
 # -- running a gate ----------------------------------------------------------------------------------------------
 
 def err(msg: str) -> None:
-    print(f"qa-feature-flow adapter: {msg}", file=sys.stderr)
+    print(f"quality-runner adapter: {msg}", file=sys.stderr)
 
 
-def has_feature_flow(cwd: str) -> bool:
-    """True when a feature-flow.toml is reachable from cwd (or named by the env var). Not found = not our project."""
+def has_quality_runner(cwd: str) -> bool:
+    """True when a quality-runner.toml is reachable from cwd (or named by the env var). Not found = not our project."""
     if os.environ.get(_config.ENV_VAR):
         return True                           # an explicitly named config must exist: the script says so loudly
     try:
@@ -148,7 +161,7 @@ def has_feature_flow(cwd: str) -> bool:
 
 
 def run_script(script: str, args: list[str], event: dict) -> tuple[int, str, str]:
-    path = C.scripts_dir() / script
+    path = C.script_path(script)
     if not path.is_file():
         return -1, "", f"script {path} does not exist (CLAUDE_PLUGIN_ROOT={os.environ.get('CLAUDE_PLUGIN_ROOT', '-')})"
     p = subprocess.run([sys.executable, str(path), *args], input=json.dumps(event, ensure_ascii=False),
@@ -163,7 +176,7 @@ def violation_reason(out: str, errtxt: str) -> str:
             return "\n".join(str(x) for x in v)
     except ValueError:
         pass
-    return errtxt.strip() or "blocked by a qa-feature-flow gate"
+    return errtxt.strip() or "blocked by a quality-runner gate"
 
 
 def answer(payload_event: str, code: int, out: str, errtxt: str, script: str) -> int:
@@ -188,6 +201,20 @@ def answer(payload_event: str, code: int, out: str, errtxt: str, script: str) ->
     return 1
 
 
+def record_guard(event: dict | None, gates: list[str], reason: str, tool: str | None = None) -> None:
+    """Best effort: a guard's refusal becomes a `guard` row in the run events (docs/event-schema.md `guard.block`).
+    A failure here never changes the hook's answer."""
+    if not event or not gates:
+        return
+    ev = {k: event[k] for k in ("schema", "session_id", "cwd", "ts", "actor", "actor_id", "transcript_path") if k in event}
+    ev.update(kind="guard.block", data={"gates": gates, "reason": reason[:400],
+                                        **({"tool": tool} if tool else {})})
+    try:
+        run_script("run-events.py", ["hook"], ev)
+    except Exception:  # noqa: BLE001
+        pass
+
+
 def cmd_run(argv: list[str]) -> int:
     scan = "--scan" in argv
     sub_only = "--subagent-only" in argv
@@ -205,7 +232,7 @@ def cmd_run(argv: list[str]) -> int:
     if sub_only and not (payload.get("agent_id") or payload.get("agent_type")):
         return 0
     cwd = payload.get("cwd") or os.getcwd()
-    if not has_feature_flow(cwd):
+    if not has_quality_runner(cwd):
         return 0
     if not _pyguard.ok():
         return C.old_python_answer(payload.get("session_id"))
@@ -218,7 +245,7 @@ def cmd_run(argv: list[str]) -> int:
             st = json.loads(sf.read_text())
         except Exception:  # noqa: BLE001
             st = {}
-        ctx, comps = C.scan(payload.get("transcript_path"), st, C.now())
+        ctx, comps, usage, tools = C.scan(payload.get("transcript_path"), st, C.now())
         try:
             sf.parent.mkdir(parents=True, exist_ok=True)
             sf.write_text(json.dumps(st))
@@ -231,7 +258,8 @@ def cmd_run(argv: list[str]) -> int:
         if name == "PostCompact":
             events = events or []                   # the scan produced the compactions; no bare compact event
         else:
-            ev = to_event({**payload, **({"_ctx": ctx} if ctx else {})})
+            ev = to_event({**payload, **({"_ctx": ctx} if ctx else {}), **({"_usage": usage} if usage else {}),
+                           **({"_tools": tools} if tools else {})})
             if ev:
                 events.append(ev)
     else:
@@ -245,6 +273,8 @@ def cmd_run(argv: list[str]) -> int:
             err(errtxt)
             return 1
         rc = answer(name, code, out, errtxt, script)
+        if code == 2 and script != "run-events.py":
+            record_guard(ev, [script], violation_reason(out, errtxt), ev.get("tool", {}).get("name"))
         final = max(final, rc) if rc != 2 else 2
         if rc == 2 or (name == "PreToolUse" and code == 2):
             break
@@ -259,6 +289,7 @@ def cmd_run(argv: list[str]) -> int:
 # raw payload, which answers a denial itself as hookSpecificOutput JSON with exit 0.
 PRE_GATES: list[tuple[str, bool, str, str, list[str]]] = [
     (r"Write|Edit|MultiEdit|NotebookEdit|Bash", False, "gate", "run-events.py", ["hook"]),
+    (r".*", False, "gate", "security-guard.py", ["hook"]),
     (r"Write|Edit|MultiEdit|Bash", False, "gate", "gate-wait-hook.py", ["hook"]),
     (r".*", True, "gate", "skeptic-guard.py", ["hook"]),
     (r"Bash|Read|Agent|Task|mcp__.*", False, "gate", "live-executor-guard.py", ["hook"]),
@@ -285,9 +316,10 @@ def _run_pre_gate(gate: tuple[str, str, list[str]], payload: dict, event: dict) 
             return None, None
         if code == 2:
             return violation_reason(out, errtxt), None
-        if code == -1:
-            return None, errtxt
-        return None, f"{prog} failed with exit code {code}: {(errtxt or out).strip() or 'no message'}"
+        msg = errtxt if code == -1 else f"{prog} failed with exit code {code}: {(errtxt or out).strip() or 'no message'}"
+        if prog == "security-guard.py":         # fail closed: a broken security guard must not let everything through
+            return f"{msg}\nThe security guard could not check this call - fix the error (often the [security] config).", None
+        return None, msg
     p = subprocess.run([sys.executable, str(Path(__file__).resolve().parent / prog), *args],
                        input=json.dumps(payload, ensure_ascii=False), capture_output=True, text=True, timeout=120)
     if p.returncode != 0:
@@ -305,11 +337,11 @@ def cmd_pre() -> int:
     """One PreToolUse hook for every pre-action gate (PRE_GATES).
 
     Separate hook entries cost one Python start each on every matching tool call, in every project where the plugin
-    is enabled. Here the tool name is matched and the config searched once; outside a feature-flow project that is the
+    is enabled. Here the tool name is matched and the config searched once; outside a quality-runner project that is the
     whole cost. Inside one, the applicable gates run in parallel (as separate hooks would) and every one of them runs:
     a denial from one does not skip the others (run-events.py still records the call). Any denial -> one
     hookSpecificOutput deny with every reason; a failing gate is reported on stderr, and when nothing denies it makes
-    the hook exit 1 (a non-blocking error Claude Code shows to the user).
+    the hook exit 1 (a non-blocking error Claude Code shows to the user). A failing security-guard.py denies instead.
     """
     try:
         payload = json.loads(sys.stdin.read())
@@ -321,7 +353,7 @@ def cmd_pre() -> int:
     if not gates:
         return 0
     cwd = payload.get("cwd") or os.getcwd()
-    if not has_feature_flow(cwd):
+    if not has_quality_runner(cwd):
         return 0
     if not _pyguard.ok():
         return C.old_python_answer(payload.get("session_id"))
@@ -334,6 +366,8 @@ def cmd_pre() -> int:
     for e in errors:
         err(e)
     if reasons:
+        record_guard(event, [g[1] for g, (r, _) in zip(gates, results) if r], "\n\n".join(reasons),
+                     payload.get("tool_name"))
         print(json.dumps({"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny",
                                                  "permissionDecisionReason": "\n\n".join(reasons)}},
                          ensure_ascii=False))
@@ -348,16 +382,16 @@ def cmd_session_id() -> int:
         err("stdin is not a JSON hook payload")
         return 1
     sid, cwd = p.get("session_id") or "", p.get("cwd") or os.getcwd()
-    if p.get("agent_id") or not has_feature_flow(cwd):
+    if p.get("agent_id") or not has_quality_runner(cwd):
         return 0
     if not _pyguard.ok():
         print(f"{_pyguard.message()}.\n"
-              f"Tell the human this first, before any feature-flow work: until `python3` is 3.11+, the qa-feature-flow "
+              f"Tell the human this first, before any quality-runner work: until `python3` is 3.11+, the quality-runner "
               f"gate hooks are OFF and its scripts exit 3.")
         return 0
     if not sid:
         return 0
-    print(f"[qa-feature-flow] session id: {sid}\n"
+    print(f"[quality-runner] session id: {sid}\n"
           f"Write it as {{session}} / <id> in the run journal markers (GATE-OPEN, GATE-CLOSED, P5-PLAN, P5-CARD, "
           f"P5-CLOSED, P5-ABORTED, [P<N>][resume]) and pass it as --session to the gate scripts; the hooks match the "
           f"markers against this id.")

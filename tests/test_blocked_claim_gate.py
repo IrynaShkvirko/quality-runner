@@ -34,12 +34,6 @@ class BlockedClaimGate(unittest.TestCase):
         self.assertEqual(code, 0)
         self.assertEqual(json.loads(out)["status"], "pass")
 
-    def test_legacy_ukrainian_claim_and_evidence(self):
-        code, _, _ = run_script(SCRIPT, stdin=turn_end("Дедуп проти трекера неможливий: MCP не авторизований."))
-        self.assertEqual(code, 2)
-        code, _, _ = run_script(SCRIPT, stdin=turn_end("iOS недоступний.\nспроба: `x` → не знайдено"))
-        self.assertEqual(code, 0)
-
     def test_continuation_stop_passes(self):
         code, out, _ = run_script(SCRIPT, stdin=turn_end(CLAIM, continuation=True))
         self.assertEqual(code, 0)
@@ -121,7 +115,7 @@ class BlockedClaimGate(unittest.TestCase):
             self.assertEqual(run_script(SCRIPT, stdin=turn_end(claim, cwd=str(p.root)), cwd=p.root)[0], 2)
 
     def test_explicit_missing_config_is_an_error(self):
-        self.assertEqual(run_script(SCRIPT, ["--config", "/nonexistent/feature-flow.toml"], stdin=turn_end(CLAIM))[0], 3)
+        self.assertEqual(run_script(SCRIPT, ["--config", "/nonexistent/quality-runner.toml"], stdin=turn_end(CLAIM))[0], 3)
 
 
 if __name__ == "__main__":

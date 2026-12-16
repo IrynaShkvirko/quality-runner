@@ -3,3 +3,8 @@ __pycache__/
 *.pyc
 .claude/settings.local.json
 CLAUDE.local.md
+CHANGELOG.md
+IMPROVEMENTS.md
+
+# files the Claude desktop app saves into the working folder
+Claude outputs/

@@ -6,11 +6,250 @@ All notable changes to this package are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+- **Phase 1 Step 0 — Gather context.** Before mapping the code, the run probes the Jira and GitHub connections, reads
+  the ticket (configured fields, every page of comments), its parent, epic, subtasks, issue links, remote links and pull
+  requests into one context file (`context.file`), each item with a source, a last-update time and a read status
+  (`complete` / `truncated` / `not-accessible` / `skipped`). A failed connection is reported with an offer to connect;
+  declined, the run continues with the gap shown at the gate. A context-collector sub-agent (fast tier) does the
+  reading; Phase 2 cites items as `CTX-n` (PR text never confirms a rule alone).
+- `[context]` config section: `store` (`excerpt` default, `full`, `links`), `excerpt_chars`, `link_depth` (default 1),
+  `max_items`, `secret_env`, `context.jira.read` / `probe` / `fields` (one row per Jira field — a new field needs no
+  code change), `context.github.read` / `probe` / `repos` / `parts`.
+- `scripts/check-context.py`: `check` — every connection, item, link, configured field and PR part is accounted for,
+  truncation is stated, no diff hunks, no tokens; every source (jira, github) has a Connections row even when not
+  configured, with its fallback; prints one `Context gaps:` line (sources not connected, items not read fully, links
+  not read — or `none`); `secrets` — the token variables are set and no project file
+  (`.mcp.json`, config, context files, run journals) carries a literal token. Tests in `tests/test_check_context.py`.
+- `references/setup.md` §"Connect Jira and GitHub": Atlassian Rovo MCP (OAuth), GitHub local server with OAuth
+  (Docker) or remote read-only with `${GITHUB_PAT}`; `assets/templates/_CONTEXT_TEMPLATE.md`; the context collector
+  brief in `references/roles/briefs.md`; fixed strings in `references/markers.md` §"Context file".
+
+- **Start a run from a pull request** (`/quality-runner:quality-runner https://github.com/acme/orders/pull/412 web`).
+  `scripts/pr-ref.py` classifies the argument (PR / ticket key / name) and finds ticket keys in the PR's branch name,
+  title and body. One key → a normal ticket run with the PR as an item; none → the run stops and asks for the ticket,
+  and on "there is none" continues as `{repo}-pr{n}` with `ticket: none (human confirmed)`, which heads the
+  `Context gaps:` line and makes Phase 2 send every rule without an outside source to the decision list. Default scope:
+  the change and what it affects. The code is read at the PR's head commit (`read_via` action `pr`).
+- `task-commits-check.py --range REPO:BASE..HEAD`: the commits of a pull request as the independent list.
+- `[[envs.list]]` optional `pr_base_url` / `pr_api_url` (`{pr}` = PR number): a PR-started run uses the default
+  environment's preview when set, otherwise the default environment, and checks the PR's head commit runs there.
+- `check-context.py`: header `entry: pr …` (that PR must be an item) and `ticket: none (…)`; a `pr` item needs
+  `head <sha>`.
+
+- **Context freshness check at every phase (Phases 2–6, and before the first Phase 5 card).** Each read issue item
+  carries a content fingerprint (`check-context.py digest`: whitespace-normalised sha256 of its configured fields and
+  comments), so a status move is not a change and a text edit is. `check-context.py fresh --current JSON --note NOTE`
+  compares fresh observations with the context file: changed content, changed link count, a moved PR head (with the
+  files changed from the local clone), new PRs; names the Phase 2 rules that cite a changed `CTX-n`; prints one
+  `Context freshness:` line; exit 2 on a change. The run then stops and asks: continue on the snapshot (recorded as
+  `**Accepted:**`, asked again only for something new) · refresh and re-check the affected rules or cases · go back to
+  an earlier phase. A `## Freshness` log in the context file keeps each check and decision.
+
+- **Phase 6 writes through the Atlassian MCP server.** Duplicate search with `searchJiraIssuesUsingJql`: per finding a
+  text query (project, issue type, key words, `created >= tracker.dedup_window`, default `-180d`) capped at
+  `tracker.dedup_max_results` (10), an optional component/label query, and at most `tracker.dedup_open` (3)
+  candidates read in full. Bugs are created one at a time after the human's OK on the exact final ticket
+  (`createJiraIssue` + `createJiraIssueLink` to the feature ticket, `tracker.link_type`); evidence paths are listed
+  under `Evidence (attach by hand):`. At closure, after the human's OK, the run summary is posted once as a comment on
+  the feature ticket (`tracker.summary_comment`).
+- Config: `tracker.project`, `issue_type`, `dedup_window`, `dedup_statuses`, `dedup_max_results`, `dedup_open`,
+  `link_type`, `priority_map` (empty = priority not set), `[[tracker.bug_fields]]` (none by default),
+  `summary_comment`, `write_log`.
+- `scripts/check-writes.py` and `assets/templates/_WRITES_TEMPLATE.md`: the writes file records every duplicate search
+  (exact query, result count, keys opened, the human's decision) and every write; the check fails on a missing search,
+  an approved bug neither filed nor marked `human:` / `not-filed:`, a bug created twice, or a second summary comment.
+  `check-context.py secrets` scans the writes files too.
+
+- **Figma designs in the context file.** With Figma's remote MCP server (`https://mcp.figma.com/mcp`, OAuth sign-in,
+  probe `whoami`) Step 0 reads the Figma frames linked from the ticket, its linked issues and its pull requests — at
+  most `context.figma.max_frames` (default 10): visible texts, states and variants, components, as text (no images,
+  no generated code). A `design` item has a `**Design:**` line and a content fingerprint, so the freshness check
+  catches a design change. Phase 2 may cite a design for UI rules (labels, buttons, states, messages), never for
+  business logic; a design that contradicts the ticket goes to the decision list. `figma` gets a Connections row on
+  every run. Config `[context.figma]`: `read`, `probe`, `max_frames`; setup §"Connect Jira and GitHub" covers Figma.
+
+- **Shareable run report** (`scripts/run-report.py`, Phase 6 closure). `build` writes `{reports.dir}/{key}.md` and a
+  JSON sidecar (`quality-runner/run-report@1`): header, case counts (live buckets ✅ 🔴 🟡 🟣 ⚪ ❌, confirmed from the
+  code only, deferred, no verdict), bugs and duplicates from the writes file, not-covered cases, the context lines,
+  links. The agent writes only `## Summary` and `## Risks and open questions`; `check` refuses an edited generated
+  block, an unwritten section, code addresses or method jargon, and copies the text into the JSON; `publish` runs a
+  `[[reports.publish]]` command target (no shell; `{md}` `{json}` `{key}` `{feature}`) and returns its URL for the Jira
+  summary comment. Publishing asks the human the first time per target and is recorded in the writes file.
+- Config `[reports]`: `dir`, `key` (default `{project}/{module}/{feature}/{run}` — also the object key in a central
+  store), `publish` (none by default).
+
+- **Project knowledge from Phase 2 answers** (`qa.knowledge`, default `{root}/knowledge/`). After the Phase 2 gate
+  each escalated answer is classified — domain rule, permission, knowledge conflict, or feature-specific / bug (not
+  saved) — and, after one OK on the exact entries, written to `invariants.md` (`INV-{scope}-{n}`) or `permissions.md`
+  (`PERM-{scope}-{n}`) with its source (feature, gate, date). Later runs cite confirmed entries as a source; a
+  contradiction becomes a `knowledge conflict` decision-list item (keep / supersede / retire); entries are never
+  deleted. Note §3 records a `📚 Knowledge from the P2 gate` disposition for every escalated item.
+- `scripts/check-knowledge.py` (unique ids, complete entries, valid statuses and supersede targets, no two confirmed
+  permissions for one role × action × scope, a disposition for every escalated item once the gate passed);
+  templates `_INVARIANTS_TEMPLATE.md`, `_PERMISSIONS_TEMPLATE.md`. `check-decision-list.py` ends the 🔴 block at the 📚
+  block.
+
+- **Model selection per role** (`[models]`): tiers `fast` (Sonnet) and `strong` (Opus), `models.roles` for
+  `context-collector`, `code-mapper`, `rules-skeptic`, `static-verifier`, `live-verifier` (a tier, `inherit` or a model),
+  optional `models.effort` per role, and `models.phases` — the recommended main-session model (default strong for P2
+  and P6), printed in the closing line of the phase before and by the conductor. `scripts/models.py resolve | phase |
+  list`. A sub-agent's description starts with its role name.
+- `agent-model-guard.py`: with `guards.require_agent_model = "yes"` a spawn of a package role whose model differs from
+  `models.roles` is refused; otherwise the model used is only recorded. The run events record the requested effort
+  (`run-events.py show` prints model and effort per sub-agent).
+- **Tokens and API-equivalent cost.** The run event file records tokens per model — input, output, cache write,
+  cache read — for every turn of the main session (`turn`, `end`) and every sub-agent (`agent-end`, cumulative over
+  its transcript); the Claude Code adapter reads them from the transcripts (live hooks with `--scan`, and
+  `transcript.py extract`). `run-events.py usage {journal} --phase P<N>` prints the `Tokens:` line for the gate report
+  (the phase and the run, with the API-equivalent cost and a budget warning); without `--phase` it prints the run's
+  table, and `show` has a tokens section. Arithmetic in `scripts/_usage.py`.
+- `[pricing]` config section: `models` (per model: input, output, cache write, cache read per 1M tokens; empty by
+  default = tokens only), `as_of`, `source`, `stale_days`, `budget_per_phase`, `budget_per_run`, `budget_warn_at`,
+  `budget_action` (`warn` | `ask` — over budget, `usage` exits 2 and the gate's first decision is whether to go on).
+  The cost is labelled "API-equivalent": tokens × list prices, not a bill. Setup can fill the table from the pricing
+  page with the human's OK (`references/setup.md` §"Token prices").
+- **Phase 5 cost and robustness** (from a real run where Phase 5 used 72M of 123M tokens):
+  - `scripts/preflight.py --env NAME`: machine checks before any card — the environment answers, the secrets file names
+    every role variable (values never read), the browser tool's prefix is known to the guards, the login method needs
+    no credential reads by the executor, the state channel (Docker) answers within 10 s. Its `Preflight:` line goes to
+    the plan gate.
+  - Known browser tools map to their real tool-name prefix (`chrome-mcp` → `mcp__claude-in-chrome__…`; before, the
+    guards guessed `chrome` and refused the executor's browser calls); `channels.web.tool_prefix` for others. Both
+    guards share `_config.channel_tool_prefixes`.
+  - `scripts/api-call.py --role R --env E METHOD PATH`: logs in from `roles.secrets_file` itself, caches the token
+    outside the repository, prints status and body (`channels.api.login_path`, `login_body`, `token_path`).
+    `channels.web.login = "session-reuse"`: each role signed in once, the executor never reads a credential. The
+    security guard refuses sub-agents reading the secrets file or stored tokens (except under `ui-login`) and everyone
+    reading the token cache.
+  - `guards.context_budget` (150k): Phase 5 closes a card batch when the main session's context passes it;
+    `adapters/claude-code/transcript.py context {session}` is the context meter (exit 2 over the budget); the gate's
+    `Tokens:` line adds `⚠ peak context … > budget …` and `re-launched sub-agents …`; `run-events.py usage --top N`
+    lists the heaviest turns and sub-agents.
+- **Run command arguments** (`scripts/run-args.py`): the run starts from a **ticket URL** as well as a key, a PR or a
+  name (`…/browse/KEY`, `…?selectedIssue=KEY`, `…/issues/KEY`; refused when not on `tracker.base_url`), and takes
+  `--env NAME` (`--env=NAME`, `env=NAME`) — the environment to check on, **`envs.default` when omitted**. Arguments in
+  any order; an unknown environment is refused with the known names; the environment is written into the run journal
+  and kept for the whole run (a later phase with another `--env` stops and asks). New key `tracker.base_url`.
+- **Prompt injection and malicious scripts** (`references/security.md`):
+  - `scripts/check-injection.py`: `scan` moves paragraphs of the context file or a Phase 5 card file that address an
+    agent, hide characters, carry data out in a link or hand over a dangerous command into a quarantine outside the
+    repository (`security.quarantine_dir`), leaving a placeholder, and stops the run (exit 2) until the human answers
+    release / keep / stop per id (`decide`); `code` lists suspicious lines in the code under test and changed build /
+    install / CI files of the PR (`## Code suspects`, never the text) for the mapper briefs and the Phase 1 gate;
+    `line` prints the `Security:` line; `check` fails on a pending item, quarantined text back in a run file, or a
+    decision without the human's message in the run events. Patterns in `scripts/_injection.py`.
+  - `scripts/security-guard.py` (pre-action, every tool): the quarantine is off limits for every role; the main session
+    reads a context or card file only after the scan; tools per role (`security.role_tools`); a network allowlist
+    (localhost, built-in sources, `envs.list` and `repos.list` hosts, `security.egress_allow`) with refusals recorded as
+    `blocked host …`; dangerous commands and commands copied from the context file are refused.
+  - Plugin agents `context-collector`, `code-mapper`, `static-verifier`; a general sub-agent described as a package
+    role is refused (it must run as the role's agent, so its tool list applies).
+  - Every gate report carries the `Security:` line (`check-gate-report.py`); `[security]` config section.
+- **Observability.** Two layers sent over OTLP to one local backend:
+  - `observability/`: a Docker Compose file for `grafana/otel-lgtm` (Collector, Prometheus, Tempo, Loki, Grafana) and
+    a provisioned **quality-runner** dashboard (cost, tokens, phase durations, sub-agents, gates, check failures, guard
+    blocks, run traces, plus a Claude Code row); `observability/README.md`.
+  - Claude Code's own telemetry (metrics, events, beta traces) — setup shows the `.claude/settings.local.json` block,
+    metadata only (`references/setup.md` §"Observability").
+  - `run-events.py otel {journal} --phase P<N> [--final] [--dry-run]`: QA traces (run → phase → turns, sub-agents,
+    gates with the answer, check runs, guard refusals, compactions, commits) and gauges, as OTLP/HTTP JSON in plain
+    Python (`scripts/_otel.py`). Sent at every gate and at closure; spans already sent are not sent again; disabled
+    or unreachable is a status, never a failure. `[observability]` config section.
+- The event file records **check-script runs** (`check` rows: script, subcommand, exit code, status, first reason —
+  from the shell call's output, main session and sub-agents) and **guard refusals** (`guard` rows: the gates, the
+  tool, the reason — the adapter sends a new `guard.block` event when a pre-action or stop gate refuses).
+  `run-events.py show` has "Checks" and "Guard blocks" sections.
+- Run report: a `## Tokens and API-equivalent cost` block and `usage` in the JSON, counted up to the moment of the
+  build so `check` recounts the same rows.
+
 ### Changed
-- The repository moved to `irash_labs/qa-feature-flow` and is private; access is granted per person. Manifests,
-  README, adapter guides, the issue-template link and the CI example use the new address (the old one redirects).
-  The CI example checks the package out with a `QA_FEATURE_FLOW_TOKEN` secret. The README says how to get access
-  (owner invitation, then `gh auth login` and `gh auth setup-git`).
+- Scripts: shared logic moved into one module per concept — `_events.py` (reading the event file, the phase rule,
+  the run summary), `_envs.py` (environments, roles, secrets files), `_paths.py` (machine-local places: tokens,
+  quarantine, state), `_md.py` (sections and tables), `_prref.py` (PR references and ticket keys, importable). One
+  phase rule now serves the gate's `Tokens:` line, the run report, the telemetry export and `run-events.py show`; the
+  security check of human decisions reads the events the same way as `show` (replays applied). No CLI or JSON change.
+- Guards: one answer cycle for all six (`_guard.py`: `Verdict`, `answer`, `run_hook`). `security-guard.py` runs its
+  checks as an ordered chain of rules (quarantine → credentials → tools → scan-first → egress → command); a refusal
+  names its rule (`"rule": …`), and `security-guard.py rules` lists the chain. Released stop-gate answers now carry an
+  empty `violations` list like every other answer.
+- Config reads go through typed accessors on `_config.Config`: `value` (missing, empty, `none` in any case and a
+  `{placeholder}` all read as unset), `is_set`, `date_floor`, `env`, `env_names`, `default_env`, `channel_prefixes`;
+  about a dozen ad-hoc `"none"` checks replaced. The context-check logic moved to `_context.py` and the gate-report
+  wording patterns to `_wording.py`, so `run-report.py` no longer loads other scripts with `importlib`. Markdown table
+  rows (`_md.cells`, `is_row`) are shared by the knowledge and coverage-map checks. The usage object and event rows
+  have named types (`_usage.Usage`, `ModelUsage`, `_events.EventRow`). Unused imports removed. No CLI or JSON change.
+- **Tool calls.** The Claude Code adapter counts every tool call from the session transcripts at turn end and
+  sub-agent end (no extra hook): tool name, the program of a shell call, outcome (ok / failed / denied) and time;
+  never arguments. The counts ride on `turn`, `agent-end` and `end` rows (`tc`), `run-events.py tools` prints them,
+  and the export adds `qr.tool.calls`, `qr.tool.duration`, `qr.tool.duration.max` and `qr.tool.choice` (browser
+  jobs on the configured browser MCP, API jobs through `api-call.py` vs `curl` / `wget`); turn and sub-agent spans
+  carry `qr.tools`. Dashboard: a Tools row (calls by phase and actor, top tools, shell programs, tool choice, and
+  Claude Code's own `tool_result` events from Loki). Shared logic: `scripts/lib/_tools.py`; tests:
+  `tests/test_tools.py`.
+- **Dashboard:** the cost panels say why they are empty (`[pricing.models]` not filled) instead of "No data"; the
+  tables name their columns (Sub-agents, Gates, Runs / Failures, Blocks, Tokens) instead of Grafana's `Value`, hide
+  the time column and sort; "Guard blocks by gate" is now "Guard blocks by guard"; the Claude Code row adds totals
+  for the time range, uses `$__rate_interval` and says what to set when empty. `observability/README.md` and setup add
+  `OTEL_EXPORTER_OTLP_METRICS_TEMPORALITY_PREFERENCE=cumulative` (Claude Code's default delta counters are dropped by
+  Prometheus) and a way to check that metrics arrive. Dashboard tests in `tests/test_observability.py`.
+- **Scripts grouped by purpose.** `scripts/run/` (run-args, pr-ref, preflight, api-call, models, run-events,
+  run-report), `scripts/guards/` (the six hook guards), `scripts/checks/` (gate and artifact checks),
+  `scripts/cases/` (test cases and coverage), shared modules in `scripts/lib/`. The method text, the CI example, the
+  generic adapter and the README name the new paths; the Claude Code adapter finds a hook script by name, so
+  `hooks/hooks.json` is unchanged. The model-resolution logic moved to `lib/_models.py` and the test-case parser to
+  `lib/_tc.py` (the agent-model guard and `tc-export.py` imported them from other commands).
+  **COMPAT:** every old path `scripts/<name>.py` is a stub that forwards to the new place for one minor release; update
+  CI jobs and notes that call the old paths.
+- One HTTP helper (`_http.py`: `request`, `send_json`, `Unreachable`, `HttpError`) for the telemetry export,
+  `preflight.py` and `api-call.py`. Publish targets are classes by `kind` (`_publish.py`, `KINDS`; `command` today),
+  so a new kind such as a native S3 upload is one class; an unknown kind's error lists the known kinds, and a bad
+  `command` placeholder is reported before anything runs. The telemetry send is `_otel.OtlpHttpExporter`.
+  `_common.utc_now()` and `_common.slug()` replace three local copies. No CLI or JSON change.
+- `check-gate-report.py`: every gate report (P1–P6) must carry the `Tokens:` line; it does not count toward the size
+  limits. The example reports carry it. `docs/event-schema.md` documents the usage object.
+- `check-gate-report.py`: reports of Phases 2–6 must carry the `Context freshness:` line; the `Context gaps:` and
+  `Context freshness:` lines do not count toward the size limits. The example reports carry the line.
+- `check-gate-report.py`: a Phase 1 report must carry the `Context gaps:` line, copied verbatim from
+  `check-context.py` (or `Context gaps: no context file — <reason>`); it also goes to note §5 "Knowledge limits".
+- Phase 1 "Contract drift" is now Step 0.5. Step 1 reads the ticket from the context file; Step 1.5 starts from its
+  pull requests.
+- Renamed from `qa-feature-flow` to `quality-runner`: the plugin, the marketplace, the skill folder and its command
+  (`/quality-runner:quality-runner` with the plugin, `/quality-runner` as a plain skill), the project config
+  (`quality-runner.toml`, template `assets/quality-runner.toml.template`), the default run folders
+  (`{qa.root}/quality-runner/runs/`, `{qa.root}/quality-runner/improvements.md`) and the environment variables
+  (`QUALITY_RUNNER_*`).
+- The repository is `IrynaShkvirko/quality-runner` and is private; access is granted per person. Manifests, README,
+  adapter guides, the issue-template link and the CI example use this address. The CI example checks the package out
+  with a `QUALITY_RUNNER_TOKEN` secret.
+- `channels.web.tool` for Playwright MCP is documented as `"playwright-mcp"` everywhere; `guards.device_tool_prefixes`
+  is no longer needed for it.
+
+### Removed
+- The demo app (`examples/demo-app/`: the orders service, its ticket, config and `make-history.sh`), the Phases 1–4
+  sample run (`examples/sample-run/`) and their tests. The README quick start now starts from your own run folder. A
+  new, smaller demo project will be added separately.
+- The workspace template (`quality-runner-workspace`): the README's "Use on your own project" starts from any
+  folder and the setup interview, and `make-history.sh` no longer has its `--workspace` mode.
+- The Codex and Cursor adapters, their plugin manifests and `agents/openai.yaml`.
+- Ukrainian-language support in the scripts: the gates no longer accept Ukrainian headings, markers, field names and
+  phrases, or the old Cyrillic phase numbering of early run journals. `CONTRIBUTING.md` no longer has its exception
+  for them.
+
+### Migration from qa-feature-flow
+1. Uninstall the old plugin (`/plugin uninstall qa-feature-flow@qa-feature-flow`, and
+   `/plugin marketplace remove qa-feature-flow`), then install `quality-runner` (README, "Install in Claude Code").
+   A project that enabled the old plugin in `.claude/settings.json` needs the new marketplace and plugin names there.
+2. Rename `feature-flow.toml` to `quality-runner.toml`. The old name is still found for now, so gates stay on, but
+   support for it will be dropped.
+3. Rename environment variables: `QA_FEATURE_FLOW_CONFIG` → `QUALITY_RUNNER_CONFIG` and the same for the other
+   `QA_FEATURE_FLOW_*` names (CI secret: `QUALITY_RUNNER_TOKEN`). The old names are ignored.
+4. Run folders: a config that sets `qa.runs` / `qa.improvements` keeps its paths. A config that relied on the defaults
+   now writes to `{qa.root}/quality-runner/…`: move the old `{qa.root}/feature-flow/` folder there, or set the two keys
+   to the old paths.
+5. Use the new command in place of `/qa-feature-flow:qa-feature-flow`.
+6. Close or finish any run whose journal, note or test-case file uses Ukrainian headings and markers or the old
+   Cyrillic phase numbers: the gates now read only the English forms. Set `project.language` for prose only.
 
 ## [0.5.1] — 2026-11-08
 
@@ -80,7 +319,7 @@ Fixes from a full Phase 1–6 acceptance run on the demo, started from the works
 - `scripts/route-no-ui.py --oracle yes|no`: the disposition of one no-UI finding by `qa.no_ui_findings`; an unknown
   value is a config error (exit 3). Tests: the same observation per each of the four values.
 - `examples/demo-app/make-history.sh --workspace <template-clone>`: puts the demo app into `repos/orders-api/`, the
-  ticket into `tickets/` and the tokens into `.env` of a workspace-template clone, and leaves `feature-flow.toml` and
+  ticket into `tickets/` and the tokens into `.env` of a workspace-template clone, and leaves `quality-runner.toml` and
   `qa-work/` to the setup interview; README section "The demo in the workspace template". Tests in
   `tests/test_make_history.py`.
 - README: Claude Code labels an intended stop-gate block "Stop hook error occurred"; how to tell it from a crash.
@@ -112,8 +351,8 @@ Fixes from a full Phase 1–6 acceptance run on the demo, started from the works
 
 ### Changed
 - Claude Code: one PreToolUse hook instead of six. `normalize.py pre` matches the tool name against each gate's former
-  matcher, searches for `feature-flow.toml` once and runs the applicable gates in parallel; any denial becomes one deny
-  with every reason. Outside a feature-flow project a tool call now starts one `python3` for the pre-action gates
+  matcher, searches for `quality-runner.toml` once and runs the applicable gates in parallel; any denial becomes one deny
+  with every reason. Outside a quality-runner project a tool call now starts one `python3` for the pre-action gates
   instead of up to five.
 - `SKILL.md`: scripts resolve against the skill folder (`${CLAUDE_SKILL_DIR}` in Claude Code), and
   `allowed-tools: Bash(python3 ${CLAUDE_SKILL_DIR}/scripts/*)` pre-approves the skill's own scripts for the turn that
@@ -125,8 +364,6 @@ Fixes from a full Phase 1–6 acceptance run on the demo, started from the works
 - Method text and templates no longer tell the history of the project the method came from; measurements that justify
   a rule stay, phrased neutrally. Templates copied into your workspace carry instructions only.
 - `repos.local_run` defaults to `no` when the key is missing, as in the template (Phase 1 is static analysis only).
-- Codex and Cursor install docs: a shallow clone kept out of your project's git, and `QA_FEATURE_FLOW_ROOT` instead of
-  editing every hook path.
 - `examples/sample-run/README.md` names the package version the run was made with; its findings about the skill are
   marked as fixed before 0.2.0.
 
@@ -142,30 +379,16 @@ Fixes from a full Phase 1–6 acceptance run on the demo, started from the works
 ## [0.3.0] — 2026-11-08
 
 ### Added
-- Adapters for OpenAI Codex ([`adapters/codex/`](adapters/codex/README.md)) and Cursor
-  ([`adapters/cursor/`](adapters/cursor/README.md)), written from the agents' official docs and tested with documented
-  payload shapes, but **not live-tested**. Codex hooks block like Claude Code's; whether its tool hooks carry the
-  sub-agent's identity is unverified. Cursor's stop gates re-prompt instead of blocking, and its tool hooks carry no
-  sub-agent field. Each README has a support table, the facts with their sources, the unverified list and a live-test
-  checklist.
 - A porting guide for any other agent: [`adapters/PORTING.md`](adapters/PORTING.md) — what the method needs from an
   agent (capabilities C1–C11), the procedure an agent follows to build its own adapter, live checks with negative
   controls and a support-table template.
-- Plugin manifests for Codex (`.codex-plugin/plugin.json`) and Cursor (`.cursor-plugin/plugin.json`), each pointing
-  to its own hook set, so an installed plugin does not load the Claude Code hooks.
-- `skills/qa-feature-flow/agents/openai.yaml`: Codex never starts the skill by itself.
-- `tests/test_manifests.py`: the version fields agree; each agent's manifest points at its own hooks.
-
-### Changed
-- Both new adapters apply the Python guard like the Claude Code one.
-- README "Use in other agents" lists the ready adapters and their main limitation; `references/markers.md` says how
-  each adapter gives the agent its session id.
+- `tests/test_manifests.py`: the version fields agree.
 
 ## [0.2.2] — 2026-11-08
 
 ### Fixed
-- Python older than 3.11: hooks no longer fail with a traceback on every tool call. Outside a feature-flow project
-  they stay silent on any Python; inside one they report "qa-feature-flow needs Python 3.11+, found X.Y" once per
+- Python older than 3.11: hooks no longer fail with a traceback on every tool call. Outside a quality-runner project
+  they stay silent on any Python; inside one they report "quality-runner needs Python 3.11+, found X.Y" once per
   session, and the agent is told to pass it on. A script run directly on an old Python prints the same line and
   exits 3.
 
@@ -180,16 +403,16 @@ Fixes from a full Phase 1–6 acceptance run on the demo, started from the works
 
 ### Changed
 - README recommends starting from the workspace template
-  [`IrynaShkvirko/qa-feature-flow-workspace`](https://github.com/IrynaShkvirko/qa-feature-flow-workspace).
+  [`IrynaShkvirko/quality-runner-workspace`](https://github.com/IrynaShkvirko/quality-runner-workspace).
 
 ## [0.2.0] — 2026-11-08
 
 Initial public release.
 
 ### Added
-- The method as an Agent Skill ([`skills/qa-feature-flow/`](skills/qa-feature-flow/SKILL.md)): six phases (Explore, Define, Design, Verify static, Execute, Report) with a human gate between phases; web
+- The method as an Agent Skill ([`skills/quality-runner/`](skills/quality-runner/SKILL.md)): six phases (Explore, Define, Design, Verify static, Execute, Report) with a human gate between phases; web
   and mobile layers, Phase 5 references, roles, conductor mode, the config contract, setup, gate-report forms and six
-  artifact templates. Everything project-specific is a key in `feature-flow.toml`.
+  artifact templates. Everything project-specific is a key in `quality-runner.toml`.
 - Setup for a new project: a read-only scan, at most five blocks of questions with proposed answers, then the config,
   templates and QA folders after the human's OK; `setup check` compares an existing config with the contract.
 - 19 gate and check scripts (Python ≥ 3.11, standard library only): `--help`, JSON on stdout, exit `0` pass ·
@@ -198,7 +421,7 @@ Initial public release.
   results as CSV for a test management system).
 - The Claude Code plugin: hooks on ten events that run the gates (`hooks/hooks.json`), the payload normalizer,
   transcript replay, output hygiene, a sub-agent model guard, and the two role wrappers (rules skeptic, live
-  verifier). Hooks stay silent in folders without `feature-flow.toml`.
+  verifier). Hooks stay silent in folders without `quality-runner.toml`.
 - The agent-neutral event schema ([`docs/event-schema.md`](docs/event-schema.md)) and the L1 guide for agents
   without hooks ([`adapters/generic/README.md`](adapters/generic/README.md)).
 - A demo orders service with one feature to test and a planted bug ([`examples/demo-app/`](examples/demo-app/README.md)),
@@ -206,11 +429,11 @@ Initial public release.
 - Unit tests for every script and adapter.
 - MIT licence.
 
-[Unreleased]: https://github.com/irash_labs/qa-feature-flow/compare/v0.5.1...HEAD
-[0.5.1]: https://github.com/irash_labs/qa-feature-flow/compare/v0.5.0...v0.5.1
-[0.5.0]: https://github.com/irash_labs/qa-feature-flow/compare/v0.4.0...v0.5.0
-[0.4.0]: https://github.com/irash_labs/qa-feature-flow/compare/v0.3.0...v0.4.0
-[0.3.0]: https://github.com/irash_labs/qa-feature-flow/compare/v0.2.2...v0.3.0
-[0.2.2]: https://github.com/irash_labs/qa-feature-flow/compare/v0.2.1...v0.2.2
-[0.2.1]: https://github.com/irash_labs/qa-feature-flow/compare/v0.2.0...v0.2.1
-[0.2.0]: https://github.com/irash_labs/qa-feature-flow/releases/tag/v0.2.0
+[Unreleased]: https://github.com/IrynaShkvirko/quality-runner/compare/v0.5.1...HEAD
+[0.5.1]: https://github.com/IrynaShkvirko/quality-runner/compare/v0.5.0...v0.5.1
+[0.5.0]: https://github.com/IrynaShkvirko/quality-runner/compare/v0.4.0...v0.5.0
+[0.4.0]: https://github.com/IrynaShkvirko/quality-runner/compare/v0.3.0...v0.4.0
+[0.3.0]: https://github.com/IrynaShkvirko/quality-runner/compare/v0.2.2...v0.3.0
+[0.2.2]: https://github.com/IrynaShkvirko/quality-runner/compare/v0.2.1...v0.2.2
+[0.2.1]: https://github.com/IrynaShkvirko/quality-runner/compare/v0.2.0...v0.2.1
+[0.2.0]: https://github.com/IrynaShkvirko/quality-runner/releases/tag/v0.2.0

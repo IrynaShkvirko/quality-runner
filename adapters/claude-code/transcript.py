@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Rebuild run events from Claude Code transcripts, and check a recorded event file against them.
 
-Hooks record the events of a run at the moment they happen (skills/qa-feature-flow/scripts/run-events.py). A
+Hooks record the events of a run at the moment they happen (skills/quality-runner/scripts/run/run-events.py). A
 transcript is the other, complete record of the same session: local to the machine and kept for a limited time
 (Claude Code's ``cleanupPeriodDays``). This tool turns a transcript back into the hook payloads Claude Code would
 have sent, converts them with normalize.py and runs them through the same run-events handlers, so the events come
@@ -20,6 +20,12 @@ Usage:
       Count agents launched, compactions, human messages, gates and channel calls straight from the transcript and
       compare with the event file. Exit 2 on any mismatch (a row explained by a turn that has not ended yet is
       reported separately and does not count).
+
+  transcript.py context {session|transcript.jsonl} [--budget N]
+      The context meter for Phase 5 batch boundaries (`guards.context_meter`): the main session's current context
+      (input + cache tokens of its last API call), its peak since the last compaction, and the compactions so far.
+      With --budget (default `guards.context_budget` when a config is found): exit 2 when the current context is
+      over it - close the card batch and continue in a fresh session.
 
 Exit codes: 0 ok / no mismatch · 2 diff found a mismatch · 3 config missing or invalid · 4 transcript or input
 missing · 64 usage error · 1 unexpected error.
@@ -55,8 +61,7 @@ def projects_dir() -> str:
 
 
 # A tool result the PreToolUse hook blocked, or that did not get permission, never ran: no Post event exists for it.
-BLOCKED = ("PreToolUse:", "Claude requested permission", "The user doesn't want to proceed",
-           "Permission for this tool use was denied")
+BLOCKED = C.BLOCKED
 REMINDER = re.compile(r"<system-reminder>.*?</system-reminder>", re.S)
 # Built-in slash commands run locally: UserPromptSubmit does not fire for them (skill commands are expanded and do).
 BUILTIN = {"compact", "clear", "resume", "model", "cost", "config", "context", "exit", "help", "status",
@@ -142,6 +147,7 @@ def synth(sid: str, main: str, subs: list[str]):
     out.append((first.get("timestamp", ""), 0, {"hook_event_name": "SessionStart", "source": "startup", "cwd": cwd,
                                                 "_branch": branch}))
     pending, last_text, ctx, active, reqs, last_ts = {}, "", 0, False, set(), first.get("timestamp", "")
+    turn_reqs: dict = {}                    # request -> (model, usage) of the current turn
     for r in recs:
         t, ts = r.get("type"), r.get("timestamp") or last_ts
         last_ts = ts
@@ -153,6 +159,8 @@ def synth(sid: str, main: str, subs: list[str]):
             if u and key not in reqs:
                 reqs.add(key)
                 ctx = max(ctx, sum(int(u.get(k) or 0) for k in FIELDS[:3]))
+            if u:
+                turn_reqs[C.request_key(r)] = (m.get("model"), u)     # the last record of a request counts
             for b in m.get("content") or []:
                 if not isinstance(b, dict):
                     continue
@@ -179,15 +187,16 @@ def synth(sid: str, main: str, subs: list[str]):
                 continue
             if active or last_text:
                 out.append((ts, 0, {"hook_event_name": "Stop", "last_assistant_message": last_text, "_ctx": ctx,
-                                    "cwd": cwd}))
+                                    "_usage": C.usage_by_model(turn_reqs), "cwd": cwd}))
+                turn_reqs = {}
             last_text, ctx, active = "", 0, False
             out.append((ts, 2, {"hook_event_name": "UserPromptSubmit", "prompt": text, "cwd": cwd}))
         elif t == "system" and r.get("subtype") == "compact_boundary":
             out.append((ts, 1, {"hook_event_name": "PostCompact", "_compact": r.get("compactMetadata") or {},
                                 "cwd": cwd}))
-    if active or last_text:
+    if active or last_text or turn_reqs:
         out.append((last_ts, 3, {"hook_event_name": "Stop", "last_assistant_message": last_text, "_ctx": ctx,
-                                 "cwd": cwd}))
+                                 "_usage": C.usage_by_model(turn_reqs), "cwd": cwd}))
     for sub in subs:
         aid = os.path.basename(sub)[len("agent-"):-len(".jsonl")]
         try:
@@ -227,7 +236,7 @@ def synth(sid: str, main: str, subs: list[str]):
 # -- the run-events machinery, in process ---------------------------------------------------------------------------
 
 def load_run_events():
-    path = C.scripts_dir() / "run-events.py"
+    path = C.script_path("run-events.py")
     if not path.is_file():
         raise InputError(f"{path} does not exist (CLAUDE_PLUGIN_ROOT={os.environ.get('CLAUDE_PLUGIN_ROOT', '-')})")
     spec = importlib.util.spec_from_file_location("run_events", path)
@@ -504,9 +513,44 @@ def cmd_diff(cfg_arg, a) -> int:
     return EXIT_VIOLATION if bad else EXIT_OK
 
 
+def cmd_context(cfg_arg, a) -> int:
+    sid, main, _ = transcript_files(a.session)
+    if not main:
+        raise InputError(f"{a.session}: no transcript found under {projects_dir()}/*/")
+    cur = peak = 0
+    comps = 0
+    seen = set()
+    for r in load(main):
+        if r.get("isSidechain"):
+            continue
+        if r.get("type") == "system" and r.get("subtype") == "compact_boundary":
+            comps += 1
+            peak = 0
+            continue
+        m = r.get("message") if isinstance(r.get("message"), dict) else {}
+        u = m.get("usage") if r.get("type") == "assistant" else None
+        key = r.get("requestId") or m.get("id")
+        if u and key not in seen:
+            seen.add(key)
+            cur = sum(int(u.get(k) or 0) for k in FIELDS[:3])
+            peak = max(peak, cur)
+    budget = a.budget
+    if budget is None:
+        try:
+            budget = int(_config.load(cfg_arg).get("guards.context_budget") or 0)
+        except _config.ConfigError:
+            budget = 0
+    over = bool(budget and cur > budget)
+    print(f"context {cur} · peak {peak} since the last compaction · compactions {comps}"
+          + (f" · budget {budget}: {'OVER - close the batch' if over else 'ok'}" if budget else ""), file=sys.stderr)
+    _common.emit({"gate": GATE, "status": "violation" if over else "pass", "action": "context", "session": sid,
+                  "context": cur, "peak": peak, "compactions": comps, "budget": budget or None})
+    return EXIT_VIOLATION if over else EXIT_OK
+
+
 def build_parser() -> _common.Parser:
     ap = _common.make_parser("transcript.py", __doc__)
-    sub = ap.add_subparsers(dest="cmd", required=True, metavar="{extract,diff}")
+    sub = ap.add_subparsers(dest="cmd", required=True, metavar="{extract,diff,context}")
     ex = sub.add_parser("extract", help="replay a session transcript as run events")
     ex.add_argument("session", help="session id (or prefix), or a transcript .jsonl path")
     g = ex.add_mutually_exclusive_group()
@@ -516,13 +560,16 @@ def build_parser() -> _common.Parser:
     df = sub.add_parser("diff", help="compare an event file with a direct count from the transcript")
     df.add_argument("events", help="<run>.events.jsonl")
     df.add_argument("session", help="session id (or prefix), or a transcript .jsonl path")
+    cx = sub.add_parser("context", help="the main session's current and peak context (Phase 5 batch boundary)")
+    cx.add_argument("session", help="session id (or prefix), or a transcript .jsonl path")
+    cx.add_argument("--budget", type=int, default=None, help="tokens; exit 2 when the current context is over it")
     return ap
 
 
 def main(argv: list[str]) -> int:
     cfg_arg, argv = _common.split_config_arg(argv)
     a = build_parser().parse_args(argv)
-    return cmd_extract(cfg_arg, a) if a.cmd == "extract" else cmd_diff(cfg_arg, a)
+    return {"extract": cmd_extract, "diff": cmd_diff, "context": cmd_context}[a.cmd](cfg_arg, a)
 
 
 if __name__ == "__main__":

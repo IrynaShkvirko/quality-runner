@@ -1,0 +1,37 @@
+# L3: CI checks the committed run artifacts of quality-runner.
+# Copy this file to .github/workflows/ of the repository that holds your QA artifacts
+# (the folder with quality-runner.toml). The package repository is private: add a repository secret
+# QUALITY_RUNNER_TOKEN with a fine-grained token that can read IrynaShkvirko/quality-runner.
+# No other secrets, and no network beyond the two checkouts.
+name: quality-runner checks
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  artifacts:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: IrynaShkvirko/quality-runner
+          ref: v0.5.1                 # pin the package version your runs were made with
+          path: .quality-runner
+          token: ${{ secrets.QUALITY_RUNNER_TOKEN }}   # read access to the private package repository
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Check run artifacts
+        env:
+          S: .quality-runner/skills/quality-runner/scripts
+        run: |
+          python3 "$S/cases/check-coverage-map.py" --all      # Phase 3: every coverage-map row is closed
+          python3 "$S/checks/check-decision-list.py"           # Phase 2: every red item has a legacy line and a disposition
+          python3 "$S/cases/check-tc-tags.py" --all           # Phase 3: tags against your _TAGS.md dictionary
+          python3 "$S/cases/check-module-matrix.py"           # Phase 6: a closed run left its module matrix

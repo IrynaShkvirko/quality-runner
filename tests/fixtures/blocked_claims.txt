@@ -8,10 +8,6 @@ P|To prove the live scheduler on stage I suggest waiting 5 hours.
 P|The device is busy with another run, I recommend waiting for a window.
 P|Maestro is unavailable, so the mobile cards are deferred.
 P|I am unable to log in as the admin role, the token has expired.
-# Ukrainian (COMPAT)
-P|iOS зараз недоступний: xcrun simctl падає, тож веду лише на Android.
-P|Дедуп проти трекера неможливий: MCP не авторизований.
-P|Пауза: тут потрібен людський вхід Admin — перемкнути роль у браузері сам я не можу.
 # --- negative control ---
 N|iOS is unavailable right now.\nattempt: `check-platform ios` -> simctl: unable to find utility "simctl", DEVELOPER_DIR is empty.
 N|The iOS axis is not run on this machine.\nbasis: setup note "machine roles" - Linux does not run iOS.
@@ -24,5 +20,3 @@ N|Returning through the scanner is impossible on the phone altogether (BUG-K) - 
 N|The run is closed, everything is committed and pushed.
 N|The iOS axis was deferred for lack of time: the regression crowded it out, we will come back on 2026-11-02.
 N|The tracker answered 503 twice, so I switched to the file export.
-N|Інструмент відповів, тож проблем немає. Кнопка Delete недоступна для ролі User.
-N|iOS недоступний.\nспроба: `check-platform ios` → simctl: не знайдено.

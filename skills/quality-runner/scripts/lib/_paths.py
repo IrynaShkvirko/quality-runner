@@ -1,0 +1,44 @@
+"""Machine-local places of the package (outside every repository). One definition, so a guard that must keep a
+role away from a place and the script that writes there agree on where it is.
+
+  home()                 $QUALITY_RUNNER_HOME, else ~/.quality-runner
+  state(leaf)            home()/leaf - gate counters, buffers, export state
+  tokens()               home()/tokens - api-call.py's login cache (no role may read it)
+  quarantine(cfg)        `security.quarantine_dir` (default home()/quarantine) - text kept out of the agent's context
+  mentions(text, place)  True when a path or a command names `place` (as written, with ~, or expanded)
+"""
+from __future__ import annotations
+
+import os
+from pathlib import Path
+
+
+def home() -> Path:
+    return Path(os.environ.get("QUALITY_RUNNER_HOME") or os.path.join(os.path.expanduser("~"), ".quality-runner"))
+
+
+def state(leaf: str) -> Path:
+    return home() / leaf
+
+
+def tokens() -> Path:
+    return state("tokens")
+
+
+def quarantine(cfg) -> Path:
+    v = cfg.value("security.quarantine_dir") if cfg is not None else None
+    return Path(os.path.expanduser(str(v))) if v else state("quarantine")
+
+
+def mentions(text: str, place: Path) -> bool:
+    """True when `text` (a path, a command, a search pattern) names `place`, written out, with `~` or `$HOME`."""
+    if not text:
+        return False
+    p = str(place)
+    forms = {p}
+    h = os.path.expanduser("~")
+    if p.startswith(h + os.sep):
+        forms.add("~" + p[len(h):])
+        forms.add("$HOME" + p[len(h):])
+    expanded = os.path.expandvars(os.path.expanduser(text))
+    return any(f in text or f in expanded for f in forms)

@@ -22,7 +22,7 @@ CARD = f"<!-- P5-CARD session={SID} n=1 -->\n"
 
 def run(mode, payload, cwd, env=None, args=()):
     e = dict(os.environ)
-    e.pop("QA_FEATURE_FLOW_CONFIG", None)
+    e.pop("QUALITY_RUNNER_CONFIG", None)
     e.update(env or {})
     p = subprocess.run([sys.executable, str(SCRIPT), mode, *args], input=json.dumps(payload) if not isinstance(payload, str)
                        else payload, capture_output=True, text=True, cwd=str(cwd), env=e)
@@ -41,7 +41,7 @@ class Hygiene(unittest.TestCase):
         write(self.root / "qa-work/test-cases/orders/big.md", big)
         write(self.root / "qa-work/test-cases/orders/small.md", "### TC-1.1 small\n")
         write(self.root / "qa-work/feature-notes/orders/note.md", big)
-        self.journal = self.root / "qa-work/feature-flow/runs/2026-10-26-demo-web.md"
+        self.journal = self.root / "qa-work/quality-runner/runs/2026-10-26-demo-web.md"
 
     def tearDown(self):
         self._td.cleanup()
@@ -79,7 +79,7 @@ class Hygiene(unittest.TestCase):
             ("Bash", {"command": f"cat {self.T} > /tmp/copy.md"}, "allow"),
             ("Bash", {"command": f"cat {self.T} | python3 -c 'import sys'"}, "allow"),
             ("Bash", {"command": f"sed -n 1,80p {self.T}"}, "allow"),
-            ("Bash", {"command": f"python3 scripts/tc.py show {self.T} TC-5.1"}, "allow"),
+            ("Bash", {"command": f"python3 scripts/cases/tc.py show {self.T} TC-5.1"}, "allow"),
             ("Bash", {"command": f"git commit -m 'more {self.T}'"}, "allow"),
         ]
         for tool, ti, want in cases:
@@ -108,7 +108,7 @@ class Hygiene(unittest.TestCase):
             self.assertEqual(self.pre(self.P("Write", ti)), want, ti["file_path"])
 
     def test_frames_in_phase_5_window(self):
-        png = {"file_path": f"{self.root}/qa-work/feature-flow/runs/shots/1.png"}
+        png = {"file_path": f"{self.root}/qa-work/quality-runner/runs/shots/1.png"}
         self.journal_as("")
         self.assertEqual(self.pre(self.P("Read", png)), "allow")                    # outside the window
         self.journal_as(PLAN)
@@ -128,11 +128,6 @@ class Hygiene(unittest.TestCase):
         for _ in range(3):
             r = self.pre(self.P("mcp__other__screenshot", {}))
         self.assertEqual(r, "allow")
-
-    def test_legacy_markers_count_in_the_window(self):
-        png = {"file_path": f"{self.root}/shots/1.png"}
-        self.journal_as(f"---\nstatus: in-progress\n---\n<!-- Ф3-ПЛАН session={SID} карток=2 -->\n")   # COMPAT
-        self.assertEqual([self.pre(self.P("Read", png)) for _ in range(3)], ["allow", "allow", "deny"])
 
     # -- post ---------------------------------------------------------------------------------------------
     def post(self, payload):
@@ -185,7 +180,7 @@ class Hygiene(unittest.TestCase):
             self.assertEqual((c, out, err), (0, "", ""))
 
     def test_bad_config_is_loud(self):
-        write(self.root / "feature-flow.toml", "not = = toml")
+        write(self.root / "quality-runner.toml", "not = = toml")
         c, _, err = run("pre", self.P("Read", {"file_path": "x"}), self.root, self.env)
         self.assertEqual(c, 3)
         self.assertIn("config", err)

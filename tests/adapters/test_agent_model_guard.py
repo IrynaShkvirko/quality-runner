@@ -55,7 +55,7 @@ class ModelGuard(unittest.TestCase):
         root = root or self.root
         payload = payload if raw is not None else {"cwd": str(root), **payload}
         e = dict(os.environ, HOME=str(self.home), CLAUDE_PLUGIN_ROOT=str(self.plugin), CLAUDE_PROJECT_DIR=str(root))
-        e.pop("QA_FEATURE_FLOW_CONFIG", None)
+        e.pop("QUALITY_RUNNER_CONFIG", None)
         e.update(env or {})
         p = subprocess.run([sys.executable, str(SCRIPT), *args], input=raw if raw is not None else json.dumps(payload),
                            capture_output=True, text=True, cwd=str(root), env=e)
@@ -113,6 +113,23 @@ class ModelGuard(unittest.TestCase):
         self.assertFalse(self.deny(A(subagent_type="crlf", prompt="y"), env=env))
         self.assertTrue(self.deny(A(subagent_type="nomodel", prompt="y"), env=env))
 
+    def test_configured_model_per_role(self):
+        # live-verifier is "fast" = sonnet by default; static-verifier "strong" = opus, recognised by its description
+        self.assertTrue(self.deny(A(subagent_type="quality-runner:live-verifier", model="opus", prompt="y")))
+        self.assertFalse(self.deny(A(subagent_type="quality-runner:live-verifier", model="sonnet", prompt="y")))
+        self.assertTrue(self.deny(A(subagent_type="general-purpose", model="sonnet", description="static-verifier: TC-1.*", prompt="y")))
+        self.assertFalse(self.deny(A(subagent_type="general-purpose", model="claude-opus-5-5", description="static-verifier: TC-1.*", prompt="y")))
+        self.assertFalse(self.deny(A(subagent_type="general-purpose", model="haiku", description="not a role: x", prompt="y")))
+        c, out, _ = self.run_guard(A(subagent_type="quality-runner:live-verifier", model="opus", prompt="y"))
+        self.assertIn("role `live-verifier` is configured as `sonnet`", json.loads(out)["hookSpecificOutput"]["permissionDecisionReason"])
+
+    def test_project_override_and_inherit(self):
+        cfg = self.root / "quality-runner.toml"
+        cfg.write_text(cfg.read_text() + '\n[models]\nfast = "haiku"\n\n[models.roles]\nrules-skeptic = "inherit"\n')
+        self.assertFalse(self.deny(A(subagent_type="quality-runner:live-verifier", model="haiku", prompt="y")))
+        self.assertTrue(self.deny(A(subagent_type="quality-runner:live-verifier", model="sonnet", prompt="y")))
+        self.assertFalse(self.deny(A(subagent_type="quality-runner:rules-skeptic", model="haiku", prompt="y")))
+
     def test_off_by_default(self):
         with tempfile.TemporaryDirectory() as t:
             root = make_project(Path(t).resolve())                      # require_agent_model not set
@@ -134,7 +151,7 @@ class ModelGuard(unittest.TestCase):
             self.assertEqual((c, out, err), (0, "", ""))
 
     def test_bad_config_is_loud(self):
-        write(self.root / "feature-flow.toml", "= = nope")
+        write(self.root / "quality-runner.toml", "= = nope")
         c, _, err = self.run_guard(A(prompt="y"))
         self.assertEqual(c, 3)
 

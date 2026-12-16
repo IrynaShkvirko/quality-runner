@@ -1,5 +1,5 @@
 {
-  "description": "qa-feature-flow Claude Code adapter: hook payload -> normalized event -> gate script (see adapters/claude-code/normalize.py)",
+  "description": "quality-runner Claude Code adapter: hook payload -> normalized event -> gate script (see adapters/claude-code/normalize.py)",
   "hooks": {
     "SessionStart": [
       {

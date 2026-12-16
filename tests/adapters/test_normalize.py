@@ -19,7 +19,7 @@ SID = "sess-1"
 
 def run_normalize(args, payload, cwd, env=None, plugin_root=None):
     e = dict(os.environ)
-    for k in ("QA_FEATURE_FLOW_CONFIG", "CLAUDE_PLUGIN_ROOT"):
+    for k in ("QUALITY_RUNNER_CONFIG", "CLAUDE_PLUGIN_ROOT"):
         e.pop(k, None)
     e["PYTHONDONTWRITEBYTECODE"] = "1"
     if plugin_root:
@@ -52,7 +52,7 @@ class Mapping(unittest.TestCase):
         self.assertFalse(self.ev({"hook_event_name": "Stop"})["continuation"])
 
     def test_subagents(self):
-        e = self.ev({"hook_event_name": "SubagentStart", "agent_id": "a1", "agent_type": "qa-feature-flow:live-verifier"})
+        e = self.ev({"hook_event_name": "SubagentStart", "agent_id": "a1", "agent_type": "quality-runner:live-verifier"})
         self.assertEqual((e["kind"], e["actor"], e["actor_id"]), ("actor.start", "live-verifier", "a1"))
         self.assertIsNone(self.ev({"hook_event_name": "SubagentStart", "agent_id": "a1"}))
         self.assertIsNone(self.ev({"hook_event_name": "SubagentStop", "agent_id": "a1"}))   # compaction agent
@@ -76,8 +76,8 @@ class Mapping(unittest.TestCase):
         g = tool("Grep", {"pattern": "p", "path": "d"})
         self.assertEqual((g["kind"], g["input"]["content"]), ("search", True))
         self.assertFalse(tool("Glob", {"pattern": "*.md"})["input"]["content"])
-        a = tool("Agent", {"subagent_type": "qa-feature-flow:live-verifier", "prompt": "p", "description": "d", "model": "sonnet"})
-        self.assertEqual((a["kind"], a["input"]["role"], a["input"]["model"]), ("spawn", "qa-feature-flow:live-verifier", "sonnet"))
+        a = tool("Agent", {"subagent_type": "quality-runner:live-verifier", "prompt": "p", "description": "d", "model": "sonnet"})
+        self.assertEqual((a["kind"], a["input"]["role"], a["input"]["model"]), ("spawn", "quality-runner:live-verifier", "sonnet"))
         self.assertEqual(tool("Task", {"prompt": "p"})["input"]["role"], "general-purpose")
         q = tool("AskUserQuestion", {"questions": [{"question": "Q1?", "options": [{"label": "a"}, {"label": "b"}]}]})
         self.assertEqual((q["kind"], q["input"]["question"], q["input"]["options"]), ("ask_human", "Q1?", ["a", "b"]))
@@ -123,15 +123,15 @@ class RoundTrip(unittest.TestCase):
         self.tmp = Path(self._td.name).resolve()
         (self.tmp / "proj").mkdir()
         self.root = make_project(self.tmp / "proj", "")
-        self.env = {"QA_FEATURE_FLOW_HOME": str(self.tmp / "home"), "QA_RUN_EVENTS_DIR": str(self.tmp / "buf"),
+        self.env = {"QUALITY_RUNNER_HOME": str(self.tmp / "home"), "QA_RUN_EVENTS_DIR": str(self.tmp / "buf"),
                     "QA_STOP_GATE_STATE": str(self.tmp / "stop")}
-        (self.root / "qa-work/feature-flow/runs").mkdir(parents=True)
+        (self.root / "qa-work/quality-runner/runs").mkdir(parents=True)
 
     def tearDown(self):
         self._td.cleanup()
 
     def journal(self, body):
-        write(self.root / "qa-work/feature-flow/runs/r.md", "---\nstatus: in-progress\nphases: [P5]\n---\n" + body)
+        write(self.root / "qa-work/quality-runner/runs/r.md", "---\nstatus: in-progress\nphases: [P5]\n---\n" + body)
 
     def pre(self, tool, inp, **extra):
         return {"hook_event_name": "PreToolUse", "session_id": SID, "cwd": str(self.root), "tool_name": tool,
@@ -154,7 +154,7 @@ class RoundTrip(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             c, out, err = run_normalize(["run", "live-executor-guard.py", "hook"],
                                         {**self.pre("Bash", {"command": "ls"}), "cwd": d}, d,
-                                        {**self.env, "QA_FEATURE_FLOW_CONFIG": str(Path(d) / "gone.toml")})
+                                        {**self.env, "QUALITY_RUNNER_CONFIG": str(Path(d) / "gone.toml")})
             self.assertEqual(c, 1)
             self.assertIn("config", err.lower())
 
@@ -168,7 +168,7 @@ class RoundTrip(unittest.TestCase):
         self.assertIn("live-verifier", d["permissionDecisionReason"])
         # the executor itself is allowed: no stdout, exit 0
         inside = self.pre("Bash", {"command": "adb shell input tap 1 2"}, agent_id="a1",
-                          agent_type="qa-feature-flow:live-verifier")
+                          agent_type="quality-runner:live-verifier")
         self.assertEqual(run_normalize(["run", "live-executor-guard.py", "hook"], inside, self.root, self.env)[:2], (0, ""))
         self.assertEqual(run_normalize(["run", "live-executor-guard.py", "hook"], self.pre("Bash", {"command": "ls"}),
                                        self.root, self.env)[:2], (0, ""))
@@ -210,7 +210,7 @@ class RoundTrip(unittest.TestCase):
         rows = [json.loads(l) for l in (self.tmp / "buf" / f"{SID}.jsonl").read_text().splitlines()]
         self.assertEqual((rows[0]["ev"], rows[0]["source"]), ("session", "startup"))
         # a write of the event file by the model is denied through the PreToolUse answer
-        w = self.pre("Write", {"file_path": str(self.root / "qa-work/feature-flow/runs/r.events.jsonl"), "content": "x"})
+        w = self.pre("Write", {"file_path": str(self.root / "qa-work/quality-runner/runs/r.events.jsonl"), "content": "x"})
         c, out, err = run_normalize(["run", "run-events.py", "hook"], w, self.root, self.env)
         self.assertEqual(c, 0)
         self.assertEqual(json.loads(out)["hookSpecificOutput"]["permissionDecision"], "deny")
@@ -253,7 +253,7 @@ class RoundTrip(unittest.TestCase):
         # after a compaction the id is repeated (the context lost it)
         c, out, _ = run_normalize(["session-id"], {**start, "source": "compact"}, self.root, self.env)
         self.assertIn(SID, out)
-        # sub-agent payloads and folders without feature-flow.toml stay silent
+        # sub-agent payloads and folders without quality-runner.toml stay silent
         c, out, _ = run_normalize(["session-id"], {**start, "agent_id": "a1"}, self.root, self.env)
         self.assertEqual((c, out), (0, ""))
         elsewhere = self.tmp / "elsewhere"
@@ -268,14 +268,23 @@ class RoundTrip(unittest.TestCase):
             self.assertEqual(run_normalize(["pre"], payload, d, self.env), (0, "", ""))
 
     def test_pre_allows_a_plain_call_with_every_gate_quiet(self):
-        for tool, inp in (("Bash", {"command": "ls"}), ("Read", {"file_path": str(self.root / "feature-flow.toml")}),
+        for tool, inp in (("Bash", {"command": "ls"}), ("Read", {"file_path": str(self.root / "quality-runner.toml")}),
                           ("Write", {"file_path": str(self.root / "x.md"), "content": "x"}), ("Glob", {"pattern": "*"})):
             with self.subTest(tool=tool):
                 self.assertEqual(run_normalize(["pre"], self.pre(tool, inp), self.root, self.env), (0, "", ""))
 
+    def test_pre_denies_when_the_security_guard_breaks(self):
+        toml = self.root / "quality-runner.toml"
+        toml.write_text(toml.read_text() + '\n[security]\ncommand_allow = ["("]\n')      # a regex that does not compile
+        c, out, _ = run_normalize(["pre"], self.pre("Bash", {"command": "ls"}), self.root, self.env)
+        self.assertEqual(c, 0)
+        d = json.loads(out)["hookSpecificOutput"]
+        self.assertEqual(d["permissionDecision"], "deny")
+        self.assertIn("security guard could not check", d["permissionDecisionReason"])
+
     def test_pre_runs_every_gate_and_joins_the_denials(self):
         self.journal(f"<!-- P5-PLAN session={SID} cards=2 -->\n")
-        cmd = "adb shell input tap 1 2 && echo x >> qa-work/feature-flow/runs/r.events.jsonl"
+        cmd = "adb shell input tap 1 2 && echo x >> qa-work/quality-runner/runs/r.events.jsonl"
         c, out, err = run_normalize(["pre"], self.pre("Bash", {"command": cmd}), self.root, self.env)
         self.assertEqual((c, err), (0, ""))
         d = json.loads(out)["hookSpecificOutput"]
@@ -288,16 +297,16 @@ class RoundTrip(unittest.TestCase):
         def gates(tool, **extra):
             return [g[1] for g in normalize.pre_gates_for({"tool_name": tool, **extra})]
 
-        self.assertEqual(gates("Bash"), ["run-events.py", "gate-wait-hook.py", "live-executor-guard.py",
-                                         "output-hygiene.py"])
-        self.assertEqual(gates("Read"), ["live-executor-guard.py", "output-hygiene.py"])
-        self.assertEqual(gates("Read", agent_id="a1"), ["skeptic-guard.py", "live-executor-guard.py",
+        self.assertEqual(gates("Bash"), ["run-events.py", "security-guard.py", "gate-wait-hook.py",
+                                         "live-executor-guard.py", "output-hygiene.py"])
+        self.assertEqual(gates("Read"), ["security-guard.py", "live-executor-guard.py", "output-hygiene.py"])
+        self.assertEqual(gates("Read", agent_id="a1"), ["security-guard.py", "skeptic-guard.py", "live-executor-guard.py",
                                                         "output-hygiene.py"])
-        self.assertEqual(gates("NotebookEdit"), ["run-events.py"])
-        self.assertEqual(gates("Agent"), ["live-executor-guard.py", "agent-model-guard.py"])
-        self.assertEqual(gates("mcp__x__y"), ["live-executor-guard.py", "output-hygiene.py"])
-        self.assertEqual(gates("Glob"), [])
-        self.assertEqual(gates("ReadMe"), [])                                 # full match, not a prefix
+        self.assertEqual(gates("NotebookEdit"), ["run-events.py", "security-guard.py"])
+        self.assertEqual(gates("Agent"), ["security-guard.py", "live-executor-guard.py", "agent-model-guard.py"])
+        self.assertEqual(gates("mcp__x__y"), ["security-guard.py", "live-executor-guard.py", "output-hygiene.py"])
+        self.assertEqual(gates("Glob"), ["security-guard.py"])           # the security guard sees every tool
+        self.assertEqual(gates("ReadMe"), ["security-guard.py"])                                 # full match, not a prefix
 
     def test_pretooluse_is_one_hook_entry(self):
         pre = json.loads((REPO / "hooks" / "hooks.json").read_text())["hooks"]["PreToolUse"]

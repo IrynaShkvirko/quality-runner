@@ -93,8 +93,8 @@ class Skeptic(unittest.TestCase):
         self.note = write(self.root / "qa-work/feature-notes/orders/x.md", NOTE)
         write(self.root / "qa-work/feature-notes/orders/y.md", "# y\n")
         write(self.root / "qa-work/feature-notes/customers/c.md", "# c\n")
-        write(self.root / "qa-work/feature-flow/runs/2026-10-26-x-web.md", "journal\n")
-        write(self.root / "qa-work/feature-flow/runs/README.md", "readme\n")
+        write(self.root / "qa-work/quality-runner/runs/2026-10-26-x-web.md", "journal\n")
+        write(self.root / "qa-work/quality-runner/runs/README.md", "readme\n")
         write(self.root / "qa-work/reference/domain-invariants.md", "inv\n")
 
     def tearDown(self):
@@ -134,8 +134,8 @@ class Skeptic(unittest.TestCase):
             ("read", {"path": "QA-WORK/feature-notes/Orders/X.md"}, "deny"),
             ("read", {"path": "qa-work/feature-notes/orders/y.md"}, "allow"),
             ("read", {"path": "qa-work/feature-notes/customers/c.md"}, "allow"),
-            ("read", {"path": "qa-work/feature-flow/runs/2026-10-26-x-web.md"}, "deny"),
-            ("read", {"path": "qa-work/feature-flow/runs/README.md"}, "allow"),
+            ("read", {"path": "qa-work/quality-runner/runs/2026-10-26-x-web.md"}, "deny"),
+            ("read", {"path": "qa-work/quality-runner/runs/README.md"}, "allow"),
             ("read", {"path": W + "components/orders/report/Modal.tsx"}, "deny"),
             ("read", {"path": W + "components/orders/report/Other.tsx"}, "deny"),     # whole component dir
             ("read", {"path": W + "components/orders/other/Confirm.tsx"}, "deny"),

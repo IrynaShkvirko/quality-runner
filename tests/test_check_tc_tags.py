@@ -60,7 +60,7 @@ class CheckTcTags(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             code, _, err = run_script(S, ["--all"], cwd=d)
             self.assertEqual(code, 3)
-            self.assertIn("feature-flow.toml", err)
+            self.assertIn("quality-runner.toml", err)
 
     def test_no_args_is_usage_error(self):
         with TempProject() as tp:
