@@ -199,8 +199,8 @@ All notable changes to this package are documented here. The format follows
   generic adapter and the README name the new paths; the Claude Code adapter finds a hook script by name, so
   `hooks/hooks.json` is unchanged. The model-resolution logic moved to `lib/_models.py` and the test-case parser to
   `lib/_tc.py` (the agent-model guard and `tc-export.py` imported them from other commands).
-  **COMPAT:** every old path `scripts/<name>.py` is a stub that forwards to the new place for one minor release; update
-  CI jobs and notes that call the old paths.
+  The old top-level paths `scripts/<name>.py` are gone (the forwarding stubs were removed before release): update CI
+  jobs and notes that call them, and re-copy `assets/templates/` into a workspace set up before this change.
 - One HTTP helper (`_http.py`: `request`, `send_json`, `Unreachable`, `HttpError`) for the telemetry export,
   `preflight.py` and `api-call.py`. Publish targets are classes by `kind` (`_publish.py`, `KINDS`; `command` today),
   so a new kind such as a native S3 upload is one class; an unknown kind's error lists the known kinds, and a bad

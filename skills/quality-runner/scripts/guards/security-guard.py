@@ -63,7 +63,7 @@ COMMAND_SIGN = re.compile(r"\s-{1,2}[\w-]|[|;&]|\$\(|://|(?:^|\s)\.{0,2}/[\w.-]"
 SCRIPT_CALL = re.compile(r"\s*(?:cd\s+(\S+)\s*&&\s*)?(?:python3?|\S*/python3?)\s+(?:-W\s+\S+\s+)?(\S*scripts/(?:[\w-]+/)?[\w-]+\.py)"
                          r"(?:\s+[^;&|`$<>\n\r]*)?\s*")
 SCRIPTS_DIR = Path(__file__).resolve().parents[1]
-COMMAND_DIRS = {SCRIPTS_DIR / g for g in ("run", "guards", "checks", "cases")} | {SCRIPTS_DIR}   # root: COMPAT stubs
+COMMAND_DIRS = {SCRIPTS_DIR / g for g in ("run", "guards", "checks", "cases")}
 
 
 class Guard:
