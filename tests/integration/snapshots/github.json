@@ -1,0 +1,889 @@
+{
+ "server": "github",
+ "source": "github/github-mcp-server pkg/github/__toolsnaps__ at f93e28a5369e (2026-12-17)",
+ "readOnly": "the tool's annotations.readOnlyHint",
+ "note": "every tool the server defines; input schemas only for the tools the fake server serves",
+ "tools": [
+  {
+   "name": "actions_get",
+   "readOnly": true
+  },
+  {
+   "name": "actions_list",
+   "readOnly": true
+  },
+  {
+   "name": "actions_run_trigger",
+   "readOnly": false
+  },
+  {
+   "name": "add_automation_to_group",
+   "readOnly": false
+  },
+  {
+   "name": "add_comment_to_pending_review",
+   "readOnly": false
+  },
+  {
+   "name": "add_issue_comment",
+   "readOnly": false
+  },
+  {
+   "name": "add_issue_comment_reaction",
+   "readOnly": false
+  },
+  {
+   "name": "add_issue_reaction",
+   "readOnly": false
+  },
+  {
+   "name": "add_pull_request_review_comment",
+   "readOnly": false
+  },
+  {
+   "name": "add_pull_request_review_comment_reaction",
+   "readOnly": false
+  },
+  {
+   "name": "add_reply_to_pull_request_comment",
+   "readOnly": false
+  },
+  {
+   "name": "add_sub_issue",
+   "readOnly": false
+  },
+  {
+   "name": "assign_copilot_to_issue",
+   "readOnly": false
+  },
+  {
+   "name": "assign_copilot_to_issue_with_intent",
+   "readOnly": false
+  },
+  {
+   "name": "create_automation",
+   "readOnly": false
+  },
+  {
+   "name": "create_automation_group",
+   "readOnly": false
+  },
+  {
+   "name": "create_branch",
+   "readOnly": false
+  },
+  {
+   "name": "create_gist",
+   "readOnly": false
+  },
+  {
+   "name": "create_issue",
+   "readOnly": false
+  },
+  {
+   "name": "create_or_update_file",
+   "readOnly": false
+  },
+  {
+   "name": "create_pull_request",
+   "readOnly": false
+  },
+  {
+   "name": "create_pull_request_review",
+   "readOnly": false
+  },
+  {
+   "name": "create_repository",
+   "readOnly": false
+  },
+  {
+   "name": "create_repository_ruleset",
+   "readOnly": false
+  },
+  {
+   "name": "custom_properties_read",
+   "readOnly": true
+  },
+  {
+   "name": "custom_properties_write",
+   "readOnly": false
+  },
+  {
+   "name": "delete_automation",
+   "readOnly": false
+  },
+  {
+   "name": "delete_file",
+   "readOnly": false
+  },
+  {
+   "name": "delete_pending_pull_request_review",
+   "readOnly": false
+  },
+  {
+   "name": "delete_repository",
+   "readOnly": false
+  },
+  {
+   "name": "discussion_comment_write",
+   "readOnly": false
+  },
+  {
+   "name": "dismiss_notification",
+   "readOnly": false
+  },
+  {
+   "name": "enable_pull_request_auto_merge",
+   "readOnly": false
+  },
+  {
+   "name": "find_duplicate",
+   "readOnly": true
+  },
+  {
+   "name": "fork_repository",
+   "readOnly": false
+  },
+  {
+   "name": "get_automation",
+   "readOnly": true
+  },
+  {
+   "name": "get_automation_group",
+   "readOnly": true
+  },
+  {
+   "name": "get_automation_revision",
+   "readOnly": true
+  },
+  {
+   "name": "get_automations_configuration_for_repository",
+   "readOnly": true
+  },
+  {
+   "name": "get_code_quality_finding",
+   "readOnly": true
+  },
+  {
+   "name": "get_code_scanning_alert",
+   "readOnly": true
+  },
+  {
+   "name": "get_commit",
+   "readOnly": true
+  },
+  {
+   "name": "get_copilot_task_status",
+   "readOnly": true
+  },
+  {
+   "name": "get_dependabot_alert",
+   "readOnly": true
+  },
+  {
+   "name": "get_discussion",
+   "readOnly": true
+  },
+  {
+   "name": "get_discussion_comments",
+   "readOnly": true
+  },
+  {
+   "name": "get_file_blame",
+   "readOnly": true
+  },
+  {
+   "name": "get_file_contents",
+   "readOnly": true
+  },
+  {
+   "name": "get_gist",
+   "readOnly": true
+  },
+  {
+   "name": "get_global_security_advisory",
+   "readOnly": true
+  },
+  {
+   "name": "get_job_logs",
+   "readOnly": true
+  },
+  {
+   "name": "get_job_logs",
+   "readOnly": true
+  },
+  {
+   "name": "get_label",
+   "readOnly": true
+  },
+  {
+   "name": "get_latest_release",
+   "readOnly": true
+  },
+  {
+   "name": "get_me",
+   "readOnly": true,
+   "description": "Get details of the authenticated GitHub user. Use this when a request is about the user's own profile for GitHub. Or when information is missing to build other tool calls.",
+   "inputSchema": {
+    "properties": {},
+    "type": "object"
+   }
+  },
+  {
+   "name": "get_notification_details",
+   "readOnly": true
+  },
+  {
+   "name": "get_release_by_tag",
+   "readOnly": true
+  },
+  {
+   "name": "get_repository_tree",
+   "readOnly": true
+  },
+  {
+   "name": "get_secret_scanning_alert",
+   "readOnly": true
+  },
+  {
+   "name": "get_tag",
+   "readOnly": true
+  },
+  {
+   "name": "get_team_members",
+   "readOnly": true
+  },
+  {
+   "name": "get_teams",
+   "readOnly": true
+  },
+  {
+   "name": "hide_issue_comment",
+   "readOnly": false
+  },
+  {
+   "name": "hide_pull_request_review",
+   "readOnly": false
+  },
+  {
+   "name": "hide_pull_request_review_comment",
+   "readOnly": false
+  },
+  {
+   "name": "issue_artifact_read",
+   "readOnly": true
+  },
+  {
+   "name": "issue_artifact_write",
+   "readOnly": false
+  },
+  {
+   "name": "issue_dependency_read",
+   "readOnly": true
+  },
+  {
+   "name": "issue_dependency_write",
+   "readOnly": false
+  },
+  {
+   "name": "issue_read",
+   "readOnly": true
+  },
+  {
+   "name": "issue_write",
+   "readOnly": false
+  },
+  {
+   "name": "label_write",
+   "readOnly": false
+  },
+  {
+   "name": "list_automation_groups",
+   "readOnly": true
+  },
+  {
+   "name": "list_automation_revisions",
+   "readOnly": true
+  },
+  {
+   "name": "list_automations",
+   "readOnly": true
+  },
+  {
+   "name": "list_available_automation_tools",
+   "readOnly": true
+  },
+  {
+   "name": "list_available_automation_triggers",
+   "readOnly": true
+  },
+  {
+   "name": "list_branches",
+   "readOnly": true
+  },
+  {
+   "name": "list_code_quality_findings",
+   "readOnly": true
+  },
+  {
+   "name": "list_code_scanning_alerts",
+   "readOnly": true
+  },
+  {
+   "name": "list_commits",
+   "readOnly": true
+  },
+  {
+   "name": "list_dependabot_alerts",
+   "readOnly": true
+  },
+  {
+   "name": "list_discussion_categories",
+   "readOnly": true
+  },
+  {
+   "name": "list_discussions",
+   "readOnly": true
+  },
+  {
+   "name": "list_gists",
+   "readOnly": true
+  },
+  {
+   "name": "list_global_security_advisories",
+   "readOnly": true
+  },
+  {
+   "name": "list_issue_fields",
+   "readOnly": true
+  },
+  {
+   "name": "list_issue_types",
+   "readOnly": true
+  },
+  {
+   "name": "list_issues",
+   "readOnly": true
+  },
+  {
+   "name": "list_label",
+   "readOnly": true
+  },
+  {
+   "name": "list_notifications",
+   "readOnly": true
+  },
+  {
+   "name": "list_org_repository_security_advisories",
+   "readOnly": true
+  },
+  {
+   "name": "list_pull_requests",
+   "readOnly": true,
+   "description": "List pull requests in a GitHub repository. If the user specifies an author, then DO NOT use this tool and use the search_pull_requests tool instead.",
+   "inputSchema": {
+    "properties": {
+     "base": {
+      "description": "Filter by base branch",
+      "type": "string"
+     },
+     "direction": {
+      "description": "Sort direction",
+      "enum": [
+       "asc",
+       "desc"
+      ],
+      "type": "string"
+     },
+     "fields": {
+      "description": "Subset of fields to return for each pull request. If omitted, all fields are returned. Use this to reduce response size when you only need specific fields; omitting 'body' in particular drops the largest per-result data.",
+      "items": {
+       "enum": [
+        "number",
+        "title",
+        "body",
+        "state",
+        "draft",
+        "merged",
+        "mergeable_state",
+        "html_url",
+        "user",
+        "labels",
+        "assignees",
+        "requested_reviewers",
+        "merged_by",
+        "head",
+        "base",
+        "additions",
+        "deletions",
+        "changed_files",
+        "commits",
+        "comments",
+        "created_at",
+        "updated_at",
+        "closed_at",
+        "merged_at",
+        "milestone"
+       ],
+       "type": "string"
+      },
+      "type": "array"
+     },
+     "head": {
+      "description": "Filter by head user/org and branch",
+      "type": "string"
+     },
+     "owner": {
+      "description": "Repository owner",
+      "type": "string"
+     },
+     "page": {
+      "description": "Page number for pagination (min 1)",
+      "minimum": 1,
+      "type": "number"
+     },
+     "perPage": {
+      "description": "Results per page for pagination (min 1, max 100)",
+      "maximum": 100,
+      "minimum": 1,
+      "type": "number"
+     },
+     "repo": {
+      "description": "Repository name",
+      "type": "string"
+     },
+     "sort": {
+      "description": "Sort by",
+      "enum": [
+       "created",
+       "updated",
+       "popularity",
+       "long-running"
+      ],
+      "type": "string"
+     },
+     "state": {
+      "description": "Filter by state",
+      "enum": [
+       "open",
+       "closed",
+       "all"
+      ],
+      "type": "string"
+     }
+    },
+    "required": [
+     "owner",
+     "repo"
+    ],
+    "type": "object"
+   }
+  },
+  {
+   "name": "list_releases",
+   "readOnly": true
+  },
+  {
+   "name": "list_repository_collaborators",
+   "readOnly": true
+  },
+  {
+   "name": "list_repository_security_advisories",
+   "readOnly": true
+  },
+  {
+   "name": "list_secret_scanning_alerts",
+   "readOnly": true
+  },
+  {
+   "name": "list_starred_repositories",
+   "readOnly": true
+  },
+  {
+   "name": "list_tags",
+   "readOnly": true
+  },
+  {
+   "name": "manage_notification_subscription",
+   "readOnly": false
+  },
+  {
+   "name": "manage_repository_notification_subscription",
+   "readOnly": false
+  },
+  {
+   "name": "mark_all_notifications_read",
+   "readOnly": false
+  },
+  {
+   "name": "merge_pull_request",
+   "readOnly": false
+  },
+  {
+   "name": "projects_get",
+   "readOnly": true
+  },
+  {
+   "name": "projects_list",
+   "readOnly": true
+  },
+  {
+   "name": "projects_write",
+   "readOnly": false
+  },
+  {
+   "name": "pull_request_artifact_read",
+   "readOnly": true
+  },
+  {
+   "name": "pull_request_artifact_write",
+   "readOnly": false
+  },
+  {
+   "name": "pull_request_read",
+   "readOnly": true,
+   "description": "Get information on a specific pull request in GitHub repository.",
+   "inputSchema": {
+    "properties": {
+     "after": {
+      "description": "Cursor for pagination, used only by the get_review_comments method. Pass the endCursor from the previous page's PageInfo to fetch the next page.",
+      "type": "string"
+     },
+     "method": {
+      "description": "Action to specify what pull request data needs to be retrieved from GitHub. \nPossible options: \n 1. get - Get details of a specific pull request.\n 2. get_diff - Get the diff of a pull request.\n 3. get_status - Get combined commit status of a head commit in a pull request.\n 4. get_files - Get the list of files changed in a pull request. Use with pagination parameters to control the number of results returned.\n 5. get_commits - Get the list of commits on a pull request. Use with pagination parameters to control the number of results returned.\n 6. get_review_comments - Get review threads on a pull request. Each thread contains logically grouped review comments made on the same code location during pull request reviews. Returns thread metadata and comments with nullable current and original line-range coordinates (line, start_line, original_line, original_start_line). Current coordinates are omitted when unavailable, such as for outdated comments. Use cursor-based pagination (perPage, after) to control results.\n 7. get_reviews - Get the reviews on a pull request. When asked for review comments, use get_review_comments method. Use with pagination parameters to control the number of results returned.\n 8. get_comments - Get comments on a pull request. Use this if user doesn't specifically want review comments. Use with pagination parameters to control the number of results returned.\n 9. get_check_runs - Get check runs for the head commit of a pull request. Check runs are the individual CI/CD jobs and checks that run on the PR.\n",
+      "enum": [
+       "get",
+       "get_diff",
+       "get_status",
+       "get_files",
+       "get_commits",
+       "get_review_comments",
+       "get_reviews",
+       "get_comments",
+       "get_check_runs"
+      ],
+      "type": "string"
+     },
+     "owner": {
+      "description": "Repository owner",
+      "type": "string"
+     },
+     "page": {
+      "description": "Page number for pagination (min 1)",
+      "minimum": 1,
+      "type": "number"
+     },
+     "perPage": {
+      "description": "Results per page for pagination (min 1, max 100)",
+      "maximum": 100,
+      "minimum": 1,
+      "type": "number"
+     },
+     "pullNumber": {
+      "description": "Pull request number",
+      "type": "number"
+     },
+     "repo": {
+      "description": "Repository name",
+      "type": "string"
+     }
+    },
+    "required": [
+     "method",
+     "owner",
+     "repo",
+     "pullNumber"
+    ],
+    "type": "object"
+   }
+  },
+  {
+   "name": "pull_request_review_write",
+   "readOnly": false
+  },
+  {
+   "name": "push_files",
+   "readOnly": false
+  },
+  {
+   "name": "remove_automation_from_group",
+   "readOnly": false
+  },
+  {
+   "name": "remove_issue_comment_reaction",
+   "readOnly": false
+  },
+  {
+   "name": "remove_issue_reaction",
+   "readOnly": false
+  },
+  {
+   "name": "remove_pull_request_review_comment_reaction",
+   "readOnly": false
+  },
+  {
+   "name": "remove_sub_issue",
+   "readOnly": false
+  },
+  {
+   "name": "repository_ruleset_read",
+   "readOnly": true
+  },
+  {
+   "name": "reprioritize_sub_issue",
+   "readOnly": false
+  },
+  {
+   "name": "request_copilot_review",
+   "readOnly": false
+  },
+  {
+   "name": "request_pull_request_reviewers",
+   "readOnly": false
+  },
+  {
+   "name": "resolve_review_thread",
+   "readOnly": false
+  },
+  {
+   "name": "run_automation",
+   "readOnly": false
+  },
+  {
+   "name": "search_code",
+   "readOnly": true
+  },
+  {
+   "name": "search_commits",
+   "readOnly": true
+  },
+  {
+   "name": "search_issues",
+   "readOnly": true
+  },
+  {
+   "name": "search_orgs",
+   "readOnly": true
+  },
+  {
+   "name": "search_pull_requests",
+   "readOnly": true,
+   "description": "Search for pull requests in GitHub repositories using issues search syntax already scoped to is:pr",
+   "inputSchema": {
+    "properties": {
+     "fields": {
+      "description": "Subset of fields to return for each pull request result. If omitted, all fields are returned. Use this to reduce response size when you only need specific fields; omitting 'body', 'reactions', and 'labels' in particular drops the largest per-result data.",
+      "items": {
+       "enum": [
+        "number",
+        "title",
+        "body",
+        "state",
+        "state_reason",
+        "draft",
+        "locked",
+        "html_url",
+        "user",
+        "author_association",
+        "labels",
+        "assignee",
+        "assignees",
+        "milestone",
+        "comments",
+        "reactions",
+        "created_at",
+        "updated_at",
+        "closed_at",
+        "closed_by",
+        "pull_request",
+        "repository_url"
+       ],
+       "type": "string"
+      },
+      "type": "array"
+     },
+     "order": {
+      "description": "Sort order",
+      "enum": [
+       "asc",
+       "desc"
+      ],
+      "type": "string"
+     },
+     "owner": {
+      "description": "Optional repository owner. If provided with repo, only pull requests for this repository are listed.",
+      "type": "string"
+     },
+     "page": {
+      "description": "Page number for pagination (min 1)",
+      "minimum": 1,
+      "type": "number"
+     },
+     "perPage": {
+      "description": "Results per page for pagination (min 1, max 100)",
+      "maximum": 100,
+      "minimum": 1,
+      "type": "number"
+     },
+     "query": {
+      "description": "Search query using GitHub pull request search syntax",
+      "type": "string"
+     },
+     "repo": {
+      "description": "Optional repository name. If provided with owner, only pull requests for this repository are listed.",
+      "type": "string"
+     },
+     "sort": {
+      "description": "Sort field by number of matches of categories, defaults to best match",
+      "enum": [
+       "comments",
+       "reactions",
+       "reactions-+1",
+       "reactions--1",
+       "reactions-smile",
+       "reactions-thinking_face",
+       "reactions-heart",
+       "reactions-tada",
+       "interactions",
+       "created",
+       "updated"
+      ],
+      "type": "string"
+     }
+    },
+    "required": [
+     "query"
+    ],
+    "type": "object"
+   }
+  },
+  {
+   "name": "search_repositories",
+   "readOnly": true
+  },
+  {
+   "name": "search_users",
+   "readOnly": true
+  },
+  {
+   "name": "set_issue_fields",
+   "readOnly": false
+  },
+  {
+   "name": "star_repository",
+   "readOnly": false
+  },
+  {
+   "name": "sub_issue_write",
+   "readOnly": false
+  },
+  {
+   "name": "submit_pending_pull_request_review",
+   "readOnly": false
+  },
+  {
+   "name": "ui_get",
+   "readOnly": true
+  },
+  {
+   "name": "unhide_issue_comment",
+   "readOnly": false
+  },
+  {
+   "name": "unhide_pull_request_review",
+   "readOnly": false
+  },
+  {
+   "name": "unhide_pull_request_review_comment",
+   "readOnly": false
+  },
+  {
+   "name": "unresolve_review_thread",
+   "readOnly": false
+  },
+  {
+   "name": "unstar_repository",
+   "readOnly": false
+  },
+  {
+   "name": "update_automation",
+   "readOnly": false
+  },
+  {
+   "name": "update_code_scanning_alert",
+   "readOnly": false
+  },
+  {
+   "name": "update_dependabot_alert",
+   "readOnly": false
+  },
+  {
+   "name": "update_gist",
+   "readOnly": false
+  },
+  {
+   "name": "update_issue_assignees",
+   "readOnly": false
+  },
+  {
+   "name": "update_issue_body",
+   "readOnly": false
+  },
+  {
+   "name": "update_issue_comment",
+   "readOnly": false
+  },
+  {
+   "name": "update_issue_labels",
+   "readOnly": false
+  },
+  {
+   "name": "update_issue_milestone",
+   "readOnly": false
+  },
+  {
+   "name": "update_issue_state",
+   "readOnly": false
+  },
+  {
+   "name": "update_issue_status",
+   "readOnly": false
+  },
+  {
+   "name": "update_issue_title",
+   "readOnly": false
+  },
+  {
+   "name": "update_issue_type",
+   "readOnly": false
+  },
+  {
+   "name": "update_pull_request",
+   "readOnly": false
+  },
+  {
+   "name": "update_pull_request_body",
+   "readOnly": false
+  },
+  {
+   "name": "update_pull_request_branch",
+   "readOnly": false
+  },
+  {
+   "name": "update_pull_request_draft_state",
+   "readOnly": false
+  },
+  {
+   "name": "update_pull_request_state",
+   "readOnly": false
+  },
+  {
+   "name": "update_pull_request_title",
+   "readOnly": false
+  },
+  {
+   "name": "update_secret_scanning_alert",
+   "readOnly": false
+  }
+ ]
+}

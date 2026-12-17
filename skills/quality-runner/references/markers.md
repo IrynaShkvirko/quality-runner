@@ -164,7 +164,7 @@ Read by `scripts/checks/check-context.py`; template `assets/templates/_CONTEXT_T
 
 - Header line: `> feature: {feature} · fetched: {time} · store: {excerpt | full | links} · link depth: {N}`; a run
   started from a pull request adds `· entry: pr {owner/repo#n}`, and when it has no ticket `· ticket: none ({why})`.
-- A `pr` item's `**Updated:**` carries `head {sha}`; a read issue item carries `- **Digest:** sha256:{hex}`.
+- A `pr` item's `**Updated:**` carries `head {sha}`; a read issue item carries `- **Digest:** sha256:{16 hex}` — exactly what `check-context.py digest` prints, nothing else on the line.
 - Freshness lines on an item: `- **Accepted:** {digest or head} · {date} · P{N} · continue-snapshot` and
   `- **Previous:** {old digest or head} · {date}`.
 - `## Freshness` table `| Checked | Phase | Result | Decision |`; decisions: `unchanged`, `continue-snapshot`,

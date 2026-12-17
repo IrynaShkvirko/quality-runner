@@ -1,0 +1,40 @@
+name: integration
+
+# Phase 1 Step 0 with a real agent against the fake Jira and GitHub MCP servers (tests/integration/test_agent_context.py).
+# Calls a model, so it runs by hand and nightly, not on every PR. Needs the ANTHROPIC_API_KEY repository secret;
+# the key reaches the CLI only as an environment variable.
+on:
+  workflow_dispatch:
+    inputs:
+      model:
+        description: "Model for the agent (empty: the CLI default)"
+        required: false
+        default: ""
+  schedule:
+    - cron: "17 2 * * *"
+
+permissions:
+  contents: read
+
+jobs:
+  agent:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Install the Claude Code CLI
+        run: npm install -g @anthropic-ai/claude-code
+      - name: Real agent, fake MCP servers
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          QR_AGENT_TESTS: "1"
+          QR_AGENT_MODEL: ${{ inputs.model }}
+          QR_AGENT_BUDGET_USD: "3"
+        run: python -m unittest -v integration.test_agent_context
+        working-directory: tests

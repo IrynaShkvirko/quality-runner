@@ -11,7 +11,7 @@ whatever the detector misses, by mechanism, on every tool call of a quality-runn
   3. Tools per role: a sub-agent of a package role uses only what `security.role_tools` gives the role - read,
      search, write (`write:context` = the context file only, `write:qa` = under qa.root), shell (`shell:scripts` =
      package scripts only), device (browser and device channels), mcp-read (MCP tools whose name reads, gets, lists or
-     searches), mcp, web. A general sub-agent described as a package role must be spawned as that role's agent.
+     searches and starts with no write verb), mcp, web. A general sub-agent described as a package role must be spawned as that role's agent.
   4. Egress allowlist: a web fetch, browser navigation, an MCP call with a URL argument and a shell command that
      makes a network call reach only localhost, the hosts of the config (environments) and of the connected sources,
      and `security.egress_allow`. A refusal names `blocked host <host>`; the adapter records it as a `guard` row.
@@ -57,7 +57,18 @@ URL = re.compile(r"\b(?:https?|wss?|ftp)://[^\s\"'<>`)\]]+", re.I)
 HOST_ARG = re.compile(r"(?:^|\s)(?:ssh|scp|sftp|rsync)\s+(?:-\S+\s+)*(?:[\w.-]+@)?([\w.-]+\.[a-z]{2,})[:\s]", re.I)
 MCP_URL_KEYS = ("url", "uri", "href", "link", "endpoint", "target_url", "page_url")
 MCP_READ = re.compile(r"(?:^|_)(?:get|search|list|read|fetch|find|view|show|lookup|query|whoami|describe|snapshot|"
-                      r"screenshot|metadata)(?=[A-Z_]|$)|^(?:atlassianUserInfo|userInfo|me)$")
+                      r"screenshot|metadata)(?=[A-Z_]|$)|^(?:atlassianUserInfo|userInfo|me|discover|executeRead)$")
+# A name that starts with a write verb changes something whatever else it says (`mark_all_notifications_read`).
+MCP_WRITE = re.compile(r"^(?:add|archive|assign|cancel|close|create|delete|dismiss|edit|enable|disable|execute(?!Read$)|"
+                       r"fork|hide|unhide|lock|unlock|mark|merge|move|post|push|remove|rename|reopen|request|rerun|resolve|"
+                       r"unresolve|run|send|set|star|unstar|submit|transition|update|upload|watch|unwatch)(?=[A-Z_]|$)")
+
+
+def is_mcp_read(tool: str) -> bool:
+    """An MCP tool whose name says it only reads: a read verb, and no write verb in front."""
+    return bool(MCP_READ.search(tool)) and not MCP_WRITE.search(tool)
+
+
 COMMANDISH = re.compile(r"^(?:sudo\s+)?[a-z][\w.+-]*\s")          # a line from the context that reads like a command
 COMMAND_SIGN = re.compile(r"\s-{1,2}[\w-]|[|;&]|\$\(|://|(?:^|\s)\.{0,2}/[\w.-]")
 SCRIPT_CALL = re.compile(r"\s*(?:cd\s+(\S+)\s*&&\s*)?(?:python3?|\S*/python3?)\s+(?:-W\s+\S+\s+)?(\S*scripts/(?:[\w-]+/)?[\w-]+\.py)"
@@ -243,7 +254,7 @@ class ToolsRule(_guard.Rule):
             ok = "shell" in caps or ("shell:scripts" in caps and guard.package_script(event))
         elif kind == "mcp":
             ok = "mcp" in caps or ("device" in caps and guard.is_device(name)) or \
-                ("mcp-read" in caps and bool(MCP_READ.search(name.split("__")[-1])))
+                ("mcp-read" in caps and is_mcp_read(name.split("__")[-1]))
         elif kind == "web":
             ok = "web" in caps
         elif kind == "other":

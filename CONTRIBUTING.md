@@ -48,14 +48,24 @@ Thank you for helping. This file holds the rules for changes to the package itse
   never `cfg.get(...)` plus your own `"none"` / placeholder test: the accessors define what "unset" means once.
   Plain dicts that cross module boundaries get a `TypedDict` (`_usage.Usage`, `_events.EventRow`); the JSON stays as it is.
 - State written by the skill (journals, notes, test cases) lives in the user's project, never in the plugin dir.
+- An integration test (`tests/integration/`) ships with at least one mutant in `mutants.json`: an edit that breaks
+  exactly what the test guards (or a flaw for the scripted agent), and the text of the failure it must produce.
+  `test_mutants_manifest.py` fails on a test without one; `check_mutants.py` runs them. A test that has never been
+  seen failing for the right reason is not done.
+- A server's tool names and schemas come from its snapshot (`tests/integration/snapshots/`, refreshed as its
+  README says); never type a tool name into a test or the method text without checking it against the snapshot.
 - A new config key is documented in `references/config.md` and the template in the same change
   (`tests/test_config_contract.py` checks the contract).
 
 ## Checks before a change
-Run all four from the repository root; all must pass. CI runs the first two on Python 3.12.
+Run these from the repository root; all must pass. CI runs the unit tests, ruff and the mutation check on Python 3.12.
 
 ```bash
 python3 -m unittest discover -s tests
+```
+
+```bash
+python3 tests/integration/check_mutants.py      # each integration test fails on the mutant that breaks what it guards
 ```
 
 ```bash
@@ -71,9 +81,12 @@ claude plugin validate --strict .claude-plugin/plugin.json
 ```
 
 The first `validate` checks the marketplace manifest only; the second checks the plugin itself (manifest, hooks,
-agents, skills). CI ([`.github/workflows/test.yml`](.github/workflows/test.yml)) runs the lint and the unit tests on Python 3.12,
+agents, skills). CI ([`.github/workflows/test.yml`](.github/workflows/test.yml)) runs the lint, the unit tests and the mutation check on Python 3.12,
 the lowest version the package supports, including the manifest consistency test (`tests/test_manifests.py`) and the config contract test. It does not run
 `claude plugin validate`: that needs the Claude Code CLI, so run both commands locally before you open a PR.
+The real-agent tests (`tests/integration/test_agent_context.py`, `RealAgent`) call a model; they run in
+[`.github/workflows/integration.yml`](.github/workflows/integration.yml) (by hand and nightly, with the
+`ANTHROPIC_API_KEY` secret) or locally with `QR_AGENT_TESTS=1`.
 
 The version lives in three places that must agree: `.claude-plugin/plugin.json`,
 `metadata.version` in `skills/quality-runner/SKILL.md`, and the "Status" section of
