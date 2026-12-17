@@ -32,30 +32,30 @@ import _common
 import _config
 import _envs
 import _journal
-import _prref as PR
+import _prref
 
 GATE = "run-args"
 PLATFORMS = ("web", "mobile", "both")
 ENV_FLAG = re.compile(r"^(?:--env=|env=)(.+)$")
 
 
-def ticket_from_url(cfg, url: str, rx) -> tuple[str | None, str | None]:
+def ticket_from_url(cfg, url: str, key_pattern) -> tuple[str | None, str | None]:
     """(ticket key, problem) for a tracker URL; (None, None) when it is not a ticket URL."""
-    u = urlparse(url)
+    parsed = urlparse(url)
     keys = []
-    for k in ("selectedIssue", "issueKey", "issue"):
-        keys += parse_qs(u.query).get(k, [])
-    m = re.search(r"/(?:browse|issues?|tickets?)/([^/?#]+)", u.path)
-    if m:
-        keys.append(m.group(1))
-    keys = [k for k in keys if rx.fullmatch(k)]
+    for param in ("selectedIssue", "issueKey", "issue"):
+        keys += parse_qs(parsed.query).get(param, [])
+    match = re.search(r"/(?:browse|issues?|tickets?)/([^/?#]+)", parsed.path)
+    if match:
+        keys.append(match.group(1))
+    keys = [param for param in keys if key_pattern.fullmatch(param)]
     if not keys:
         return None, None
     base = cfg.value("tracker.base_url")
     if base:
         want = (urlparse(base).hostname or "").lower()
-        if want and (u.hostname or "").lower() != want:
-            return keys[0], (f"the ticket URL is on {u.hostname}, the project's tracker is {want} "
+        if want and (parsed.hostname or "").lower() != want:
+            return keys[0], (f"the ticket URL is on {parsed.hostname}, the project's tracker is {want} "
                              f"(tracker.base_url) - a run reads only its own tracker")
     return keys[0], None
 
@@ -68,32 +68,32 @@ def parse(cfg, raw: str, journal: str | None):
     probs, notes, refs, platform, env_arg = [], [], [], None, None
     i = 0
     while i < len(toks):
-        t = toks[i]
-        m = ENV_FLAG.match(t)
-        if t == "--env":
+        token = toks[i]
+        match = ENV_FLAG.match(token)
+        if token == "--env":
             if i + 1 >= len(toks):
                 raise _common.UsageError("--env needs a name")
             env_arg, i = toks[i + 1], i + 2
             continue
-        if m:
-            env_arg = m.group(1)
-        elif t.lower() in PLATFORMS:
-            platform = t.lower()
-        elif t.startswith("--"):
-            raise _common.UsageError(f"unknown option {t} (known: --env NAME)")
+        if match:
+            env_arg = match.group(1)
+        elif token.lower() in PLATFORMS:
+            platform = token.lower()
+        elif token.startswith("--"):
+            raise _common.UsageError(f"unknown option {token} (known: --env NAME)")
         else:
-            refs.append(t)
+            refs.append(token)
         i += 1
     if not refs:
         raise _common.UsageError("no feature: give a ticket key, a ticket URL, a pull request or a feature name")
-    if len(refs) > 1 and all(re.match(r"^(?:https?://|[\w.-]+/[\w.-]+#\d+$)", r) or PR.key_regex(cfg).fullmatch(r)
-                             for r in refs):
+    if len(refs) > 1 and all(re.match(r"^(?:https?://|[\w.-]+/[\w.-]+#\d+$)", ref) or _prref.key_regex(cfg).fullmatch(ref)
+                             for ref in refs):
         probs.append(f"several references given ({', '.join(refs)}) - one run tests one feature")
-    rx = PR.key_regex(cfg)
+    key_pattern = _prref.key_regex(cfg)
     ref = refs[0] if len(refs) == 1 or probs else " ".join(refs)       # a multi-word feature name stays whole
     feature = None
-    if re.match(r"^https?://", ref) and not PR.PR_URL.match(ref):
-        key, prob = ticket_from_url(cfg, ref, rx)
+    if re.match(r"^https?://", ref) and not _prref.PR_URL.match(ref):
+        key, prob = ticket_from_url(cfg, ref, key_pattern)
         if key:
             feature = {"kind": "ticket", "ticket": key, "url": ref}
             if prob:
@@ -101,7 +101,7 @@ def parse(cfg, raw: str, journal: str | None):
         else:
             probs.append(f"{ref}: neither a ticket URL nor a pull request URL (expected …/browse/KEY or …/pull/N)")
     if feature is None:
-        feature = PR.parse(cfg, ref)
+        feature = _prref.parse(cfg, ref)
 
     names = _envs.env_names(cfg)
     default = _envs.default_env(cfg)
@@ -120,7 +120,7 @@ def parse(cfg, raw: str, journal: str | None):
         probs.append(f"environment `{name}` is not in the config (envs.list: {', '.join(names)})")
     elif name:
         row = _envs.env_row(cfg, name) or {}
-        env.update({k: row.get(k) for k in ("base_url", "api_url", "pr_base_url", "pr_api_url") if row.get(k)})
+        env.update({field: row.get(field) for field in ("base_url", "api_url", "pr_base_url", "pr_api_url") if row.get(field)})
         env["live_allowed"] = str(row.get("live_allowed", "yes" if row else "unknown"))
         env["write_allowed"] = str(row.get("write_allowed", "yes" if row else "unknown"))
         if env["live_allowed"] == "no":
@@ -134,23 +134,23 @@ def parse(cfg, raw: str, journal: str | None):
         notes.append(f"no --env given: the default environment `{name}` (envs.default)")
     what = feature.get("url") or {"pr": feature.get("ref"), "ticket": feature.get("ticket")}.get(feature["kind"]) \
         or feature.get("name")
-    command = " ".join(x for x in (shlex.quote(str(what)) if " " in str(what) else str(what), platform or "",
-                                   f"--env {name}" if name else "") if x)
+    command = " ".join(part for part in (shlex.quote(str(what)) if " " in str(what) else str(what), platform or "",
+                                   f"--env {name}" if name else "") if part)
     return {"feature": feature, "platform": platform, "env": env, "command": command, "notes": notes}, probs
 
 
 def main(argv: list[str]) -> int:
     cfg_arg, argv = _common.split_config_arg(argv)
-    p = _common.make_parser("run-args.py", __doc__, 'run-args.py parse "ARGUMENTS" [--journal JOURNAL.md]')
-    p.add_argument("mode", choices=["parse"])
-    p.add_argument("arguments", help="the text after the command, quoted as one argument")
-    p.add_argument("--journal", help="a later phase session: the run journal, whose env: is the run's environment")
-    a = p.parse_args(argv)
+    parser = _common.make_parser("run-args.py", __doc__, 'run-args.py parse "ARGUMENTS" [--journal JOURNAL.md]')
+    parser.add_argument("mode", choices=["parse"])
+    parser.add_argument("arguments", help="the text after the command, quoted as one argument")
+    parser.add_argument("--journal", help="a later phase session: the run journal, whose env: is the run's environment")
+    args = parser.parse_args(argv)
     cfg = _config.load(cfg_arg)
-    d, probs = parse(cfg, a.arguments, a.journal)
-    for n in d["notes"]:
-        _common.info(n)
-    return _common.verdict(GATE, probs, **d)
+    parsed, probs = parse(cfg, args.arguments, args.journal)
+    for note in parsed["notes"]:
+        _common.info(note)
+    return _common.verdict(GATE, probs, **parsed)
 
 
 if __name__ == "__main__":

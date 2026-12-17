@@ -21,11 +21,11 @@ class L1Forms(unittest.TestCase):
         self._td.cleanup()
 
     def test_stop_gate_session_form(self):
-        c, out, err = run_script("live-stop-gate.py", ["--session", SID], cwd=self.root)
-        self.assertEqual(c, 2)
+        code, out, err = run_script("live-stop-gate.py", ["--session", SID], cwd=self.root)
+        self.assertEqual(code, 2)
         self.assertIn("P5", err)
-        c, _, _ = run_script("live-stop-gate.py", ["--session", "other"], cwd=self.root)
-        self.assertEqual(c, 0)
+        code, _, _ = run_script("live-stop-gate.py", ["--session", "other"], cwd=self.root)
+        self.assertEqual(code, 0)
 
     def test_stop_gate_closed_run_passes(self):
         write(self.root / "qa-work/quality-runner/runs/r.md", HEAD + PLAN + f"<!-- P5-CLOSED session={SID} -->\n")
@@ -54,30 +54,30 @@ class ConfigDiscovery(unittest.TestCase):
         return run_script("_config.py", list(args), cwd=cwd, env=env)
 
     def test_search_order(self):
-        with tempfile.TemporaryDirectory() as d:
-            d = Path(d).resolve()
-            deep = d / "a" / "b"
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            tmp_dir = Path(tmp_dir).resolve()
+            deep = tmp_dir / "a" / "b"
             deep.mkdir(parents=True)
             self.assertEqual(self.run_cfg(deep)[0], 3)               # nothing anywhere: error, not defaults
-            write(d / "qa-work/quality-runner.toml", '[project]\nname="inqa"\n')
-            c, out, _ = self.run_cfg(deep)                           # {qa.root}/quality-runner.toml of a parent
-            self.assertEqual(c, 0)
+            write(tmp_dir / "qa-work/quality-runner.toml", '[project]\nname="inqa"\n')
+            code, out, _ = self.run_cfg(deep)                           # {qa.root}/quality-runner.toml of a parent
+            self.assertEqual(code, 0)
             self.assertIn('"name": "inqa"', out)
-            self.assertIn(f'"root": "{d}"', out)                     # project root is one level above qa-work
-            write(d / "quality-runner.toml", '[project]\nname="top"\n')
+            self.assertIn(f'"root": "{tmp_dir}"', out)                     # project root is one level above qa-work
+            write(tmp_dir / "quality-runner.toml", '[project]\nname="top"\n')
             self.assertIn('"name": "top"', self.run_cfg(deep)[1])    # run-folder root beats qa-work
-            other = write(d / "x.toml", '[project]\nname="explicit"\n')
+            other = write(tmp_dir / "x.toml", '[project]\nname="explicit"\n')
             self.assertIn('"name": "explicit"', self.run_cfg(deep, [str(other)])[1])
             env = {"QUALITY_RUNNER_CONFIG": str(other)}
             self.assertIn('"name": "explicit"', self.run_cfg(deep, env=env)[1])
-            self.assertEqual(self.run_cfg(deep, env={"QUALITY_RUNNER_CONFIG": str(d / "gone.toml")})[0], 3)
+            self.assertEqual(self.run_cfg(deep, env={"QUALITY_RUNNER_CONFIG": str(tmp_dir / "gone.toml")})[0], 3)
 
     def test_found_below_cwd(self):
-        with tempfile.TemporaryDirectory() as d:
-            d = Path(d).resolve()
-            write(d / "proj/sub/quality-runner.toml", '[project]\nname="below"\n')
-            c, out, _ = self.run_cfg(d)
-            self.assertEqual(c, 0)
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            tmp_dir = Path(tmp_dir).resolve()
+            write(tmp_dir / "proj/sub/quality-runner.toml", '[project]\nname="below"\n')
+            code, out, _ = self.run_cfg(tmp_dir)
+            self.assertEqual(code, 0)
             self.assertIn('"name": "below"', out)
 
     def test_unreadable_dir_below_is_skipped(self):
@@ -90,29 +90,29 @@ class ConfigDiscovery(unittest.TestCase):
             self.skipTest("root ignores directory permissions")
         sys.path.insert(0, str(LIB))
         import _config
-        with tempfile.TemporaryDirectory() as d:
-            locked = Path(d) / "a-locked"
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            locked = Path(tmp_dir) / "a-locked"
             locked.mkdir()
-            (Path(d) / "b-run").mkdir()
-            (Path(d) / "b-run" / "quality-runner.toml").write_text('[project]\nname = "x"\n', encoding="utf-8")
+            (Path(tmp_dir) / "b-run").mkdir()
+            (Path(tmp_dir) / "b-run" / "quality-runner.toml").write_text('[project]\nname = "x"\n', encoding="utf-8")
             locked.chmod(0)
             try:
-                self.assertEqual(_config.find_config(None, d).name, "quality-runner.toml")
+                self.assertEqual(_config.find_config(None, tmp_dir).name, "quality-runner.toml")
             finally:
                 locked.chmod(stat.S_IRWXU)
 
     def test_bad_toml_is_config_error(self):
-        with tempfile.TemporaryDirectory() as d:
-            write(Path(d) / "quality-runner.toml", "this is = = not toml")
-            self.assertEqual(self.run_cfg(d)[0], 3)
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            write(Path(tmp_dir) / "quality-runner.toml", "this is = = not toml")
+            self.assertEqual(self.run_cfg(tmp_dir)[0], 3)
 
     def test_root_placeholder_forms(self):
         import sys
         sys.path.insert(0, str(LIB))
         import _config
-        c = _config.Config({"qa": {"root": "w", "runs": "{root}/r/", "tags": "<root>/t.md"}}, None)
-        self.assertEqual(c.get("qa.runs"), "w/r/")
-        self.assertEqual(c.get("qa.tags"), "w/t.md")
+        config = _config.Config({"qa": {"root": "w", "runs": "{root}/r/", "tags": "<root>/t.md"}}, None)
+        self.assertEqual(config.get("qa.runs"), "w/r/")
+        self.assertEqual(config.get("qa.tags"), "w/t.md")
 
 
 if __name__ == "__main__":

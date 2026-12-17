@@ -35,14 +35,14 @@ class Handler(http.server.BaseHTTPRequestHandler):
         self.send_response(500 if self.path == "/fail/v1/traces" else 200)
         self.end_headers()
 
-    def log_message(self, *a):
+    def log_message(self, *args):
         pass
 
 
 def free_port() -> int:
-    with socket.socket() as s:
-        s.bind(("127.0.0.1", 0))
-        return s.getsockname()[1]
+    with socket.socket() as sock:
+        sock.bind(("127.0.0.1", 0))
+        return sock.getsockname()[1]
 
 
 class Http(unittest.TestCase):
@@ -69,41 +69,41 @@ class Http(unittest.TestCase):
     def test_send_json_raises_on_error_status(self):
         _http.send_json(self.base + "/ok", {"a": 1})
         self.assertEqual(Handler.seen[0][:2], ("/ok", "application/json"))
-        with self.assertRaises(_http.HttpError) as e:
+        with self.assertRaises(_http.HttpError) as raised:
             _http.send_json(self.base + "/fail/v1/traces", {})
-        self.assertEqual(e.exception.status, 500)
+        self.assertEqual(raised.exception.status, 500)
 
     def test_exporter_sends_traces_then_metrics_and_records(self):
-        with tempfile.TemporaryDirectory() as d:
-            root = make_project(d, f'\n[observability]\nendpoint = "{self.base}/"\nheaders_env = "QR_T_HDR"\n')
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            root = make_project(tmp_dir, f'\n[observability]\nendpoint = "{self.base}/"\nheaders_env = "QR_T_HDR"\n')
             cfg = _config.load(str(root / "quality-runner.toml"))
             os.environ["QR_T_HDR"] = "X-Token=abc"
             try:
-                ex = _otel.OtlpHttpExporter(cfg)
+                exporter = _otel.OtlpHttpExporter(cfg)
             finally:
                 del os.environ["QR_T_HDR"]
             recorded = []
-            ex.send({"t": 1}, {"m": 1}, lambda: recorded.append(1))
-            self.assertEqual([s[0] for s in Handler.seen], ["/v1/traces", "/v1/metrics"])
+            exporter.send({"t": 1}, {"m": 1}, lambda: recorded.append(1))
+            self.assertEqual([span[0] for span in Handler.seen], ["/v1/traces", "/v1/metrics"])
             self.assertEqual((Handler.seen[0][2], recorded), ("abc", [1]))
             Handler.seen.clear()
-            ex.send(None, {"m": 1})                                  # nothing new: metrics only
-            self.assertEqual([s[0] for s in Handler.seen], ["/v1/metrics"])
-            ex.endpoint = self.base + "/fail"
+            exporter.send(None, {"m": 1})                                  # nothing new: metrics only
+            self.assertEqual([span[0] for span in Handler.seen], ["/v1/metrics"])
+            exporter.endpoint = self.base + "/fail"
             recorded.clear()
             with self.assertRaises(_http.HttpError):
-                ex.send({"t": 1}, {"m": 1}, lambda: recorded.append(1))
+                exporter.send({"t": 1}, {"m": 1}, lambda: recorded.append(1))
             self.assertEqual(recorded, [])                           # a failed send records nothing
 
 
 class Publish(unittest.TestCase):
-    def cfg(self, d, tables: str):
-        root = make_project(d, "\n" + tables)
+    def cfg(self, tmp_dir, tables: str):
+        root = make_project(tmp_dir, "\n" + tables)
         return _config.load(str(root / "quality-runner.toml"))
 
     def test_kinds_and_errors(self):
-        with tempfile.TemporaryDirectory() as d:
-            cfg = self.cfg(d, '[[reports.publish]]\nname = "s3"\ncommand = "aws s3 cp {md} s3://b/{key}.md"\n'
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            cfg = self.cfg(tmp_dir, '[[reports.publish]]\nname = "s3"\ncommand = "aws s3 cp {md} s3://b/{key}.md"\n'
                               '[[reports.publish]]\nname = "x"\nkind = "ftp"\n'
                               '[[reports.publish]]\nname = "bad"\ncommand = "cp {nope}"\n')
             pub = _publish.target(cfg, "s3")
@@ -118,8 +118,8 @@ class Publish(unittest.TestCase):
                 _publish.target(cfg, "nope")
 
     def test_command_publisher_returns_last_url(self):
-        with tempfile.TemporaryDirectory() as d:
-            cfg = self.cfg(d, f'[[reports.publish]]\nname = "echo"\ncommand = "{sys.executable} -c '
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            cfg = self.cfg(tmp_dir, f'[[reports.publish]]\nname = "echo"\ncommand = "{sys.executable} -c '
                               '\\"print(\'https://a/1\'); print(\'s3://b/{key}\')\\""\n')
             out = _publish.target(cfg, "echo").publish({}, {"md": "", "json": "", "key": "K", "feature": ""}, False)
             self.assertEqual(out["url"], "s3://b/K")
@@ -134,8 +134,8 @@ class Helpers(unittest.TestCase):
         self.assertEqual(_common.slug("Кошик", empty="project"), "project")
 
     def test_no_script_calls_urlopen_itself(self):
-        hits = [p.name for p in Path(SCRIPTS).rglob("*.py")
-                if p.name != "_http.py" and re.search(r"\burlopen\(", p.read_text(encoding="utf-8"))]
+        hits = [path.name for path in Path(SCRIPTS).rglob("*.py")
+                if path.name != "_http.py" and re.search(r"\burlopen\(", path.read_text(encoding="utf-8"))]
         self.assertEqual(hits, [])
 
 

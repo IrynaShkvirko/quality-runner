@@ -28,22 +28,22 @@ from _models import phase, resolve, roles  # noqa: E402 - the logic lives in lib
 
 def main(argv: list[str]) -> int:
     cfg_arg, argv = _common.split_config_arg(argv)
-    p = _common.make_parser("models.py", __doc__, "models.py resolve ROLE | models.py phase P<N> | models.py list")
-    p.add_argument("mode", choices=["resolve", "phase", "list"])
-    p.add_argument("arg", nargs="?")
-    a = p.parse_args(argv)
+    parser = _common.make_parser("models.py", __doc__, "models.py resolve ROLE | models.py phase P<N> | models.py list")
+    parser.add_argument("mode", choices=["resolve", "phase", "list"])
+    parser.add_argument("arg", nargs="?")
+    args = parser.parse_args(argv)
     cfg = _config.load(cfg_arg)
-    if a.mode == "list":
-        out = {"roles": [resolve(cfg, r) for r in sorted(roles(cfg))]}
-        for r in out["roles"]:
-            _common.info(f"{r['role']}: {r['model']}" + (f" ({r['tier']})" if r["tier"] else "")
-                         + (f" · effort {r['effort']}" if r["effort"] else ""))
+    if args.mode == "list":
+        out = {"roles": [resolve(cfg, role) for role in sorted(roles(cfg))]}
+        for role in out["roles"]:
+            _common.info(f"{role['role']}: {role['model']}" + (f" ({role['tier']})" if role["tier"] else "")
+                         + (f" · effort {role['effort']}" if role["effort"] else ""))
         _common.emit(out)
         return _common.EXIT_OK
-    if not a.arg:
-        raise _common.UsageError(f"{a.mode} needs an argument")
-    out = resolve(cfg, a.arg) if a.mode == "resolve" else phase(cfg, a.arg)
-    _common.info(f"{a.arg}: {out['model'] or 'no recommendation'}" + (f" · effort {out['effort']}" if out.get("effort") else ""))
+    if not args.arg:
+        raise _common.UsageError(f"{args.mode} needs an argument")
+    out = resolve(cfg, args.arg) if args.mode == "resolve" else phase(cfg, args.arg)
+    _common.info(f"{args.arg}: {out['model'] or 'no recommendation'}" + (f" · effort {out['effort']}" if out.get("effort") else ""))
     _common.emit(out)
     return _common.EXIT_OK
 

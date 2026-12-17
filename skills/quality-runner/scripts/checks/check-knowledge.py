@@ -48,96 +48,96 @@ ITEM = re.compile(r"^\d+\.\s+\*\*", re.M)
 
 
 def fields(chunk: str) -> dict[str, str]:
-    return {m.group(1).lower(): m.group(2).strip() for m in re.finditer(r"^-\s+\*\*([A-Za-z ]+):\*\*\s*(.*)$", chunk, re.M)}
+    return {match.group(1).lower(): match.group(2).strip() for match in re.finditer(r"^-\s+\*\*([A-Za-z ]+):\*\*\s*(.*)$", chunk, re.M)}
 
 
 def load(cfg) -> tuple[dict, list[str]]:
     """{id: {"kind", "status", "source", ...}}, problems."""
     probs: list[str] = []
-    kb: dict[str, dict] = {}
+    knowledge: dict[str, dict] = {}
     base = cfg.path("qa.knowledge")
     inv = base / "invariants.md"
     if inv.is_file():
         text = inv.read_text(encoding="utf-8")
         heads = list(INV_HEAD.finditer(text))
-        for i, h in enumerate(heads):
-            chunk = text[h.end(): heads[i + 1].start() if i + 1 < len(heads) else len(text)]
-            f, iid = fields(chunk), h.group(1)
-            if iid in kb:
+        for i, head in enumerate(heads):
+            chunk = text[head.end(): heads[i + 1].start() if i + 1 < len(heads) else len(text)]
+            item_fields, iid = fields(chunk), head.group(1)
+            if iid in knowledge:
                 probs.append(f"invariants: {iid} is used twice")
-            kb[iid] = {"kind": "invariant", **f}
+            knowledge[iid] = {"kind": "invariant", **item_fields}
             for need in ("scope", "statement", "status", "source"):
-                if not f.get(need):
+                if not item_fields.get(need):
                     probs.append(f"invariants: {iid} has no **{need.capitalize()}:**")
     perm = base / "permissions.md"
     active: dict[tuple, str] = {}
     if perm.is_file():
-        for r in _md.table_rows(perm.read_text(encoding="utf-8")):
-            if len(r) < 7:
-                probs.append(f"permissions: row `{' | '.join(r)}` needs 7 cells")
+        for row in _md.table_rows(perm.read_text(encoding="utf-8")):
+            if len(row) < 7:
+                probs.append(f"permissions: row `{' | '.join(row)}` needs 7 cells")
                 continue
-            pid, role, action, decision, scope, status, source = r[:7]
+            pid, role, action, decision, scope, status, source = row[:7]
             if not PERM_ID.match(pid):
                 probs.append(f"permissions: id `{pid}` is not PERM-<scope>-<n>")
-            if pid in kb:
+            if pid in knowledge:
                 probs.append(f"permissions: {pid} is used twice")
-            kb[pid] = {"kind": "permission", "status": status, "source": source, "role": role, "action": action}
+            knowledge[pid] = {"kind": "permission", "status": status, "source": source, "role": role, "action": action}
             if not DECISION.match(decision):
                 probs.append(f"permissions: {pid} decision `{decision}` is not allowed / denied / conditional: …")
             if status == "confirmed":
-                k = (role.lower(), action.lower(), scope.lower())
-                if k in active:
-                    probs.append(f"permissions: {pid} and {active[k]} are both confirmed for {role} · {action} · {scope} "
+                key = (role.lower(), action.lower(), scope.lower())
+                if key in active:
+                    probs.append(f"permissions: {pid} and {active[key]} are both confirmed for {role} · {action} · {scope} "
                                  f"— supersede one")
-                active[k] = pid
-    for iid, e in kb.items():
-        m = STATUS.match(e.get("status", ""))
-        if not m:
-            probs.append(f"{iid}: status `{e.get('status', '')}` is not confirmed / superseded by <id> / retired: <reason>")
-        elif m.group(2):
-            if m.group(2) == iid:
+                active[key] = pid
+    for iid, entry in knowledge.items():
+        match = STATUS.match(entry.get("status", ""))
+        if not match:
+            probs.append(f"{iid}: status `{entry.get('status', '')}` is not confirmed / superseded by <id> / retired: <reason>")
+        elif match.group(2):
+            if match.group(2) == iid:
                 probs.append(f"{iid}: superseded by itself")
-            elif m.group(2) not in kb:
-                probs.append(f"{iid}: superseded by {m.group(2)}, which does not exist")
-        src = e.get("source", "")
+            elif match.group(2) not in knowledge:
+                probs.append(f"{iid}: superseded by {match.group(2)}, which does not exist")
+        src = entry.get("source", "")
         if "gate" not in src.lower() or not DATE.search(src):
             probs.append(f"{iid}: Source must name the gate and a date (human answer · P2 gate · <feature> · YYYY-MM-DD)")
-    return kb, probs
+    return knowledge, probs
 
 
-def check_note(kb: dict, note: str, feature: str) -> list[str]:
+def check_note(knowledge: dict, note: str, feature: str) -> list[str]:
     text = _common.read_text(note, "note")
     if not re.search(r"^- \[x\] P2\b", text, re.M):
         return []                                    # the Phase 2 gate has not been answered yet
     probs = []
-    rs = RED_START.search(text)
+    red_start = RED_START.search(text)
     n_red = 0
-    if rs:
-        tail = text[rs.end():]
-        nb = NEXT_BLOCK.search(tail)
-        n_red = len(ITEM.findall(tail[: nb.start()] if nb else tail))
-    bm = BLOCK.search(text)
-    if not bm:
+    if red_start:
+        tail = text[red_start.end():]
+        next_block = NEXT_BLOCK.search(tail)
+        n_red = len(ITEM.findall(tail[: next_block.start()] if next_block else tail))
+    block = BLOCK.search(text)
+    if not block:
         if n_red:
             probs.append(f"the Phase 2 gate is passed, but the note has no `**📚 Knowledge from the P2 gate:**` block "
                          f"({n_red} escalated item(s) need a disposition)")
         return probs
-    tail = text[bm.end():]
-    nb = NEXT_BLOCK.search(tail)
-    lines = [l.strip() for l in (tail[: nb.start()] if nb else tail).splitlines() if re.match(r"^\s*\d+\.", l)]
+    tail = text[block.end():]
+    next_block = NEXT_BLOCK.search(tail)
+    lines = [line.strip() for line in (tail[: next_block.start()] if next_block else tail).splitlines() if re.match(r"^\s*\d+\.", line)]
     seen = set()
-    for l in lines:
-        m = LINE.match(l)
-        if not m:
-            probs.append(f"📚 block: `{l}` is not saved: / kept: / superseded: a → b / retired: / not saved: <reason>")
+    for line in lines:
+        match = LINE.match(line)
+        if not match:
+            probs.append(f"📚 block: `{line}` is not saved: / kept: / superseded: a → b / retired: / not saved: <reason>")
             continue
-        seen.add(int(m.group(1)))
-        for gid in (m.group(3), m.group(4), m.group(5), m.group(6), m.group(7)):
-            if gid and gid not in kb:
-                probs.append(f"📚 block: item {m.group(1)} names {gid}, which is not in the knowledge files")
-        for new in (m.group(3), m.group(6)):
-            if new and new in kb and feature not in kb[new].get("source", ""):
-                probs.append(f"📚 block: item {m.group(1)}: {new} does not name {feature} in its Source")
+        seen.add(int(match.group(1)))
+        for gid in (match.group(3), match.group(4), match.group(5), match.group(6), match.group(7)):
+            if gid and gid not in knowledge:
+                probs.append(f"📚 block: item {match.group(1)} names {gid}, which is not in the knowledge files")
+        for new in (match.group(3), match.group(6)):
+            if new and new in knowledge and feature not in knowledge[new].get("source", ""):
+                probs.append(f"📚 block: item {match.group(1)}: {new} does not name {feature} in its Source")
     missing = [str(i) for i in range(1, n_red + 1) if i not in seen]
     if missing:
         probs.append(f"📚 block: no disposition for escalated item(s) {', '.join(missing)}")
@@ -146,20 +146,20 @@ def check_note(kb: dict, note: str, feature: str) -> list[str]:
 
 def main(argv: list[str]) -> int:
     cfg_arg, argv = _common.split_config_arg(argv)
-    p = _common.make_parser("check-knowledge.py", __doc__, "check-knowledge.py [--note NOTE --feature KEY]")
-    p.add_argument("--note")
-    p.add_argument("--feature")
-    a = p.parse_args(argv)
-    if bool(a.note) != bool(a.feature):
+    parser = _common.make_parser("check-knowledge.py", __doc__, "check-knowledge.py [--note NOTE --feature KEY]")
+    parser.add_argument("--note")
+    parser.add_argument("--feature")
+    args = parser.parse_args(argv)
+    if bool(args.note) != bool(args.feature):
         raise _common.UsageError("--note and --feature go together")
     cfg = _config.load(cfg_arg)
-    kb, probs = load(cfg)
-    if a.note:
-        probs += check_note(kb, a.note, a.feature)
-    inv = sum(1 for e in kb.values() if e["kind"] == "invariant")
-    conf = sum(1 for e in kb.values() if e.get("status") == "confirmed")
-    _common.info(f"knowledge: {inv} invariant(s) · {len(kb) - inv} permission(s) · confirmed {conf} · problems {len(probs)}")
-    return _common.verdict(GATE, probs, invariants=inv, permissions=len(kb) - inv, confirmed=conf)
+    knowledge, probs = load(cfg)
+    if args.note:
+        probs += check_note(knowledge, args.note, args.feature)
+    inv = sum(1 for entry in knowledge.values() if entry["kind"] == "invariant")
+    conf = sum(1 for entry in knowledge.values() if entry.get("status") == "confirmed")
+    _common.info(f"knowledge: {inv} invariant(s) · {len(knowledge) - inv} permission(s) · confirmed {conf} · problems {len(probs)}")
+    return _common.verdict(GATE, probs, invariants=inv, permissions=len(knowledge) - inv, confirmed=conf)
 
 
 if __name__ == "__main__":

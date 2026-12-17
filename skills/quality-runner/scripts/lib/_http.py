@@ -19,7 +19,7 @@ USER_AGENT = "quality-runner"
 
 
 class _NoRedirect(urllib.request.HTTPRedirectHandler):
-    def redirect_request(self, *a, **k):
+    def redirect_request(self, *args, **kwargs):
         return None                           # urllib then raises HTTPError with the 3xx: returned as a Response
 
 
@@ -48,17 +48,17 @@ def request(method: str, url: str, body: bytes | None = None, headers: dict | No
     req = urllib.request.Request(url, data=body, method=method,
                                  headers={"User-Agent": USER_AGENT, **(headers or {})})
     try:
-        with _OPENER.open(req, timeout=timeout) as r:      # noqa: S310 - a host the user configured
-            return Response(r.status, r.read())
-    except urllib.error.HTTPError as e:
-        return Response(e.code, e.read() or b"")
-    except Exception as e:  # noqa: BLE001 - URLError, socket timeout, TLS, ... all mean "no answer"
-        raise Unreachable(f"{type(e).__name__}: {str(getattr(e, 'reason', e))[:80]}") from e
+        with _OPENER.open(req, timeout=timeout) as resp:      # noqa: S310 - a host the user configured
+            return Response(resp.status, resp.read())
+    except urllib.error.HTTPError as error:
+        return Response(error.code, error.read() or b"")
+    except Exception as error:  # noqa: BLE001 - URLError, socket timeout, TLS, ... all mean "no answer"
+        raise Unreachable(f"{type(error).__name__}: {str(getattr(error, 'reason', error))[:80]}") from error
 
 
 def send_json(url: str, obj, headers: dict | None = None, timeout: float = 30) -> Response:
-    r = request("POST", url, json.dumps(obj, ensure_ascii=False).encode(),
+    response = request("POST", url, json.dumps(obj, ensure_ascii=False).encode(),
                 {"Content-Type": "application/json", **(headers or {})}, timeout)
-    if r.status >= 300:
-        raise HttpError(url, r.status, r.body)
-    return r
+    if response.status >= 300:
+        raise HttpError(url, response.status, response.body)
+    return response

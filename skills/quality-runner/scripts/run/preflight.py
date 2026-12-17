@@ -44,8 +44,8 @@ MCP_SERVER_HINT = {"playwright": "playwright", "chrome-devtools": "chrome-devtoo
 def reach(url: str, timeout: float) -> tuple[bool, str]:
     try:
         return True, f"HTTP {_http.request('GET', url, timeout=timeout).status}"   # any answer: the server is up
-    except _http.Unreachable as e:
-        return False, str(e)
+    except _http.Unreachable as error:
+        return False, str(error)
 
 
 def mcp_servers(root: Path) -> list[str]:
@@ -57,31 +57,31 @@ def mcp_servers(root: Path) -> list[str]:
 
 def run(cfg, env_name: str, timeout: float) -> list[tuple[str, str, str]]:
     rows: list[tuple[str, str, str]] = []
-    add = lambda c, st, d: rows.append((c, st, d))  # noqa: E731
+    add = lambda check, status, detail: rows.append((check, status, detail))  # noqa: E731
     row = _envs.env_row(cfg, env_name)
     names = _envs.env_names(cfg)
     if not row:
         add("env", "fail", f"`{env_name}` is not in envs.list ({', '.join(names) or 'empty'})")
     else:
-        la, wa = str(row.get("live_allowed", "?")), str(row.get("write_allowed", "?"))
-        add("env", "warn" if la == "no" else "pass", f"{env_name}: live_allowed {la} · write_allowed {wa}"
-            + (" - Phase 5 needs a PROD-OVERRIDE here" if la == "no" else ""))
+        live_allowed, write_allowed = str(row.get("live_allowed", "?")), str(row.get("write_allowed", "?"))
+        add("env", "warn" if live_allowed == "no" else "pass", f"{env_name}: live_allowed {live_allowed} · write_allowed {write_allowed}"
+            + (" - Phase 5 needs a PROD-OVERRIDE here" if live_allowed == "no" else ""))
         for key in ("base_url", "api_url"):
-            u = str(row.get(key) or "")
-            if not u or u.startswith("{"):
+            url = str(row.get(key) or "")
+            if not url or url.startswith("{"):
                 add("reach", "warn", f"{key} not set")
                 continue
-            ok, d = reach(u, timeout)
-            add("reach", "pass" if ok else "fail", f"{key} {u} → {d}" + ("" if ok else " (is the app running?)"))
+            ok, detail = reach(url, timeout)
+            add("reach", "pass" if ok else "fail", f"{key} {url} → {detail}" + ("" if ok else " (is the app running?)"))
     want = _envs.all_role_vars(cfg)
     files = _envs.secrets_files(cfg)
     if files:
-        missing_files = [cfg.rel(p) for p in files if not p.is_file()]
+        missing_files = [cfg.rel(path) for path in files if not path.is_file()]
         if missing_files:
             add("secrets", "fail", f"secrets file missing: {', '.join(missing_files)} (create it; it must be gitignored)")
         else:
             have = _envs.declared(files)
-            miss = [n for n in want if n not in have]
+            miss = [name for name in want if name not in have]
             add("secrets", "fail" if miss else "pass",
                 (f"variables not in the secrets file: {', '.join(miss)}" if miss else
                  f"{len(want)} role variable(s) present (values not read)"))
@@ -102,7 +102,7 @@ def run(cfg, env_name: str, timeout: float) -> list[tuple[str, str, str]]:
         hint = MCP_SERVER_HINT.get(prefix)
         if hint:
             servers = mcp_servers(cfg.root)
-            if not any(hint in s.lower() for s in servers):
+            if not any(hint in server.lower() for server in servers):
                 add("web", "warn", f"no `{hint}` server in .mcp.json ({', '.join(servers) or 'none'}) - a user-level "
                                    "server works too; otherwise add it (README §Set up)")
     login = str(cfg.get("channels.web.login") or "none").strip()
@@ -119,18 +119,18 @@ def run(cfg, env_name: str, timeout: float) -> list[tuple[str, str, str]]:
     elif cfg.is_set("channels.api.tool", unset=("human",)):
         add("login", "warn", "channels.api has no login_path: API cards handle tokens themselves - set login_path "
                              "to use api-call.py")
-    st = str(cfg.get("channels.state.tool") or "none").strip()
-    if st and st not in ("none", "human"):
-        prog = st.split()[0]
+    state_tool = str(cfg.get("channels.state.tool") or "none").strip()
+    if state_tool and state_tool not in ("none", "human"):
+        prog = state_tool.split()[0]
         if not shutil.which(prog):
             add("state", "fail", f"`{prog}` (channels.state.tool) is not on PATH")
         elif prog == "docker":
             try:
-                p = subprocess.run(["docker", "info", "--format", "{{.ServerVersion}}"], capture_output=True,
+                path = subprocess.run(["docker", "info", "--format", "{{.ServerVersion}}"], capture_output=True,
                                    text=True, timeout=10)
-                ok = p.returncode == 0
+                ok = path.returncode == 0
                 add("state", "pass" if ok else "fail",
-                    f"docker answers (server {p.stdout.strip()})" if ok else f"docker info: {p.stderr.strip()[:100]}")
+                    f"docker answers (server {path.stdout.strip()})" if ok else f"docker info: {path.stderr.strip()[:100]}")
             except subprocess.TimeoutExpired:
                 add("state", "fail", "docker info did not answer within 10 s (daemon hung? restarting it is the human's call)")
         else:
@@ -140,25 +140,25 @@ def run(cfg, env_name: str, timeout: float) -> list[tuple[str, str, str]]:
 
 def main(argv: list[str]) -> int:
     cfg_arg, argv = _common.split_config_arg(argv)
-    p = _common.make_parser("preflight.py", __doc__, "preflight.py --env NAME [--journal J] [--timeout S]")
-    p.add_argument("--env", required=True)
-    p.add_argument("--journal")
-    p.add_argument("--timeout", type=float, default=5.0)
-    a = p.parse_args(argv)
+    parser = _common.make_parser("preflight.py", __doc__, "preflight.py --env NAME [--journal J] [--timeout S]")
+    parser.add_argument("--env", required=True)
+    parser.add_argument("--journal")
+    parser.add_argument("--timeout", type=float, default=5.0)
+    args = parser.parse_args(argv)
     cfg = _config.load(cfg_arg)
-    env = a.env
-    if env == "run" and a.journal:
-        env = _journal.header_field_of(a.journal, "env") or _envs.default_env(cfg)
-    rows = run(cfg, env, a.timeout)
-    w = max(len(r[0]) for r in rows) if rows else 5
-    for c, st, d in rows:
-        _common.info(f"  {'✅' if st == 'pass' else '⚠️ ' if st == 'warn' else '❌'} {c:<{w}}  {d}")
-    fails = [f"{c}: {d}" for c, st, d in rows if st == "fail"]
-    warns = sum(1 for r in rows if r[1] == "warn")
-    line = (f"Preflight: {env} · {sum(1 for r in rows if r[1] == 'pass')} pass · {warns} warn · {len(fails)} fail"
+    env = args.env
+    if env == "run" and args.journal:
+        env = _journal.header_field_of(args.journal, "env") or _envs.default_env(cfg)
+    rows = run(cfg, env, args.timeout)
+    width = max(len(row[0]) for row in rows) if rows else 5
+    for check, status, detail in rows:
+        _common.info(f"  {'✅' if status == 'pass' else '⚠️ ' if status == 'warn' else '❌'} {check:<{width}}  {detail}")
+    fails = [f"{check}: {detail}" for check, status, detail in rows if status == "fail"]
+    warns = sum(1 for row in rows if row[1] == "warn")
+    line = (f"Preflight: {env} · {sum(1 for row in rows if row[1] == 'pass')} pass · {warns} warn · {len(fails)} fail"
             + (" — " + "; ".join(fails) if fails else ""))
     _common.info(line)
-    return _common.verdict(GATE, fails, env=env, line=line, checks=[{"check": c, "status": st, "detail": d} for c, st, d in rows])
+    return _common.verdict(GATE, fails, env=env, line=line, checks=[{"check": check, "status": status, "detail": detail} for check, status, detail in rows])
 
 
 if __name__ == "__main__":

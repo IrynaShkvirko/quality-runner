@@ -65,23 +65,23 @@ def http(method: str, url: str, body: bytes | None, headers: dict, timeout: floa
     return tuple(_http.request(method, url, body, headers, timeout))
 
 
-def dig(d, path: str):
+def dig(node, path: str):
     for part in path.split("."):
-        if isinstance(d, dict):
-            d = d.get(part)
-        elif isinstance(d, list) and part.isdigit() and int(part) < len(d):
-            d = d[int(part)]
+        if isinstance(node, dict):
+            node = node.get(part)
+        elif isinstance(node, list) and part.isdigit() and int(part) < len(node):
+            node = node[int(part)]
         else:
             return None
-    return d
+    return node
 
 
 def login(cfg, env: str, role: str, base: str) -> str:
     cache = token_dir() / re.sub(r"[^\w.-]+", "-", f"{cfg.get('project.name') or 'project'}-{env}-{role}.json")
     try:
-        c = json.loads(cache.read_text())
-        if time.time() - c["at"] < TTL:
-            return c["token"]
+        cached = json.loads(cache.read_text())
+        if time.time() - cached["at"] < TTL:
+            return cached["token"]
     except (OSError, ValueError, KeyError):
         pass
     path = cfg.value("channels.api.login_path")
@@ -90,24 +90,24 @@ def login(cfg, env: str, role: str, base: str) -> str:
     names = role_vars(cfg, role)
     if len(names) < 2:
         raise _config.ConfigError(f"role `{role}`: account needs two variables ($USER_VAR / $PASS_VAR)")
-    vals = {**_envs.read_secrets(cfg), **{k: v for k, v in os.environ.items() if k in names}}
-    miss = [n for n in names[:2] if not vals.get(n)]
+    vals = {**_envs.read_secrets(cfg), **{name: value for name, value in os.environ.items() if name in names}}
+    miss = [name for name in names[:2] if not vals.get(name)]
     if miss:
         raise _common.InputError(f"role `{role}`: {', '.join(miss)} not found in roles.secrets_file or the environment")
     tmpl = str(cfg.get("channels.api.login_body") or '{"email": "{user}", "password": "{password}"}')
     body = tmpl.replace("{user}", json.dumps(vals[names[0]])[1:-1]).replace("{password}", json.dumps(vals[names[1]])[1:-1])
-    st, raw = http("POST", base + path, body.encode(), {"Content-Type": "application/json"})
+    status, raw = http("POST", base + path, body.encode(), {"Content-Type": "application/json"})
     try:
         tok = dig(json.loads(raw or b"{}"), str(cfg.get("channels.api.token_path") or "token"))
     except ValueError:
         tok = None
-    if st >= 300 or not tok:
-        raise LoginRefused(f"login as `{role}` on `{env}` refused: HTTP {st} (no token at "
+    if status >= 300 or not tok:
+        raise LoginRefused(f"login as `{role}` on `{env}` refused: HTTP {status} (no token at "
                            f"`{cfg.get('channels.api.token_path') or 'token'}`)")
     cache.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
     cache.unlink(missing_ok=True)                    # O_CREAT keeps an existing file's mode: start fresh at 600
-    with os.fdopen(os.open(cache, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w") as f:
-        f.write(json.dumps({"token": tok, "at": time.time()}))
+    with os.fdopen(os.open(cache, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w") as handle:
+        handle.write(json.dumps({"token": tok, "at": time.time()}))
     return str(tok)
 
 
@@ -117,38 +117,38 @@ class LoginRefused(Exception):
 
 def main(argv: list[str]) -> int:
     cfg_arg, argv = _common.split_config_arg(argv)
-    p = _common.make_parser("api-call.py", __doc__, "api-call.py --role ROLE|--anon [--env NAME] METHOD PATH [--data …]")
-    g = p.add_mutually_exclusive_group(required=True)
-    g.add_argument("--role")
-    g.add_argument("--anon", action="store_true")
-    p.add_argument("--env")
-    p.add_argument("--forget", action="store_true")
-    p.add_argument("--data")
-    p.add_argument("--max", type=int, default=6000)
-    p.add_argument("method", nargs="?")
-    p.add_argument("path", nargs="?")
-    a = p.parse_args(argv)
+    parser = _common.make_parser("api-call.py", __doc__, "api-call.py --role ROLE|--anon [--env NAME] METHOD PATH [--data …]")
+    who = parser.add_mutually_exclusive_group(required=True)
+    who.add_argument("--role")
+    who.add_argument("--anon", action="store_true")
+    parser.add_argument("--env")
+    parser.add_argument("--forget", action="store_true")
+    parser.add_argument("--data")
+    parser.add_argument("--max", type=int, default=6000)
+    parser.add_argument("method", nargs="?")
+    parser.add_argument("path", nargs="?")
+    args = parser.parse_args(argv)
     cfg = _config.load(cfg_arg)
-    env = a.env or _envs.default_env(cfg)
+    env = args.env or _envs.default_env(cfg)
     row = env_row(cfg, env)
     base = str(row.get("api_url") or row.get("base_url") or "").rstrip("/")
-    if a.forget:
-        for f in token_dir().glob(f"*-{env}-{a.role or ''}*.json"):
-            f.unlink(missing_ok=True)
-        _common.emit({"gate": GATE, "status": "pass", "forgot": a.role, "env": env})
+    if args.forget:
+        for token_file in token_dir().glob(f"*-{env}-{args.role or ''}*.json"):
+            token_file.unlink(missing_ok=True)
+        _common.emit({"gate": GATE, "status": "pass", "forgot": args.role, "env": env})
         return _common.EXIT_OK
-    if not a.method or not a.path:
+    if not args.method or not args.path:
         raise _common.UsageError("METHOD and PATH are required")
-    url = a.path if a.path.startswith("http") else base + ("" if a.path.startswith("/") else "/") + a.path
+    url = args.path if args.path.startswith("http") else base + ("" if args.path.startswith("/") else "/") + args.path
     if not base or urlparse(url)[:2] != urlparse(base)[:2]:        # scheme + host:port, not a text prefix
         raise _common.UsageError(f"{url} is not on the environment's API ({base or 'no api_url / base_url'})")
     headers = {"Accept": "application/json"}
     tok = None
-    if a.role:
+    if args.role:
         try:
-            tok = login(cfg, env, a.role, base)
-        except LoginRefused as e:
-            _common.info(str(e))
+            tok = login(cfg, env, args.role, base)
+        except LoginRefused as error:
+            _common.info(str(error))
             return _common.EXIT_VIOLATION
         auth = str(cfg.get("channels.api.auth") or "Bearer")
         if auth.lower() == "bearer":
@@ -156,10 +156,10 @@ def main(argv: list[str]) -> int:
         else:
             headers[auth] = tok
     body = None
-    if a.data:
-        body = (Path(a.data[1:]).read_bytes() if a.data.startswith("@") else a.data.encode())
+    if args.data:
+        body = (Path(args.data[1:]).read_bytes() if args.data.startswith("@") else args.data.encode())
         headers["Content-Type"] = "application/json"
-    st, raw = http(a.method.upper(), url, body, headers)
+    status, raw = http(args.method.upper(), url, body, headers)
     text = raw.decode("utf-8", errors="replace")
     try:
         text = json.dumps(json.loads(text), ensure_ascii=False, indent=1)
@@ -167,8 +167,8 @@ def main(argv: list[str]) -> int:
         pass
     if tok:
         text = text.replace(str(tok), "<token>")
-    print(f"HTTP {st}")
-    print(text[:a.max] + (f"\n… cut at {a.max} characters" if len(text) > a.max else ""))
+    print(f"HTTP {status}")
+    print(text[:args.max] + (f"\n… cut at {args.max} characters" if len(text) > args.max else ""))
     return _common.EXIT_OK
 
 

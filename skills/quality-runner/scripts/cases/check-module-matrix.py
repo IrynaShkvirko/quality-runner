@@ -30,25 +30,25 @@ import _common
 import _config
 
 
-def fm(text: str) -> dict:
+def front_matter(text: str) -> dict:
     if not text.startswith("---"):
         return {}
-    d = {}
-    for ln in text.split("---", 2)[1].split("\n"):
-        m = re.match(r"^([a-z_]+):\s*(.+?)\s*$", ln)
-        if not m:
+    fields = {}
+    for line in text.split("---", 2)[1].split("\n"):
+        match = re.match(r"^([a-z_]+):\s*(.+?)\s*$", line)
+        if not match:
             continue
-        k, v = m.group(1), m.group(2).split("  #")[0].strip()
-        if v.startswith("["):
-            v = [x.strip() for x in v.strip("[]").split(",") if x.strip()]
-        d[k] = v
-    return d
+        key, value = match.group(1), match.group(2).split("  #")[0].strip()
+        if value.startswith("["):
+            value = [item.strip() for item in value.strip("[]").split(",") if item.strip()]
+        fields[key] = value
+    return fields
 
 
 def main(argv: list[str]) -> int:
     cfg_arg, argv = _common.split_config_arg(argv)
-    p = _common.make_parser("check-module-matrix.py", __doc__)
-    p.parse_args(argv)
+    parser = _common.make_parser("check-module-matrix.py", __doc__)
+    parser.parse_args(argv)
     cfg = _config.load(cfg_arg)
     runs = cfg.path("qa.runs")
     if not runs.is_dir():
@@ -61,26 +61,26 @@ def main(argv: list[str]) -> int:
     for path in sorted(runs.glob("*.md")):
         if path.name == "README.md":
             continue
-        d = fm(_common.read_text(path, "run journal"))
-        if d.get("status") != "closed" or not d.get("modules"):
+        front = front_matter(_common.read_text(path, "run journal"))
+        if front.get("status") != "closed" or not front.get("modules"):
             continue
-        mods = d["modules"] if isinstance(d["modules"], list) else [d["modules"]]
-        mobile = d.get("platform", "") in ("mobile", "both")
-        for m in mods:
-            matrix = (tc_base / mobile_sub / m / "coverage-matrix.md") if mobile else cfg.path("qa.coverage_matrix", module=m)
+        mods = front["modules"] if isinstance(front["modules"], list) else [front["modules"]]
+        mobile = front.get("platform", "") in ("mobile", "both")
+        for module in mods:
+            matrix = (tc_base / mobile_sub / module / "coverage-matrix.md") if mobile else cfg.path("qa.coverage_matrix", module=module)
             if matrix.exists():
                 continue
-            (debt_seen if m in debt else missing).append((m, path.name, cfg.rel(matrix)))
+            (debt_seen if module in debt else missing).append((module, path.name, cfg.rel(matrix)))
 
-    for m, run, _ in sorted(debt_seen):
-        _common.info(f"⚠️  debt (not blocking): {m} — closed in {run}, no matrix")
-    violations = [f"{m}: run {run} is closed but {where} does not exist" for m, run, where in sorted(missing)]
+    for module, run, _ in sorted(debt_seen):
+        _common.info(f"⚠️  debt (not blocking): {module} — closed in {run}, no matrix")
+    violations = [f"{module}: run {run} is closed but {where} does not exist" for module, run, where in sorted(missing)]
     if violations:
         _common.info("A closed run must leave the module matrix (triage phase, step 'create or update the module "
                      "coverage-matrix'; see the coverage-matrix template).")
     else:
         _common.info("✅ clean: every closed run has its module matrix" + (f" (debt: {len(debt_seen)})" if debt_seen else ""))
-    return _common.verdict("check-module-matrix", violations, debt=[m for m, _, _ in sorted(debt_seen)])
+    return _common.verdict("check-module-matrix", violations, debt=[module for module, _, _ in sorted(debt_seen)])
 
 
 if __name__ == "__main__":

@@ -67,9 +67,9 @@ class Guard:
         return _config.channel_tool_prefixes(self.cfg)   # "chrome-mcp" -> "claude-in-chrome", "playwright-mcp" -> "playwright"
 
     def _device_regex(self):
-        words = list(BUILTIN_COMMANDS) + [str(x) for x in (self.cfg.get("guards.device_commands") or [])]
-        parts = [r"(?:^|[\s;&|(/])(?:" + "|".join(re.escape(w).replace(r"\ ", r"\s+") for w in words) + r")\s"]
-        parts += [str(x) for x in (self.cfg.get("guards.device_command_patterns") or [])]
+        words = list(BUILTIN_COMMANDS) + [str(pattern) for pattern in (self.cfg.get("guards.device_commands") or [])]
+        parts = [r"(?:^|[\s;&|(/])(?:" + "|".join(re.escape(word).replace(r"\ ", r"\s+") for word in words) + r")\s"]
+        parts += [str(pattern) for pattern in (self.cfg.get("guards.device_command_patterns") or [])]
         return re.compile("|".join(parts))
 
     def _blind_dirs(self) -> list[str]:
@@ -79,12 +79,12 @@ class Guard:
         return names
 
     def _blind_regex(self):
-        names = "|".join(re.escape(n) for n in self._blind_dirs())
+        names = "|".join(re.escape(name) for name in self._blind_dirs())
         runs_tail = "/".join(self.cfg.path("qa.runs").parts[-2:])
         parts = [rf"(?:^|[\s/\"'=])(?:{names})/",
                  re.escape(runs_tail) + r"/[^/\s\"']*\.md",
                  r"(?:^|[\s\"'=])runs/[^/\s\"']*\.md"]
-        parts += [str(x) for x in (self.cfg.get("guards.executor_blind_paths") or [])]
+        parts += [str(pattern) for pattern in (self.cfg.get("guards.executor_blind_paths") or [])]
         return re.compile("|".join(parts))
 
     def _leak_path_regex(self):
@@ -94,31 +94,31 @@ class Guard:
         return re.compile("|".join(rels))
 
     # -- decision ---------------------------------------------------------------------------------
-    def device_call(self, ev: _common.Event) -> str | None:
-        name = ev.tool_name
-        if ev.tool_kind in ("mcp", "other") and any(name.startswith(p) or p.lower() in name.lower()
-                                                     for p in self.prefixes if p):
+    def device_call(self, event: _common.Event) -> str | None:
+        name = event.tool_name
+        if event.tool_kind in ("mcp", "other") and any(name.startswith(prefix) or prefix.lower() in name.lower()
+                                                     for prefix in self.prefixes if prefix):
             return name
-        if ev.tool_kind == "shell":
-            m = self.device_rx.search(ev.command)
-            return f"shell: {m.group(0).strip()}" if m else None
+        if event.tool_kind == "shell":
+            match = self.device_rx.search(event.command)
+            return f"shell: {match.group(0).strip()}" if match else None
         return None
 
-    def decide(self, ev: _common.Event) -> tuple[int, str]:
-        kind = ev.tool_kind
-        spawned = str(ev.tool_input.get("role") or "").strip() if kind == "spawn" else ""
-        dev = self.device_call(ev)
-        reads = kind in ("read", "shell") and ev.actor == self.executor
+    def decide(self, event: _common.Event) -> tuple[int, str]:
+        kind = event.tool_kind
+        spawned = str(event.tool_input.get("role") or "").strip() if kind == "spawn" else ""
+        dev = self.device_call(event)
+        reads = kind in ("read", "shell") and event.actor == self.executor
         if not (dev or spawned == self.executor or reads):
             return 0, ""
-        win = _journal.live_window(self.runs, ev.session_id)
+        win = _journal.live_window(self.runs, event.session_id)
         if not win:
             return 0, ""
         journal, exc = win
 
         if spawned == self.executor:
-            brief = f"{ev.tool_input.get('prompt') or ''}\n{ev.tool_input.get('description') or ''}"
-            hits = [why for rx, why in LEAK if rx.search(brief)]
+            brief = f"{event.tool_input.get('prompt') or ''}\n{event.tool_input.get('description') or ''}"
+            hits = [why for pattern, why in LEAK if pattern.search(brief)]
             if self.leak_paths.search(brief):
                 hits.append("path to test cases or feature notes")
             if hits:
@@ -129,57 +129,57 @@ class Guard:
             return 0, ""
 
         if reads and not dev:
-            target = ev.path or ev.command
+            target = event.path or event.command
             if self.blind_rx.search(target):
                 return 2, (f"{GATE}: the executor does not read test cases, feature notes or run journals — they hold "
                            "the forecast (blindness protocol, Phase 5 Step 2). Everything needed is in the card and "
                            "in references/5-executor-standard.md.")
             return 0, ""
 
-        if ev.actor == self.executor:
+        if event.actor == self.executor:
             return 0, ""
-        if not ev.is_main:
-            return 2, (f"{GATE}: during Phase 5 only `{self.executor}` drives the device, not `{ev.actor}` ({dev}). "
+        if not event.is_main:
+            return 2, (f"{GATE}: during Phase 5 only `{self.executor}` drives the device, not `{event.actor}` ({dev}). "
                        "The map goes to the executor; so does screen reconnaissance.")
         if exc:
             return 0, ""
         return 2, (f"{GATE}: Phase 5 is open ({journal.name}) — only the executor `{self.executor}` drives the device "
                    f"and browser ({dev}). Give the card to it (phases/5-execute.md, Step 4); you merge the "
                    "verdict. Exception — a card with a human or debugging flaky behaviour: first write the journal "
-                   f"line `<!-- P5-DISPATCHER session={ev.session_id} n=<N> reason=\"human: …\" -->` (or "
+                   f"line `<!-- P5-DISPATCHER session={event.session_id} n=<N> reason=\"human: …\" -->` (or "
                    "`reason=\"flaky: …\"`); it holds until the next `P5-CARD` marker.")
 
 
 def cmd_hook(cfg_arg: str | None) -> int:
-    return _guard.run_hook(cfg_arg, GATE, ("tool.before",), lambda cfg, ev: _guard.Verdict.of(*Guard(cfg).decide(ev)))
+    return _guard.run_hook(cfg_arg, GATE, ("tool.before",), lambda cfg, event: _guard.Verdict.from_code(*Guard(cfg).decide(event)))
 
 
 def cmd_brief(cfg_arg: str | None, path: str, session: str, cwd: str | None) -> int:
     cwd = cwd or os.getcwd()
     cfg = _config.load_for_dir(cfg_arg, cwd)
-    g = Guard(cfg)
-    ev = _common.Event({"kind": "tool.before", "session_id": session, "cwd": cwd, "actor": "main",
+    guard = Guard(cfg)
+    event = _common.Event({"kind": "tool.before", "session_id": session, "cwd": cwd, "actor": "main",
                         "tool": {"name": "brief", "kind": "spawn",
-                                 "input": {"role": g.executor, "prompt": _common.read_text(path, "brief file")}}})
-    code, msg = g.decide(ev)
-    return _guard.answer(GATE, _guard.Verdict.of(code, msg, **({} if code else {
+                                 "input": {"role": guard.executor, "prompt": _common.read_text(path, "brief file")}}})
+    code, msg = guard.decide(event)
+    return _guard.answer(GATE, _guard.Verdict.from_code(code, msg, **({} if code else {
         "note": "pass also when no Phase 5 window is open for --session"})))
 
 
 def main(argv: list[str]) -> int:
     cfg_arg, argv = _common.split_config_arg(argv)
-    ap = _common.make_parser("live-executor-guard.py", __doc__,
+    parser = _common.make_parser("live-executor-guard.py", __doc__,
                              "live-executor-guard.py {hook | brief FILE --session ID [--cwd DIR]} [--config FILE]")
-    ap.add_argument("mode", choices=["hook", "brief"], help="hook: read a tool.before event on stdin and decide; "
+    parser.add_argument("mode", choices=["hook", "brief"], help="hook: read a tool.before event on stdin and decide; "
                     "brief: check a saved executor brief")
-    ap.add_argument("file", nargs="?", help="brief: the file holding the executor brief")
-    ap.add_argument("--session", help="brief: your session id (the window is scoped by it)")
-    ap.add_argument("--cwd", help="brief: working directory (default: current)")
-    a = ap.parse_args(argv)
-    if a.mode == "brief":
-        if not a.file or not a.session:
+    parser.add_argument("file", nargs="?", help="brief: the file holding the executor brief")
+    parser.add_argument("--session", help="brief: your session id (the window is scoped by it)")
+    parser.add_argument("--cwd", help="brief: working directory (default: current)")
+    args = parser.parse_args(argv)
+    if args.mode == "brief":
+        if not args.file or not args.session:
             raise _common.UsageError("brief needs FILE and --session ID")
-        return cmd_brief(cfg_arg, a.file, a.session, a.cwd)
+        return cmd_brief(cfg_arg, args.file, args.session, args.cwd)
     return cmd_hook(cfg_arg)
 
 

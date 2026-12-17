@@ -34,7 +34,7 @@ import os
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.realpath(__file__)), os.pardir, "lib"))  # shared modules: scripts/lib
 import _common  # noqa: E402
 import _config  # noqa: E402
-import _tc as tc  # noqa: E402
+import _tc  # noqa: E402
 
 CANONICAL = ["ID", "Title", "Section", "Priority", "Severity", "Type", "Behavior", "Role", "Tags", "Preconditions",
              "Steps", "Expected", "Final expected", "Notes", "TMS ID"]
@@ -51,7 +51,7 @@ RESULT_MAP = {"✅": "passed", "🟣": "passed", "🔴": "failed", "⚠️": "fa
 
 def parse_case(sec: list[str], id_field: str) -> dict:
     """Fields of one `### TC-` section (lines after the heading)."""
-    case = {k: "" for k in CANONICAL}
+    case = {key: "" for key in CANONICAL}
     steps: list[tuple[str, list[str]]] = []
     lists: dict[str, list[str]] = {}
     current = None          # name of the multi-line field being read
@@ -62,9 +62,9 @@ def parse_case(sec: list[str], id_field: str) -> dict:
             break
         if line.startswith(">"):
             continue
-        m = FIELD_RE.match(line)
-        if m:
-            name, value = m.group(1).strip(), m.group(2).strip()
+        match = FIELD_RE.match(line)
+        if match:
+            name, value = match.group(1).strip(), match.group(2).strip()
             current = None
             if name in SINGLE:
                 case[SINGLE[name]] = value
@@ -91,13 +91,13 @@ def parse_case(sec: list[str], id_field: str) -> dict:
                 current = None
             continue
         if current == "Steps":
-            s = STEP_RE.match(line)
-            if s:
-                steps.append((s.group(2).strip(), []))
+            step_match = STEP_RE.match(line)
+            if step_match:
+                steps.append((step_match.group(2).strip(), []))
                 continue
-            e = SUB_RE.match(line)
-            if e and steps:
-                steps[-1][1].append(e.group(1).strip())
+            sub_match = SUB_RE.match(line)
+            if sub_match and steps:
+                steps[-1][1].append(sub_match.group(1).strip())
             elif steps:
                 steps[-1] = (steps[-1][0] + " " + line.strip(), steps[-1][1])
         elif current == "live":
@@ -105,8 +105,8 @@ def parse_case(sec: list[str], id_field: str) -> dict:
         elif current:
             item = re.sub(r"^[-*]\s+", "", line.strip())
             lists[current].append(item)
-    for k, v in lists.items():
-        case[k] = "\n".join(v) if k == "Notes" else "\n".join(f"- {x}" for x in v)
+    for key, items in lists.items():
+        case[key] = "\n".join(items) if key == "Notes" else "\n".join(f"- {item}" for item in items)
     case["_steps"] = steps
     case["_live"] = live
     return case
@@ -116,7 +116,7 @@ def status_of(live: list[str], result_map: dict) -> tuple[str, str]:
     if not live:
         return "", ""
     first = live[0].strip()
-    for mark, status in sorted(result_map.items(), key=lambda kv: -len(kv[0])):
+    for mark, status in sorted(result_map.items(), key=lambda item: -len(item[0])):
         if first.startswith(mark):
             return status, "\n".join(live)
     return "retest", "\n".join(live)
@@ -126,15 +126,15 @@ def rows_for(case: dict, layout: str) -> list[dict]:
     steps = case["_steps"]
     if layout == "case":
         row = dict(case)
-        row["Steps"] = "\n".join(f"{i}. {a}" for i, (a, _) in enumerate(steps, 1))
-        row["Expected"] = "\n".join(f"{i}. " + "; ".join(e) for i, (_, e) in enumerate(steps, 1) if e)
+        row["Steps"] = "\n".join(f"{i}. {action}" for i, (action, _) in enumerate(steps, 1))
+        row["Expected"] = "\n".join(f"{i}. " + "; ".join(expected) for i, (_, expected) in enumerate(steps, 1) if expected)
         return [row]
     rows = []
     for i, (action, expect) in enumerate(steps or [("", [])], 1):
         if i == 1:
             row = dict(case)
         else:
-            row = {k: "" for k in case}
+            row = {key: "" for key in case}
             row["ID"] = case["ID"]
         row["Steps"] = action
         row["Expected"] = "\n".join(expect)
@@ -148,16 +148,16 @@ def plain(text: str) -> str:
 
 def main(argv: list[str]) -> int:
     cfg_arg, argv = _common.split_config_arg(argv)
-    p = _common.make_parser("tc-export.py", __doc__)
-    p.add_argument("files", nargs="+", metavar="FILE", help="test-case files")
-    p.add_argument("--out", metavar="CSV", help="output CSV path")
-    p.add_argument("--layout", choices=("case", "step"), help="one row per case or per step")
-    p.add_argument("--only-new", action="store_true", help="skip cases that already have a TMS id")
-    p.add_argument("--results", action="store_true", help="add Result columns from live verdicts")
-    a = p.parse_args(argv)
+    parser = _common.make_parser("tc-export.py", __doc__)
+    parser.add_argument("files", nargs="+", metavar="FILE", help="test-case files")
+    parser.add_argument("--out", metavar="CSV", help="output CSV path")
+    parser.add_argument("--layout", choices=("case", "step"), help="one row per case or per step")
+    parser.add_argument("--only-new", action="store_true", help="skip cases that already have a TMS id")
+    parser.add_argument("--results", action="store_true", help="add Result columns from live verdicts")
+    args = parser.parse_args(argv)
     cfg = _config.load(cfg_arg)
 
-    layout = a.layout or cfg.get("tms.layout") or "case"
+    layout = args.layout or cfg.get("tms.layout") or "case"
     if layout not in ("case", "step"):
         raise _config.ConfigError(f"tms.layout = {layout!r}: expected 'case' or 'step'")
     id_field = cfg.get("tms.id_field") or "TMS ID"
@@ -170,14 +170,14 @@ def main(argv: list[str]) -> int:
     result_map = {**RESULT_MAP, **(cfg.get("tms.result_map") or {})}
 
     strip = (cfg.get("tms.markdown") or "keep") == "strip"
-    order = CANONICAL + (RESULT_COLUMNS if a.results else [])
-    header = [(c, columns.get(c, c)) for c in order if columns.get(c, c)]
+    order = CANONICAL + (RESULT_COLUMNS if args.results else [])
+    header = [(column, columns.get(column, column)) for column in order if columns.get(column, column)]
 
     rows, exported, skipped, files = [], 0, 0, []
-    for f in a.files:
-        path = Path(f)
+    for tc_path in args.files:
+        path = Path(tc_path)
         lines = _common.read_text(path, "test-case file").split("\n")
-        found = tc.cases(lines)
+        found = _tc.cases(lines)
         files.append(str(path))
         if not found:
             _common.info(f"{path}: no `### TC-` cases")
@@ -186,27 +186,27 @@ def main(argv: list[str]) -> int:
         for cid, title, start, end in found:
             case = parse_case(lines[start + 1:end], id_field)
             case["ID"], case["Title"], case["Section"] = cid, title, section
-            if a.only_new and case["TMS ID"]:
+            if args.only_new and case["TMS ID"]:
                 skipped += 1
                 continue
-            if a.results:
+            if args.results:
                 case["Result"], case["Result comment"] = status_of(case["_live"], result_map)
             rows += rows_for(case, layout)
             exported += 1
     if not exported and not skipped:
         return _common.verdict("tc-export", ["no `### TC-` cases in the input — nothing to export"], files=files)
 
-    if a.out:
-        out = Path(a.out)
+    if args.out:
+        out = Path(args.out)
     else:
-        first = Path(a.files[0])
+        first = Path(args.files[0])
         out = cfg.path("tms.export_dir") / f"{first.parent.name}-{first.stem}.csv"
     out.parent.mkdir(parents=True, exist_ok=True)
-    with open(out, "w", encoding=cfg.get("tms.csv_encoding") or "utf-8", newline="") as fh:
-        w = csv.writer(fh, delimiter=cfg.get("tms.csv_delimiter") or ",")
-        w.writerow([h for _, h in header])
-        for r in rows:
-            w.writerow([plain(r.get(c, "")) if strip else r.get(c, "") for c, _ in header])
+    with open(out, "w", encoding=cfg.get("tms.csv_encoding") or "utf-8", newline="") as handle:
+        writer = csv.writer(handle, delimiter=cfg.get("tms.csv_delimiter") or ",")
+        writer.writerow([title for _, title in header])
+        for row in rows:
+            writer.writerow([plain(row.get(column, "")) if strip else row.get(column, "") for column, _ in header])
     _common.info(f"✅ {out}: cases {exported}, rows {len(rows)}, layout {layout}"
                  + (f", skipped with a TMS id {skipped}" if skipped else ""))
     _common.emit({"status": "pass", "gate": "tc-export", "out": str(out), "cases": exported, "rows": len(rows),

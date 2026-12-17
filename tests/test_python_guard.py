@@ -68,13 +68,13 @@ def payload(cwd, sid="sess-pyguard", event="PreToolUse", **extra):
 
 
 def env_for(home):
-    e = dict(os.environ)
-    for k in ("QUALITY_RUNNER_CONFIG", "CLAUDE_PLUGIN_ROOT", "PLUGIN_ROOT", "QUALITY_RUNNER_ROOT", "PYTHONPATH",
+    env = dict(os.environ)
+    for key in ("QUALITY_RUNNER_CONFIG", "CLAUDE_PLUGIN_ROOT", "PLUGIN_ROOT", "QUALITY_RUNNER_ROOT", "PYTHONPATH",
               "PYTHONHOME"):
-        e.pop(k, None)
-    e["PYTHONDONTWRITEBYTECODE"] = "1"
-    e["QUALITY_RUNNER_HOME"] = str(home)
-    return e
+        env.pop(key, None)
+    env["PYTHONDONTWRITEBYTECODE"] = "1"
+    env["QUALITY_RUNNER_HOME"] = str(home)
+    return env
 
 
 class GuardChecks:
@@ -105,8 +105,8 @@ class GuardChecks:
     def test_context_hooks_of_every_agent_carry_the_message(self):
         for i, (script, args, event, key) in enumerate(CONTEXT_HOOKS):
             with self.subTest(agent=script.parent.name, args=args):
-                p = payload(self.project, sid=f"sess-pyguard-c{i}", event=event)
-                code, out, err = self.run_py(script, args, p, self.project)
+                hook_payload = payload(self.project, sid=f"sess-pyguard-c{i}", event=event)
+                code, out, err = self.run_py(script, args, hook_payload, self.project)
                 self.assertEqual((code, err), (0, ""))
                 text = json.loads(out)[key] if key else out
                 self.assert_message(text)
@@ -114,18 +114,18 @@ class GuardChecks:
                 self.assertNotIn("session id:", text)
 
     def test_inside_project_hook_says_once_per_session(self):
-        for i, (script, args) in enumerate(h for h in HOOKS if h[1] != ["session-id"]):
+        for i, (script, args) in enumerate(hook for hook in HOOKS if hook[1] != ["session-id"]):
             with self.subTest(script=script.name, args=args):
-                p = payload(self.project, sid=f"sess-pyguard-{i}")
-                code, out, err = self.run_py(script, args, p, self.project)
+                hook_payload = payload(self.project, sid=f"sess-pyguard-{i}")
+                code, out, err = self.run_py(script, args, hook_payload, self.project)
                 self.assertEqual((code, out), (1, ""))
                 self.assert_message(err)
-                again = self.run_py(script, args, p, self.project)
+                again = self.run_py(script, args, hook_payload, self.project)
                 self.assertEqual(again, (0, "", ""), "second hook call in the same session must stay quiet")
 
     def test_explicit_config_env_counts_as_project(self):
-        p = payload(self.outside, sid="sess-pyguard-env")
-        code, out, err = self.run_py(NORMALIZE, ["run", "gate-wait-hook.py", "hook"], p, self.outside,
+        hook_payload = payload(self.outside, sid="sess-pyguard-env")
+        code, out, err = self.run_py(NORMALIZE, ["run", "gate-wait-hook.py", "hook"], hook_payload, self.outside,
                                      {"QUALITY_RUNNER_CONFIG": str(self.project / "quality-runner.toml")})
         self.assertEqual(code, 1)
         self.assert_message(err)
@@ -133,8 +133,8 @@ class GuardChecks:
     def test_session_start_puts_message_into_context(self):
         for source in ("startup", "compact"):
             with self.subTest(source=source):
-                p = payload(self.project, event="SessionStart", source=source)
-                code, out, err = self.run_py(NORMALIZE, ["session-id"], p, self.project)
+                hook_payload = payload(self.project, event="SessionStart", source=source)
+                code, out, err = self.run_py(NORMALIZE, ["session-id"], hook_payload, self.project)
                 self.assertEqual((code, err), (0, ""))
                 self.assert_message(out)
                 self.assertIn("Tell the human", out)
@@ -154,27 +154,27 @@ class Simulated(GuardChecks, unittest.TestCase):
     version = f"{sys.version_info[0]}.{sys.version_info[1]}"
 
     def run_py(self, script, args, stdin, cwd, extra_env=None):
-        e = env_for(self.home)
-        e.update(extra_env or {})
-        p = subprocess.run([sys.executable, "-c", SIMULATE, str(LIB), str(ADAPTER), str(script), *args],
+        env = env_for(self.home)
+        env.update(extra_env or {})
+        completed = subprocess.run([sys.executable, "-c", SIMULATE, str(LIB), str(ADAPTER), str(script), *args],
                            input=stdin if isinstance(stdin, str) else json.dumps(stdin), capture_output=True,
-                           text=True, cwd=str(cwd), env=e, timeout=60)
-        return p.returncode, p.stdout, p.stderr
+                           text=True, cwd=str(cwd), env=env, timeout=60)
+        return completed.returncode, completed.stdout, completed.stderr
 
 
 def find_old_python():
     cands = [os.environ.get("QA_OLD_PYTHON"), "/usr/bin/python3"]
-    cands += [shutil.which(f"python3.{m}") for m in (8, 9, 10, 11)]
-    for c in cands:
-        if not c or not os.path.isfile(c):
+    cands += [shutil.which(f"python3.{minor}") for minor in (8, 9, 10, 11)]
+    for candidate in cands:
+        if not candidate or not os.path.isfile(candidate):
             continue
         try:
-            v = subprocess.run([c, "-c", "import sys; print('%d.%d' % sys.version_info[:2])"], capture_output=True,
+            version = subprocess.run([candidate, "-c", "import sys; print('%d.%d' % sys.version_info[:2])"], capture_output=True,
                                text=True, timeout=30).stdout.strip()
         except (OSError, subprocess.SubprocessError):
             continue
-        if v and tuple(int(x) for x in v.split(".")) < (3, 12):
-            return c, v
+        if version and tuple(int(item) for item in version.split(".")) < (3, 12):
+            return candidate, version
     return None, None
 
 
@@ -186,11 +186,11 @@ class RealOldPython(GuardChecks, unittest.TestCase):
     version = OLD_VERSION or ""
 
     def run_py(self, script, args, stdin, cwd, extra_env=None):
-        e = env_for(self.home)
-        e.update(extra_env or {})
-        p = subprocess.run([OLD_PY, str(script), *args], input=stdin if isinstance(stdin, str) else json.dumps(stdin),
-                           capture_output=True, text=True, cwd=str(cwd), env=e, timeout=60)
-        return p.returncode, p.stdout, p.stderr
+        env = env_for(self.home)
+        env.update(extra_env or {})
+        completed = subprocess.run([OLD_PY, str(script), *args], input=stdin if isinstance(stdin, str) else json.dumps(stdin),
+                           capture_output=True, text=True, cwd=str(cwd), env=env, timeout=60)
+        return completed.returncode, completed.stdout, completed.stderr
 
 
 class Static(unittest.TestCase):
@@ -200,25 +200,25 @@ class Static(unittest.TestCase):
                     NORMALIZE, ADAPTER / "agent-model-guard.py", ADAPTER / "output-hygiene.py"]
 
     def test_modules_before_the_guard_parse_as_python_3_8(self):
-        for f in self.BEFORE_GUARD:
-            with self.subTest(file=f.name):
-                ast.parse(f.read_text(encoding="utf-8"), str(f), feature_version=(3, 8))
+        for path in self.BEFORE_GUARD:
+            with self.subTest(file=path.name):
+                ast.parse(path.read_text(encoding="utf-8"), str(path), feature_version=(3, 8))
 
     def test_config_search_does_not_need_tomllib(self):
         tree = ast.parse((LIB / "_config.py").read_text(encoding="utf-8"))
-        top = [a.name for n in tree.body if isinstance(n, ast.Import) for a in n.names]
-        top += [n.module for n in tree.body if isinstance(n, ast.ImportFrom)]
+        top = [alias.name for node in tree.body if isinstance(node, ast.Import) for alias in node.names]
+        top += [node.module for node in tree.body if isinstance(node, ast.ImportFrom)]
         self.assertNotIn("tomllib", top, "_config.py must import tomllib inside load() only")
 
     def test_every_script_imports_common_first(self):
-        local = {p.stem for p in LIB.glob("*.py")}
-        for f in DIRECT:
-            with self.subTest(script=f.name):
-                tree = ast.parse(f.read_text(encoding="utf-8"))
-                mods = [a.name for n in tree.body if isinstance(n, ast.Import) for a in n.names]
-                mods += [n.module for n in tree.body if isinstance(n, ast.ImportFrom) and n.module != "__future__"]
-                first_local = next(m for m in mods if m in local or m in ("normalize", "_claude"))
-                if f.parent == ADAPTER:
+        local = {path.stem for path in LIB.glob("*.py")}
+        for path in DIRECT:
+            with self.subTest(script=path.name):
+                tree = ast.parse(path.read_text(encoding="utf-8"))
+                mods = [alias.name for node in tree.body if isinstance(node, ast.Import) for alias in node.names]
+                mods += [node.module for node in tree.body if isinstance(node, ast.ImportFrom) and node.module != "__future__"]
+                first_local = next(module for module in mods if module in local or module in ("normalize", "_claude"))
+                if path.parent == ADAPTER:
                     self.assertIn("_common", mods)
                 else:
                     self.assertEqual(first_local, "_common")

@@ -54,31 +54,31 @@ table_rows = _md.table_rows
 def items_of(body: str) -> list[dict]:
     heads = list(ITEM_HEAD.finditer(body))
     out = []
-    for i, h in enumerate(heads):
+    for i, head in enumerate(heads):
         end = heads[i + 1].start() if i + 1 < len(heads) else len(body)
-        chunk = body[h.end():end]
+        chunk = body[head.end():end]
         fields = {}
-        for m in FIELD.finditer(chunk):
-            fields.setdefault(m.group(1).strip().lower(), m.group(2).strip())
+        for field in FIELD.finditer(chunk):
+            fields.setdefault(field.group(1).strip().lower(), field.group(2).strip())
         # `- **Updated:** x · **Fetched:** y` keeps the second field on the same line
-        for m in re.finditer(r"\*\*([A-Za-z ]+):\*\*\s*([^·\n]*)", chunk):
-            fields.setdefault(m.group(1).strip().lower(), m.group(2).strip())
-        quote = "\n".join(l[1:].strip() for l in chunk.splitlines() if l.startswith(">"))
-        out.append({"id": h.group(1), "kind": h.group(2), "ref": h.group(3), "f": fields, "quote": quote})
+        for field in re.finditer(r"\*\*([A-Za-z ]+):\*\*\s*([^·\n]*)", chunk):
+            fields.setdefault(field.group(1).strip().lower(), field.group(2).strip())
+        quote = "\n".join(line[1:].strip() for line in chunk.splitlines() if line.startswith(">"))
+        out.append({"id": head.group(1), "kind": head.group(2), "ref": head.group(3), "f": fields, "quote": quote})
     return out
 
 
 def jira_read(cfg) -> str:
-    v = str(cfg.get("context.jira.read") or "none").strip()
-    if v == "tracker":
-        v = str(cfg.get("tracker.read") or "none").strip()
-    return v or "none"
+    value = str(cfg.get("context.jira.read") or "none").strip()
+    if value == "tracker":
+        value = str(cfg.get("tracker.read") or "none").strip()
+    return value or "none"
 
 
 def names_in(line: str, names: list[str]) -> list[str]:
     """Configured names not mentioned as `name:` in a `**Fields:**` / `**Parts:**` line (case-blind)."""
     low = line.lower()
-    return [n for n in names if not re.search(r"(?:^|[·,;])\s*" + re.escape(n.lower()) + r"\s*:", low)]
+    return [name for name in names if not re.search(r"(?:^|[·,;])\s*" + re.escape(name.lower()) + r"\s*:", low)]
 
 
 def check_file(cfg, path: Path) -> tuple[list[str], dict]:
@@ -86,19 +86,19 @@ def check_file(cfg, path: Path) -> tuple[list[str], dict]:
     probs: list[str] = []
     sec = sections(text)
 
-    hm = HEADER.search(text)
-    if not hm:
+    header = HEADER.search(text)
+    if not header:
         probs.append("no header line `> feature: … · fetched: … · store: …`")
-    store = hm.group(1) if hm else str(cfg.get("context.store") or "excerpt")
+    store = header.group(1) if header else str(cfg.get("context.store") or "excerpt")
     want_store = str(cfg.get("context.store") or "excerpt")
-    if hm and store != want_store:
+    if header and store != want_store:
         probs.append(f"header says store: {store}, the config says context.store = {want_store}")
-    head_line = text[hm.start():text.find("\n", hm.start())] if hm else ""
+    head_line = text[header.start():text.find("\n", header.start())] if header else ""
     entry = ENTRY_PR.search(head_line)
-    nt = NO_TICKET.search(head_line)
+    no_ticket_match = NO_TICKET.search(head_line)
     no_ticket = None
-    if nt:
-        no_ticket = nt.group(1).strip().strip("()").strip()
+    if no_ticket_match:
+        no_ticket = no_ticket_match.group(1).strip().strip("()").strip()
         if not no_ticket:
             probs.append("header `ticket: none` without the reason in brackets (e.g. `ticket: none (human confirmed)`)")
 
@@ -107,16 +107,16 @@ def check_file(cfg, path: Path) -> tuple[list[str], dict]:
     if "Connections" not in sec:
         probs.append("no `## Connections` section")
     else:
-        for r in table_rows(sec["Connections"]):
-            if len(r) < 2:
+        for row in table_rows(sec["Connections"]):
+            if len(row) < 2:
                 continue
-            src, st = r[0].lower(), r[1].lower()
-            detail = r[2] if len(r) > 2 else ""
-            conns[src] = st
-            if st not in CONN_STATUSES:
-                probs.append(f"Connections: {src}: status `{r[1]}` is not one of {', '.join(CONN_STATUSES)}")
-            elif st in ("failed", "not-configured") and "fallback:" not in detail.lower():
-                probs.append(f"Connections: {src} {st} without a `fallback:` (human / none) and what it means for the "
+            src, status = row[0].lower(), row[1].lower()
+            detail = row[2] if len(row) > 2 else ""
+            conns[src] = status
+            if status not in CONN_STATUSES:
+                probs.append(f"Connections: {src}: status `{row[1]}` is not one of {', '.join(CONN_STATUSES)}")
+            elif status in ("failed", "not-configured") and "fallback:" not in detail.lower():
+                probs.append(f"Connections: {src} {status} without a `fallback:` (human / none) and what it means for the "
                              f"run in Detail")
             conn_detail[src] = detail
     enabled = {"jira": jira_read(cfg), "github": str(cfg.get("context.github.read") or "none"),
@@ -131,61 +131,61 @@ def check_file(cfg, path: Path) -> tuple[list[str], dict]:
     if "Items" not in sec or not items:
         probs.append("no items under `## Items` (`### CTX-n · <kind> · <ref>`)")
     ids = {}
-    fields_cfg = [str(x.get("name")) for x in (cfg.get("context.jira.fields") or []) if isinstance(x, dict) and x.get("name")]
-    parts_cfg = [str(x) for x in (cfg.get("context.github.parts") or [])]
+    fields_cfg = [str(field.get("name")) for field in (cfg.get("context.jira.fields") or []) if isinstance(field, dict) and field.get("name")]
+    parts_cfg = [str(field) for field in (cfg.get("context.github.parts") or [])]
     depth_limit = int(cfg.get("context.link_depth", 1) or 0)
     max_chars = int(cfg.get("context.excerpt_chars", 1500) or 0)
-    counts = {s: 0 for s in STATUSES}
-    for it in items:
-        iid, f = it["id"], it["f"]
+    counts = {source: 0 for source in STATUSES}
+    for ctx_item in items:
+        iid, fields = ctx_item["id"], ctx_item["f"]
         if iid in ids:
             probs.append(f"{iid}: the id is used twice")
-        ids[iid] = it
-        if it["kind"] not in KINDS:
-            probs.append(f"{iid}: kind `{it['kind']}` is not one of {', '.join(KINDS)}")
-        if not f.get("source"):
+        ids[iid] = ctx_item
+        if ctx_item["kind"] not in KINDS:
+            probs.append(f"{iid}: kind `{ctx_item['kind']}` is not one of {', '.join(KINDS)}")
+        if not fields.get("source"):
             probs.append(f"{iid}: no **Source:**")
-        st = (f.get("status") or "").split()[0].lower() if f.get("status") else ""
-        if st not in STATUSES:
-            probs.append(f"{iid}: **Status:** `{f.get('status', '')}` is not one of {', '.join(STATUSES)}")
+        status = (fields.get("status") or "").split()[0].lower() if fields.get("status") else ""
+        if status not in STATUSES:
+            probs.append(f"{iid}: **Status:** `{fields.get('status', '')}` is not one of {', '.join(STATUSES)}")
             continue
-        counts[st] += 1
-        need = {"truncated": "truncated", "not-accessible": "error", "skipped": "reason"}.get(st)
-        if need and not f.get(need):
-            probs.append(f"{iid}: status {st} without **{need.capitalize()}:** (say exactly what is missing and why)")
-        if st in ("complete", "truncated"):
-            if not f.get("updated"):
+        counts[status] += 1
+        need = {"truncated": "truncated", "not-accessible": "error", "skipped": "reason"}.get(status)
+        if need and not fields.get(need):
+            probs.append(f"{iid}: status {status} without **{need.capitalize()}:** (say exactly what is missing and why)")
+        if status in ("complete", "truncated"):
+            if not fields.get("updated"):
                 probs.append(f"{iid}: no **Updated:** (the source's last-update time; C4 freshness compares it)")
-            if it["kind"] in DIGEST_KINDS and not DIGEST.search(f.get("digest", "")):
+            if ctx_item["kind"] in DIGEST_KINDS and not DIGEST.search(fields.get("digest", "")):
                 probs.append(f"{iid}: no **Digest:** sha256:… (check-context.py digest over its "
-                             f"{'texts and states' if it['kind'] == 'design' else 'fields and comments'}; the freshness "
+                             f"{'texts and states' if ctx_item['kind'] == 'design' else 'fields and comments'}; the freshness "
                              f"check compares it)")
-            if it["kind"] == "design" and not f.get("design"):
+            if ctx_item["kind"] == "design" and not fields.get("design"):
                 probs.append(f"{iid}: no **Design:** line (texts: N · states: … · components: N)")
-            if it["kind"] in ISSUE_KINDS:
-                if not f.get("fields"):
+            if ctx_item["kind"] in ISSUE_KINDS:
+                if not fields.get("fields"):
                     probs.append(f"{iid}: no **Fields:** line (configured: {', '.join(fields_cfg)})")
                 else:
-                    miss = names_in(f["fields"], fields_cfg)
+                    miss = names_in(fields["fields"], fields_cfg)
                     if miss:
                         probs.append(f"{iid}: **Fields:** does not account for {', '.join(miss)} (read / empty / missing / N of M)")
-            if it["kind"] == "pr":
-                if not HEAD_SHA.search(f.get("updated", "")):
+            if ctx_item["kind"] == "pr":
+                if not HEAD_SHA.search(fields.get("updated", "")):
                     probs.append(f"{iid}: **Updated:** of a pull request needs `head <sha>` (the head commit read)")
-                if not f.get("parts"):
+                if not fields.get("parts"):
                     probs.append(f"{iid}: no **Parts:** line (configured: {', '.join(parts_cfg)})")
                 else:
-                    miss = names_in(f["parts"], parts_cfg)
+                    miss = names_in(fields["parts"], parts_cfg)
                     if miss:
                         probs.append(f"{iid}: **Parts:** does not account for {', '.join(miss)}")
-        if store == "links" and it["quote"]:
+        if store == "links" and ctx_item["quote"]:
             probs.append(f"{iid}: store = links keeps no quoted text")
-        if store == "excerpt" and max_chars and len(it["quote"]) > max_chars:
-            probs.append(f"{iid}: excerpt {len(it['quote'])} characters > context.excerpt_chars = {max_chars}")
-    if entry and not any(it["kind"] == "pr" and it["ref"].strip() == entry.group(1) for it in items):
+        if store == "excerpt" and max_chars and len(ctx_item["quote"]) > max_chars:
+            probs.append(f"{iid}: excerpt {len(ctx_item['quote'])} characters > context.excerpt_chars = {max_chars}")
+    if entry and not any(ctx_item["kind"] == "pr" and ctx_item["ref"].strip() == entry.group(1) for ctx_item in items):
         probs.append(f"the run started from {entry.group(1)} (header `entry: pr`), but no `pr` item has that ref")
     max_frames = int(cfg.get("context.figma.max_frames", 10) or 0)
-    read_designs = [it for it in items if it["kind"] == "design" and (it["f"].get("status") or "").split()[:1] in (["complete"], ["truncated"])]
+    read_designs = [ctx_item for ctx_item in items if ctx_item["kind"] == "design" and (ctx_item["f"].get("status") or "").split()[:1] in (["complete"], ["truncated"])]
     if max_frames and len(read_designs) > max_frames:
         probs.append(f"{len(read_designs)} designs read > context.figma.max_frames = {max_frames}: mark the rest skipped")
     max_items = int(cfg.get("context.max_items", 60) or 0)
@@ -193,11 +193,11 @@ def check_file(cfg, path: Path) -> tuple[list[str], dict]:
         probs.append(f"{len(items)} items > context.max_items = {max_items}: mark the rest skipped with the reason")
 
     # freshness log (written from Phase 2 on)
-    for r in table_rows(sec.get("Freshness", "")):
-        if len(r) < 4:
-            probs.append(f"Freshness: row `{' | '.join(r)}` needs 4 cells: Checked | Phase | Result | Decision")
-        elif (r[3].split() or [""])[0] not in DECISIONS:
-            probs.append(f"Freshness: decision `{r[3]}` is not one of {', '.join(DECISIONS)}")
+    for row in table_rows(sec.get("Freshness", "")):
+        if len(row) < 4:
+            probs.append(f"Freshness: row `{' | '.join(row)}` needs 4 cells: Checked | Phase | Result | Decision")
+        elif (row[3].split() or [""])[0] not in DECISIONS:
+            probs.append(f"Freshness: decision `{row[3]}` is not one of {', '.join(DECISIONS)}")
 
     # links
     if "Links" not in sec:
@@ -205,45 +205,45 @@ def check_file(cfg, path: Path) -> tuple[list[str], dict]:
     rows = table_rows(sec.get("Links", ""))
     from_count: dict[str, int] = {}
     link_gaps: list[str] = []
-    for r in rows:
-        if len(r) < 4:
-            probs.append(f"Links: row `{' | '.join(r)}` needs 4 cells: From | Link | Relation | Item")
+    for row in rows:
+        if len(row) < 4:
+            probs.append(f"Links: row `{' | '.join(row)}` needs 4 cells: From | Link | Relation | Item")
             continue
-        frm, link, item = r[0], r[1], r[3]
-        if not r[2].lower().startswith("design"):        # design links found in text are not the source's links
+        frm, link, item = row[0], row[1], row[3]
+        if not row[2].lower().startswith("design"):        # design links found in text are not the source's links
             from_count[frm] = from_count.get(frm, 0) + 1
-        il = item.lower()
+        item_lower = item.lower()
         if re.fullmatch(r"CTX-\d+", item):
             if item not in ids:
                 probs.append(f"Links: {link} points to {item}, which is not an item")
-        elif not (il.startswith("skipped:") and il[8:].strip()) and not (il.startswith("not-accessible:") and il[15:].strip()):
+        elif not (item_lower.startswith("skipped:") and item_lower[8:].strip()) and not (item_lower.startswith("not-accessible:") and item_lower[15:].strip()):
             probs.append(f"Links: {link} has no item and no stated reason (`CTX-n`, `skipped: …` or `not-accessible: …`)")
         else:
             word, _, why = item.partition(":")
-            link_gaps.append(f"{link} {word.strip().lower()} (linked from {frm} as \"{r[2] or 'link'}\": {why.strip()})")
-    for it in items:
-        st = (it["f"].get("status") or "").split()[0].lower() if it["f"].get("status") else ""
-        if it["kind"] not in ISSUE_KINDS or st not in ("complete", "truncated"):
+            link_gaps.append(f"{link} {word.strip().lower()} (linked from {frm} as \"{row[2] or 'link'}\": {why.strip()})")
+    for ctx_item in items:
+        status = (ctx_item["f"].get("status") or "").split()[0].lower() if ctx_item["f"].get("status") else ""
+        if ctx_item["kind"] not in ISSUE_KINDS or status not in ("complete", "truncated"):
             continue
         try:
-            depth = int(re.match(r"\d+", it["f"].get("depth", "")).group(0))
+            depth = int(re.match(r"\d+", ctx_item["f"].get("depth", "")).group(0))
         except AttributeError:
-            probs.append(f"{it['id']}: no **Depth:** (0 for the ticket)")
+            probs.append(f"{ctx_item['id']}: no **Depth:** (0 for the ticket)")
             continue
         if depth >= depth_limit:
             continue
-        m = re.match(r"\d+", it["f"].get("links", ""))
-        if not m:
-            probs.append(f"{it['id']}: no **Links:** N (the number of links the source reports for {it['ref']})")
+        links_match = re.match(r"\d+", ctx_item["f"].get("links", ""))
+        if not links_match:
+            probs.append(f"{ctx_item['id']}: no **Links:** N (the number of links the source reports for {ctx_item['ref']})")
             continue
-        got = from_count.get(it["ref"], 0)
-        if got != int(m.group(0)):
-            probs.append(f"{it['id']}: the source reports {m.group(0)} link(s) for {it['ref']}, the Links table has {got} row(s) from it")
+        got = from_count.get(ctx_item["ref"], 0)
+        if got != int(links_match.group(0)):
+            probs.append(f"{ctx_item['id']}: the source reports {links_match.group(0)} link(s) for {ctx_item['ref']}, the Links table has {got} row(s) from it")
 
     # no secrets, no code
-    for n, line in enumerate(text.splitlines(), 1):
+    for line_no, line in enumerate(text.splitlines(), 1):
         if TOKEN.search(line):
-            probs.append(f"line {n}: token-shaped text — remove it (the value is not printed here)")
+            probs.append(f"line {line_no}: token-shaped text — remove it (the value is not printed here)")
     if DIFF_HUNK.search(text):
         probs.append("a diff hunk (`@@ -a,b +c,d @@`) is in the file: record the diff as a file list, never as code "
                      "(the Phase 2 skeptic reads this file)")
@@ -252,14 +252,14 @@ def check_file(cfg, path: Path) -> tuple[list[str], dict]:
     if no_ticket is not None:
         gaps.append(f"no ticket ({no_ticket or 'no reason given'}): Phase 2 has no source outside the code — rules from "
                     "the PR text and the code stay code-only")
-    gaps += [f"{s} {conns[s]} ({conn_detail.get(s) or 'no detail'})" for s in SOURCES if conns.get(s) and conns[s] != "connected"]
-    for it in items:
-        st = (it["f"].get("status") or "").split()[0].lower() if it["f"].get("status") else ""
-        if st and st != "complete":
-            why = it["f"].get({"truncated": "truncated", "not-accessible": "error", "skipped": "reason"}.get(st, ""), "")
-            gaps.append(f"{it['id']} {st} ({it['kind']} {it['ref']}: {why or 'no reason given'})")
+    gaps += [f"{source} {conns[source]} ({conn_detail.get(source) or 'no detail'})" for source in SOURCES if conns.get(source) and conns[source] != "connected"]
+    for ctx_item in items:
+        status = (ctx_item["f"].get("status") or "").split()[0].lower() if ctx_item["f"].get("status") else ""
+        if status and status != "complete":
+            why = ctx_item["f"].get({"truncated": "truncated", "not-accessible": "error", "skipped": "reason"}.get(status, ""), "")
+            gaps.append(f"{ctx_item['id']} {status} ({ctx_item['kind']} {ctx_item['ref']}: {why or 'no reason given'})")
     gaps += link_gaps
-    summary = {"items": len(items), **{k.replace("-", "_"): v for k, v in counts.items()},
+    summary = {"items": len(items), **{status_name.replace("-", "_"): count for status_name, count in counts.items()},
                "connections": conns, "links": len(rows), "gaps": gaps, "gaps_line": gaps_line(gaps)}
     return probs, summary
 
@@ -270,41 +270,41 @@ def gaps_line(gaps: list[str]) -> str:
 
 
 def digest_text(texts: list[str]) -> str:
-    norm = [re.sub(r"\s+", " ", unicodedata.normalize("NFC", t)).strip() for t in texts]
+    norm = [re.sub(r"\s+", " ", unicodedata.normalize("NFC", text)).strip() for text in texts]
     return "sha256:" + hashlib.sha256("\n\x1e\n".join(norm).encode("utf-8")).hexdigest()[:16]
 
 
 def pr_files(cfg, ref: str, old: str, new: str):
     """Files changed between two PR heads in the local clone of the PR's repository; None when it cannot tell."""
-    m = re.match(r"([\w.-]+/[\w.-]+)#\d+", ref.strip())
-    if not m:
+    ref_match = re.match(r"([\w.-]+/[\w.-]+)#\d+", ref.strip())
+    if not ref_match:
         return None
-    want = m.group(1).lower()
-    for r in cfg.get("repos.list") or []:
-        if not isinstance(r, dict) or not r.get("name"):
+    want = ref_match.group(1).lower()
+    for repo in cfg.get("repos.list") or []:
+        if not isinstance(repo, dict) or not repo.get("name"):
             continue
-        path = str(cfg.abs(str(r.get("path") or r["name"])))
+        path = str(cfg.abs(str(repo.get("path") or repo["name"])))
         try:
-            rv = subprocess.run(["git", "-C", path, "remote", "-v"], capture_output=True, text=True, timeout=30)
-            if not any(remote_slug(ln.split()[1]) == want for ln in rv.stdout.splitlines() if len(ln.split()) >= 2):
+            remotes = subprocess.run(["git", "-C", path, "remote", "-v"], capture_output=True, text=True, timeout=30)
+            if not any(remote_slug(remote_line.split()[1]) == want for remote_line in remotes.stdout.splitlines() if len(remote_line.split()) >= 2):
                 continue
-            d = subprocess.run(["git", "-C", path, "diff", "--name-only", old, new], capture_output=True, text=True,
+            diff = subprocess.run(["git", "-C", path, "diff", "--name-only", old, new], capture_output=True, text=True,
                                timeout=60)
         except (OSError, subprocess.TimeoutExpired):
             return None
-        return [x for x in d.stdout.splitlines() if x.strip()] if d.returncode == 0 else None
+        return [file_name for file_name in diff.stdout.splitlines() if file_name.strip()] if diff.returncode == 0 else None
     return None
 
 
 def rules_citing(note_text: str, ids: list[str]) -> dict[str, list[str]]:
     out = {i: [] for i in ids}
     for block in re.split(r"^(?=#### )", note_text, flags=re.M):
-        m = re.match(r"#### (R-[\w-]+)", block)
-        if not m:
+        match = re.match(r"#### (R-[\w-]+)", block)
+        if not match:
             continue
         for i in ids:
             if re.search(rf"\b{re.escape(i)}\b", block):
-                out[i].append(m.group(1))
+                out[i].append(match.group(1))
     return out
 
 
@@ -312,31 +312,31 @@ def fresh(cfg, path: Path, current_path: str, note_path: str | None) -> tuple[li
     text = _common.read_text(path, "context file")
     try:
         cur = json.loads(_common.read_text(current_path, "current observations"))
-    except ValueError as e:
-        raise _common.InputError(f"--current {current_path}: not valid JSON ({e})") from e
-    hm = HEADER.search(text)
-    fetched = re.search(r"fetched:\s*(\S+)", text[hm.start():] if hm else "")
+    except ValueError as error:
+        raise _common.InputError(f"--current {current_path}: not valid JSON ({error})") from error
+    header = HEADER.search(text)
+    fetched = re.search(r"fetched:\s*(\S+)", text[header.start():] if header else "")
     fetched = fetched.group(1) if fetched else "the first read"
     items = items_of(sections(text).get("Items", ""))
-    ci, nc = cur.get("items") or {}, cur.get("not_checked") or {}
+    current_items, not_checked = cur.get("items") or {}, cur.get("not_checked") or {}
     probs, changes, known, unchecked = [], [], [], []
     changed_ids, files_changed = [], {}
-    for it in items:
-        f, iid = it["f"], it["id"]
-        st = (f.get("status") or "").split()[0].lower() if f.get("status") else ""
-        if st not in ("complete", "truncated") or it["kind"] not in DIGEST_KINDS + ("pr",):
+    for item in items:
+        fields, iid = item["f"], item["id"]
+        status = (fields.get("status") or "").split()[0].lower() if fields.get("status") else ""
+        if status not in ("complete", "truncated") or item["kind"] not in DIGEST_KINDS + ("pr",):
             continue
-        if iid in nc:
-            unchecked.append(f"{iid} not checked ({nc[iid]})")
+        if iid in not_checked:
+            unchecked.append(f"{iid} not checked ({not_checked[iid]})")
             continue
-        if iid not in ci:
+        if iid not in current_items:
             probs.append(f"{iid}: not in the current observations and not in not_checked — every read item is checked")
             continue
-        c = ci[iid]
-        accepted = (f.get("accepted") or "").split("·")[0].strip().removeprefix("head").strip()
-        if it["kind"] == "pr":
-            m = HEAD_SHA.search(f.get("updated", ""))
-            old, new = (m.group(1) if m else ""), str(c.get("head") or "").strip()
+        change = current_items[iid]
+        accepted = (fields.get("accepted") or "").split("·")[0].strip().removeprefix("head").strip()
+        if item["kind"] == "pr":
+            sha_match = HEAD_SHA.search(fields.get("updated", ""))
+            old, new = (sha_match.group(1) if sha_match else ""), str(change.get("head") or "").strip()
             if new and not SHA.fullmatch(new):           # it reaches `git diff`: `--output=<file>` would write a file
                 probs.append(f"{iid}: the current `head` is not a commit id (hex, 7-40 characters)")
                 continue
@@ -346,14 +346,14 @@ def fresh(cfg, path: Path, current_path: str, note_path: str | None) -> tuple[li
                 if accepted and (accepted.startswith(new) or new.startswith(accepted)):
                     known.append(f"{iid} head {new[:7]} (known change, continuing on the snapshot)")
                 else:
-                    files = pr_files(cfg, it["ref"], old, new)
+                    files = pr_files(cfg, item["ref"], old, new)
                     files_changed[iid] = files
-                    n = f"{len(files)} files" if files is not None else "files: fetch the PR to list them"
-                    changes.append(f"{iid} new commits {old[:7]} → {new[:7]} ({n})")
+                    note = f"{len(files)} files" if files is not None else "files: fetch the PR to list them"
+                    changes.append(f"{iid} new commits {old[:7]} → {new[:7]} ({note})")
                     changed_ids.append(iid)
         else:
-            m = DIGEST.search(f.get("digest", ""))
-            old, new = (m.group(0) if m else ""), str(c.get("digest") or "").strip()
+            sha_match = DIGEST.search(fields.get("digest", ""))
+            old, new = (sha_match.group(0) if sha_match else ""), str(change.get("digest") or "").strip()
             if not new:
                 probs.append(f"{iid}: the current observation has no `digest`")
             elif old and new != old:
@@ -362,17 +362,17 @@ def fresh(cfg, path: Path, current_path: str, note_path: str | None) -> tuple[li
                 else:
                     changes.append(f"{iid} content changed")
                     changed_ids.append(iid)
-            lm = re.match(r"\d+", f.get("links", "")) if it["kind"] != "design" else None
-            if lm and c.get("links") is not None and int(c["links"]) != int(lm.group(0)):
-                changes.append(f"{iid} links {lm.group(0)} → {c['links']}")
+            links_match = re.match(r"\d+", fields.get("links", "")) if item["kind"] != "design" else None
+            if links_match and change.get("links") is not None and int(change["links"]) != int(links_match.group(0)):
+                changes.append(f"{iid} links {links_match.group(0)} → {change['links']}")
                 changed_ids.append(iid)
-    for n in cur.get("new") or []:
-        changes.append(f"new {n.get('kind', 'item')} {n.get('ref', '?')}")
+    for note in cur.get("new") or []:
+        changes.append(f"new {note.get('kind', 'item')} {note.get('ref', '?')}")
     impact = {}
     if note_path:
         impact = rules_citing(_common.read_text(note_path, "note"), list(dict.fromkeys(changed_ids)))
-        changes = [c + (f" (rules {', '.join(impact[c.split()[0]])})" if impact.get(c.split()[0]) else "")
-                   for c in changes]
+        changes = [change + (f" (rules {', '.join(impact[change.split()[0]])})" if impact.get(change.split()[0]) else "")
+                   for change in changes]
     parts = changes + known + unchecked
     line = "Context freshness: " + (" · ".join(parts) if parts else f"unchanged since {fetched}")
     return probs, {"changes": changes, "known": known, "not_checked": unchecked, "rules": impact,
@@ -381,15 +381,15 @@ def fresh(cfg, path: Path, current_path: str, note_path: str | None) -> tuple[li
 
 
 def env_values(names: list[str]) -> dict[str, str]:
-    return {n: os.environ[n] for n in names if os.environ.get(n)}
+    return {name: os.environ[name] for name in names if os.environ.get(name)}
 
 
 def check_secrets(cfg, extra: list[str]) -> tuple[list[str], dict]:
     probs: list[str] = []
-    names = [str(x) for x in (cfg.get("context.secret_env") or [])]
-    missing = [n for n in names if not os.environ.get(n)]
-    for n in missing:
-        probs.append(f"environment variable {n} is not set (context.secret_env); set it in your shell or in a "
+    names = [str(extra_path) for extra_path in (cfg.get("context.secret_env") or [])]
+    missing = [var_name for var_name in names if not os.environ.get(var_name)]
+    for var_name in missing:
+        probs.append(f"environment variable {var_name} is not set (context.secret_env); set it in your shell or in a "
                      f"gitignored env file — never in the config or .mcp.json")
     values = env_values(names)
     files: list[Path] = []
@@ -400,40 +400,40 @@ def check_secrets(cfg, extra: list[str]) -> tuple[list[str], dict]:
         files.append(Path(cfg.file))
     for key in ("context.file", "tracker.write_log"):
         try:
-            d = cfg.base_dir(key)
-            if d.is_dir():
-                files += sorted(p for p in d.rglob("*.md") if not p.name.startswith("_") and p not in files)
+            folder = cfg.base_dir(key)
+            if folder.is_dir():
+                files += sorted(path for path in folder.rglob("*.md") if not path.name.startswith("_") and path not in files)
         except _config.ConfigError:
             pass
     runs = cfg.path("qa.runs")
     if runs.is_dir():
         files += sorted(runs.glob("*.md"))
-    files += [Path(x) for x in extra]
+    files += [Path(extra_path) for extra_path in extra]
     scanned = 0
-    for p in files:
-        if not p.is_file():
-            raise _common.InputError(f"--file {p} does not exist")
+    for path in files:
+        if not path.is_file():
+            raise _common.InputError(f"--file {path} does not exist")
         scanned += 1
-        text = p.read_text(encoding="utf-8", errors="replace")
-        rel = cfg.rel(p)
-        for n, line in enumerate(text.splitlines(), 1):
+        text = path.read_text(encoding="utf-8", errors="replace")
+        rel = cfg.rel(path)
+        for var_name, line in enumerate(text.splitlines(), 1):
             for name, val in values.items():
                 if len(val) >= 8 and val in line:
-                    probs.append(f"{rel}:{n}: the value of {name} is written here literally — replace it with ${{{name}}}")
+                    probs.append(f"{rel}:{var_name}: the value of {name} is written here literally — replace it with ${{{name}}}")
             if TOKEN.search(line):
-                probs.append(f"{rel}:{n}: token-shaped text (the value is not printed) — move it to an environment variable")
-        if p.name == ".mcp.json":
+                probs.append(f"{rel}:{var_name}: token-shaped text (the value is not printed) — move it to an environment variable")
+        if path.name == ".mcp.json":
             try:
                 servers = (json.loads(text) or {}).get("mcpServers") or {}
             except ValueError:
                 probs.append(f"{rel}: not valid JSON")
                 servers = {}
-            for sname, s in servers.items():
-                hdrs = (s or {}).get("headers") or {}
-                for h, v in hdrs.items():
-                    if h.lower() in ("authorization", "x-api-key", "api-key") and "${" not in str(v):
-                        probs.append(f"{rel}: server `{sname}` header {h} is a literal value — use a ${{VAR}} reference")
-                for k, v in ((s or {}).get("env") or {}).items():
-                    if re.search(r"token|secret|key|pat|password", k, re.I) and v and "${" not in str(v):
-                        probs.append(f"{rel}: server `{sname}` env {k} is a literal value — use a ${{VAR}} reference")
+            for sname, server in servers.items():
+                hdrs = (server or {}).get("headers") or {}
+                for header, value in hdrs.items():
+                    if header.lower() in ("authorization", "x-api-key", "api-key") and "${" not in str(value):
+                        probs.append(f"{rel}: server `{sname}` header {header} is a literal value — use a ${{VAR}} reference")
+                for var, value in ((server or {}).get("env") or {}).items():
+                    if re.search(r"token|secret|key|pat|password", var, re.I) and value and "${" not in str(value):
+                        probs.append(f"{rel}: server `{sname}` env {var} is a literal value — use a ${{VAR}} reference")
     return probs, {"env_names": names, "env_missing": missing, "files_scanned": scanned}

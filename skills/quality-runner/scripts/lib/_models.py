@@ -14,50 +14,50 @@ TIERS = ("fast", "strong")
 
 
 def roles(cfg) -> dict:
-    return {str(k): str(v) for k, v in (cfg.get("models.roles") or {}).items()}
+    return {str(role): str(model) for role, model in (cfg.get("models.roles") or {}).items()}
 
 
 def tier_model(cfg, value: str) -> tuple[str, str | None]:
-    v = (value or "").strip()
-    if v in TIERS:
-        m = str(cfg.get(f"models.{v}") or "").strip()
-        if not m:
-            raise _config.ConfigError(f"models.{v} is empty")
-        return m, v
-    return v, None
+    text = (value or "").strip()
+    if text in TIERS:
+        model = str(cfg.get(f"models.{text}") or "").strip()
+        if not model:
+            raise _config.ConfigError(f"models.{text} is empty")
+        return model, text
+    return text, None
 
 
 def resolve(cfg, role: str) -> dict:
-    rs = roles(cfg)
-    if role not in rs:
-        raise _config.ConfigError(f"unknown role {role!r} — models.roles has: {', '.join(sorted(rs))}")
-    model, tier = tier_model(cfg, rs[role])
+    known = roles(cfg)
+    if role not in known:
+        raise _config.ConfigError(f"unknown role {role!r} — models.roles has: {', '.join(sorted(known))}")
+    model, tier = tier_model(cfg, known[role])
     effort = str((cfg.get("models.effort") or {}).get(role) or "").strip() or None
     return {"role": role, "model": model, "tier": tier, "effort": effort}
 
 
-def phase(cfg, p: str) -> dict:
-    key = p.upper() if re.fullmatch(r"[Pp][1-6]", p) else None
+def phase(cfg, phase_arg: str) -> dict:
+    key = phase_arg.upper() if re.fullmatch(r"[Pp][1-6]", phase_arg) else None
     if not key:
-        raise _common.UsageError(f"phase expects P1…P6, got {p!r}")
-    v = str((cfg.get("models.phases") or {}).get(key) or "").strip()
-    if not v:
+        raise _common.UsageError(f"phase expects P1…P6, got {phase_arg!r}")
+    value = str((cfg.get("models.phases") or {}).get(key) or "").strip()
+    if not value:
         return {"phase": key, "model": None, "tier": None}
-    model, tier = tier_model(cfg, v)
+    model, tier = tier_model(cfg, value)
     return {"phase": key, "model": model, "tier": tier}
 
 
 def role_of(cfg, subagent_type: str, description: str) -> str | None:
     """The role of a spawn: its agent type (`plugin:name` → name), else a description that starts with `<role>:`."""
-    rs = roles(cfg)
-    t = (subagent_type or "").split(":")[-1].strip()
-    if t in rs:
-        return t
-    m = re.match(r"\s*([a-z][a-z0-9-]*)\s*:", description or "")
-    return m.group(1) if m and m.group(1) in rs else None
+    known = roles(cfg)
+    agent_type = (subagent_type or "").split(":")[-1].strip()
+    if agent_type in known:
+        return agent_type
+    match = re.match(r"\s*([a-z][a-z0-9-]*)\s*:", description or "")
+    return match.group(1) if match and match.group(1) in known else None
 
 
-def same_model(a: str, b: str) -> bool:
+def same_model(first: str, second: str) -> bool:
     """`opus` matches `claude-opus-5-5`; ids compare case-blind."""
-    x, y = (a or "").strip().lower(), (b or "").strip().lower()
-    return bool(x and y) and (x == y or x in y.split("-") or y in x.split("-"))
+    left, right = (first or "").strip().lower(), (second or "").strip().lower()
+    return bool(left and right) and (left == right or left in right.split("-") or right in left.split("-"))

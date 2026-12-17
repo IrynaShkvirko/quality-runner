@@ -41,9 +41,9 @@ class CommandPublisher(Publisher):
 
     def argv(self, fill: dict[str, str]) -> list[str]:
         try:
-            argv = [x.format(**fill) for x in shlex.split(str(self.table.get("command") or ""))]
-        except KeyError as e:
-            raise _config.ConfigError(f"reports.publish {self.name!r}: unknown placeholder {e}") from e
+            argv = [word.format(**fill) for word in shlex.split(str(self.table.get("command") or ""))]
+        except KeyError as error:
+            raise _config.ConfigError(f"reports.publish {self.name!r}: unknown placeholder {error}") from error
         if not argv:
             raise _config.ConfigError(f"reports.publish {self.name!r}: empty command")
         return argv
@@ -55,26 +55,26 @@ class CommandPublisher(Publisher):
         argv = self.argv(fill)
         if dry:
             return {"target": self.name, "command": argv, "dry_run": True}
-        p = subprocess.run(argv, capture_output=True, text=True, timeout=300)
-        if p.returncode != 0:
-            raise _common.InputError(f"publish {self.name!r} failed (exit {p.returncode}): {p.stderr.strip()[-300:]}")
-        urls = [ln.strip() for ln in p.stdout.splitlines() if URL.match(ln.strip())]
+        completed = subprocess.run(argv, capture_output=True, text=True, timeout=300)
+        if completed.returncode != 0:
+            raise _common.InputError(f"publish {self.name!r} failed (exit {completed.returncode}): {completed.stderr.strip()[-300:]}")
+        urls = [line.strip() for line in completed.stdout.splitlines() if URL.match(line.strip())]
         return {"target": self.name, "command": argv[:1], "url": urls[-1] if urls else None}
 
 
-KINDS: dict[str, type[Publisher]] = {c.kind: c for c in (CommandPublisher,)}
+KINDS: dict[str, type[Publisher]] = {cls.kind: cls for cls in (CommandPublisher,)}
 
 
 def target(cfg, name: str) -> Publisher:
-    tables = [t for t in (cfg.get("reports.publish") or []) if isinstance(t, dict)]
-    t = next((x for x in tables if str(x.get("name")) == name), None)
-    if t is None:
+    tables = [table for table in (cfg.get("reports.publish") or []) if isinstance(table, dict)]
+    table = next((entry for entry in tables if str(entry.get("name")) == name), None)
+    if table is None:
         raise _config.ConfigError(f"no [[reports.publish]] target named {name!r} (known: "
-                                  f"{', '.join(str(x.get('name')) for x in tables) or 'none'})")
-    kind = str(t.get("kind") or "command")
+                                  f"{', '.join(str(entry.get('name')) for entry in tables) or 'none'})")
+    kind = str(table.get("kind") or "command")
     if kind not in KINDS:
         raise _config.ConfigError(f"reports.publish {name!r}: kind {kind!r} is not supported "
                                   f"(known: {', '.join(KINDS)})")
-    pub = KINDS[kind](name, t)
+    pub = KINDS[kind](name, table)
     pub.check()
     return pub

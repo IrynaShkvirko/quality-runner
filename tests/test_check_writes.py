@@ -5,7 +5,7 @@ import unittest
 
 from helpers import make_project, run_script
 
-S = "check-writes.py"
+SCRIPT = "check-writes.py"
 GOOD = """# Tracker writes — PROJ-12
 
 ## Duplicate search
@@ -38,19 +38,19 @@ class CheckWrites(unittest.TestCase):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
         self.root = make_project(self.tmp.name, '\n[tracker]\nprefix = "PROJ"\n')
-        self.f = self.root / "qa-work" / "writes" / "PROJ-12.md"
-        self.f.parent.mkdir(parents=True)
+        self.writes_file = self.root / "qa-work" / "writes" / "PROJ-12.md"
+        self.writes_file.parent.mkdir(parents=True)
 
     def run_on(self, text):
-        self.f.write_text(text, encoding="utf-8")
-        return run_script(S, ["--feature", "PROJ-12"], cwd=self.root)
+        self.writes_file.write_text(text, encoding="utf-8")
+        return run_script(SCRIPT, ["--feature", "PROJ-12"], cwd=self.root)
 
     def test_good_file_passes_and_counts(self):
         code, out, err = self.run_on(GOOD)
         self.assertEqual(code, 0, err)
-        r = json.loads(out)
-        self.assertEqual((r["findings"], r["searched"], r["not_searched"], r["new_bugs"], r["filed"],
-                          r["filed_by_human"], r["summary_comment"]), (3, 2, 1, 2, 1, 1, 1))
+        result = json.loads(out)
+        self.assertEqual((result["findings"], result["searched"], result["not_searched"], result["new_bugs"], result["filed"],
+                          result["filed_by_human"], result["summary_comment"]), (3, 2, 1, 2, 1, 1, 1))
 
     def test_query_needs_project_and_window(self):
         code, _, err = self.run_on(GOOD.replace(" AND created >= -180d ORDER BY", " ORDER BY"))
@@ -102,12 +102,12 @@ class CheckWrites(unittest.TestCase):
 
     def test_window_none_and_missing_file(self):
         root2 = make_project(tempfile.mkdtemp(dir=self.tmp.name), '\n[tracker]\nprefix = "PROJ"\ndedup_window = "none"\n')
-        f = root2 / "qa-work" / "writes" / "PROJ-12.md"
-        f.parent.mkdir(parents=True)
-        f.write_text(GOOD.replace(" AND created >= -180d", ""), encoding="utf-8")
-        self.assertEqual(run_script(S, ["--feature", "PROJ-12"], cwd=root2)[0], 0)
-        self.assertEqual(run_script(S, ["--feature", "NOPE-1"], cwd=self.root)[0], 4)
-        self.assertEqual(run_script(S, [], cwd=self.root)[0], 64)
+        path = root2 / "qa-work" / "writes" / "PROJ-12.md"
+        path.parent.mkdir(parents=True)
+        path.write_text(GOOD.replace(" AND created >= -180d", ""), encoding="utf-8")
+        self.assertEqual(run_script(SCRIPT, ["--feature", "PROJ-12"], cwd=root2)[0], 0)
+        self.assertEqual(run_script(SCRIPT, ["--feature", "NOPE-1"], cwd=self.root)[0], 4)
+        self.assertEqual(run_script(SCRIPT, [], cwd=self.root)[0], 64)
 
 
 if __name__ == "__main__":

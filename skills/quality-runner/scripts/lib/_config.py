@@ -228,18 +228,18 @@ NON_TOOL_VALUES = {"none", "human", "manual", "ui-login", "ui-flow", "curl", "mc
 def channel_tool_prefixes(cfg: "Config") -> list[str]:
     """Tool-name prefixes of the browser and device channels: `guards.device_tool_prefixes` plus, per channel, its
     `tool_prefix` when set, else the known prefix of `tool`, else `tool` up to the first `-`."""
-    out = [str(x) for x in (cfg.get("guards.device_tool_prefixes") or [])]
-    for ch in ("web", "mobile"):
-        explicit = cfg.value(f"channels.{ch}.tool_prefix")
-        v = str(cfg.get(f"channels.{ch}.tool") or "").strip().lower()
+    out = [str(prefix) for prefix in (cfg.get("guards.device_tool_prefixes") or [])]
+    for channel in ("web", "mobile"):
+        explicit = cfg.value(f"channels.{channel}.tool_prefix")
+        tool = str(cfg.get(f"channels.{channel}.tool") or "").strip().lower()
         if explicit:
             out.append(explicit)
-        elif v and v not in NON_TOOL_VALUES:
-            out.append(CHANNEL_TOOL_PREFIXES.get(v, v.split("-")[0]))
+        elif tool and tool not in NON_TOOL_VALUES:
+            out.append(CHANNEL_TOOL_PREFIXES.get(tool, tool.split("-")[0]))
     seen = []
-    for p in out:
-        if p and p not in seen:
-            seen.append(p)
+    for prefix in out:
+        if prefix and prefix not in seen:
+            seen.append(prefix)
     return seen
 
 
@@ -252,11 +252,11 @@ class ConfigError(Exception):
     """Config missing, unreadable, or inconsistent. Scripts map it to exit code 3."""
 
 
-def _is_file(p: Path) -> bool:
+def _is_file(path: Path) -> bool:
     """``Path.is_file`` that treats an unreadable path as absent (it raises PermissionError, e.g. for a file in a
     directory without the search bit, such as root-owned folders in /tmp on Linux)."""
     try:
-        return p.is_file()
+        return path.is_file()
     except OSError:
         return False
 
@@ -264,20 +264,20 @@ def _is_file(p: Path) -> bool:
 def find_config(explicit: str | None = None, start: str | os.PathLike | None = None) -> Path:
     """Locate the config file or raise ConfigError saying where it looked."""
     if explicit:
-        p = Path(explicit).expanduser()
-        if not p.is_file():
+        candidate = Path(explicit).expanduser()
+        if not candidate.is_file():
             raise ConfigError(f"--config {explicit}: file does not exist")
-        return p.resolve()
+        return candidate.resolve()
     env = os.environ.get(ENV_VAR)
     if env:
-        p = Path(env).expanduser()
-        if not p.is_file():
+        candidate = Path(env).expanduser()
+        if not candidate.is_file():
             raise ConfigError(f"{ENV_VAR}={env}: file does not exist")
-        return p.resolve()
+        return candidate.resolve()
     here = Path(start or os.getcwd()).resolve()
-    for d in (here, *here.parents):               # the run folder root, then {qa.root}/ (default qa-work)
+    for folder in (here, *here.parents):               # the run folder root, then {qa.root}/ (default qa-work)
         for name in FILE_NAMES:
-            for cand in (d / name, d / DEFAULTS["qa"]["root"] / name):
+            for cand in (folder / name, folder / DEFAULTS["qa"]["root"] / name):
                 if _is_file(cand):
                     return cand
     hit = _scan_down(here)                        # any */quality-runner.toml below the current directory, depth <= 3
@@ -295,22 +295,22 @@ def _scan_down(top: Path, max_depth: int = 3, budget: int = 2000) -> Path | None
     level, seen = [top], 0
     for _ in range(max_depth):
         nxt = []
-        for d in level:
+        for folder in level:
             try:
-                entries = sorted(os.scandir(d), key=lambda e: e.name)
+                entries = sorted(os.scandir(folder), key=lambda entry: entry.name)
             except OSError:
                 continue
-            for e in entries:
-                if not e.is_dir(follow_symlinks=False) or e.name.startswith(".") or e.name in SKIP_DIRS:
+            for entry in entries:
+                if not entry.is_dir(follow_symlinks=False) or entry.name.startswith(".") or entry.name in SKIP_DIRS:
                     continue
                 seen += 1
                 if seen > budget:
                     return None
                 for name in FILE_NAMES:
-                    cand = Path(e.path) / name
+                    cand = Path(entry.path) / name
                     if _is_file(cand):
                         return cand
-                nxt.append(e.path)
+                nxt.append(entry.path)
         level = nxt
     return None
 
@@ -320,8 +320,8 @@ SKIP_DIRS = {"node_modules", "__pycache__", "Library", "venv", ".venv", "dist", 
 
 def _merge(base: dict, over: dict) -> dict:
     out = dict(base)
-    for k, v in over.items():
-        out[k] = _merge(out[k], v) if isinstance(v, dict) and isinstance(out.get(k), dict) else v
+    for key, value in over.items():
+        out[key] = _merge(out[key], value) if isinstance(value, dict) and isinstance(out.get(key), dict) else value
     return out
 
 
@@ -346,17 +346,17 @@ class Config:
         return self._expand(cur)
 
     def require(self, key: str):
-        v = self.get(key)
-        if v in (None, "", "none"):
+        value = self.get(key)
+        if value in (None, "", "none"):
             raise ConfigError(f"config key {key} is required here but is unset or 'none' (file: {self.file})")
-        return v
+        return value
 
     def no_ui_findings(self) -> str:
         """``qa.no_ui_findings``, validated: an unknown value is a config error (exit 3), never a silent default."""
-        v = self.get("qa.no_ui_findings")
-        if v not in NO_UI_VALUES:
-            raise ConfigError(f"qa.no_ui_findings = {v!r}: expected one of {', '.join(NO_UI_VALUES)} (file: {self.file})")
-        return v
+        value = self.get("qa.no_ui_findings")
+        if value not in NO_UI_VALUES:
+            raise ConfigError(f"qa.no_ui_findings = {value!r}: expected one of {', '.join(NO_UI_VALUES)} (file: {self.file})")
+        return value
 
     def is_none(self, key: str) -> bool:
         return self.get(key) in (None, "", "none")
@@ -367,15 +367,15 @@ class Config:
     def value(self, key: str, default=None, unset: tuple[str, ...] = ()):
         """The key's value, or `default` when it is unset: missing, empty, `none` (any case), a template placeholder
         `{…}`, or one of `unset` (e.g. ("human",) where a person stands in). Strings come back stripped."""
-        v = self.get(key)
-        if v is None:
+        raw = self.get(key)
+        if raw is None:
             return default
-        if isinstance(v, str):
-            s = v.strip()
-            if s.lower() in self.UNSET or s.lower() in unset or (s.startswith("{") and s.endswith("}")):
+        if isinstance(raw, str):
+            text = raw.strip()
+            if text.lower() in self.UNSET or text.lower() in unset or (text.startswith("{") and text.endswith("}")):
                 return default
-            return s
-        return v
+            return text
+        return raw
 
     def is_set(self, key: str, unset: tuple[str, ...] = ()) -> bool:
         return self.value(key, unset=unset) is not None
@@ -399,65 +399,65 @@ class Config:
     def channel_prefixes(self) -> list[str]:
         return channel_tool_prefixes(self)
 
-    def _expand(self, v):
-        if isinstance(v, str):
+    def _expand(self, value):
+        if isinstance(value, str):
             root = str(self.data["qa"].get("root", "qa-work")).rstrip("/")
-            return v.replace("<root>", root).replace("{root}", root)
-        if isinstance(v, list):
-            return [self._expand(x) for x in v]
-        if isinstance(v, dict):
-            return {k: self._expand(x) for k, x in v.items()}
-        return v
+            return value.replace("<root>", root).replace("{root}", root)
+        if isinstance(value, list):
+            return [self._expand(item) for item in value]
+        if isinstance(value, dict):
+            return {key: self._expand(item) for key, item in value.items()}
+        return value
 
     # -- paths ----------------------------------------------------------------------------------
     def abs(self, rel: str | os.PathLike) -> Path:
-        p = Path(rel).expanduser()
-        return p if p.is_absolute() else (self.root / p)
+        path = Path(rel).expanduser()
+        return path if path.is_absolute() else (self.root / path)
 
     def path(self, key: str, **fields) -> Path:
         """Absolute path for a path-valued key, placeholders filled from ``fields``."""
         return self.abs(self.fmt(key, **fields))
 
     def fmt(self, key: str, **fields) -> str:
-        v = self.require(key)
+        template = self.require(key)
         try:
-            return str(v).format(**fields)
-        except KeyError as e:
-            raise ConfigError(f"{key} = {v!r} needs placeholder {e} (given: {sorted(fields)})") from e
+            return str(template).format(**fields)
+        except KeyError as error:
+            raise ConfigError(f"{key} = {template!r} needs placeholder {error} (given: {sorted(fields)})") from error
 
     def base_dir(self, key: str) -> Path:
         """Directory part of a pattern up to its first placeholder: ``test-cases/{module}/x`` -> ``test-cases``."""
-        v = str(self.require(key))
-        head = v.split("{", 1)[0]
-        head = head if head.endswith("/") or "{" not in v else head.rsplit("/", 1)[0] + "/"
+        folder = str(self.require(key))
+        head = folder.split("{", 1)[0]
+        head = head if head.endswith("/") or "{" not in folder else head.rsplit("/", 1)[0] + "/"
         return self.abs(head.rstrip("/") or ".")
 
-    def rel(self, p: str | os.PathLike) -> str:
+    def rel(self, path: str | os.PathLike) -> str:
         """Project-relative display path (falls back to the given path)."""
         try:
-            return str(Path(p).resolve().relative_to(self.root.resolve()))
+            return str(Path(path).resolve().relative_to(self.root.resolve()))
         except ValueError:
-            return str(p)
+            return str(path)
 
     def modules(self) -> list[str]:
         """``qa.modules``: inline list, or a path to a file with one module per line, or empty."""
-        v = self.data["qa"].get("modules")
-        if isinstance(v, list):
-            return [str(x) for x in v]
-        if not v or v == "none":
+        setting = self.data["qa"].get("modules")
+        if isinstance(setting, list):
+            return [str(module) for module in setting]
+        if not setting or setting == "none":
             return []
-        p = self.abs(self._expand(v))
-        if p.is_file():
-            return [l.strip().lstrip("-* ").strip() for l in p.read_text(encoding="utf-8").splitlines()
-                    if l.strip() and not l.lstrip().startswith("#")]
-        raise ConfigError(f"qa.modules = {v!r}: not a list and not an existing file")
+        list_file = self.abs(self._expand(setting))
+        if list_file.is_file():
+            return [line.strip().lstrip("-* ").strip() for line in list_file.read_text(encoding="utf-8").splitlines()
+                    if line.strip() and not line.lstrip().startswith("#")]
+        raise ConfigError(f"qa.modules = {setting!r}: not a list and not an existing file")
 
     def state_dir(self, key: str, default_leaf: str) -> Path:
-        v = self.get(key)
-        if v in (None, "", "none"):
+        folder = self.get(key)
+        if folder in (None, "", "none"):
             import _paths
             return _paths.state(default_leaf)
-        return self.abs(v)
+        return self.abs(folder)
 
 
 def load(explicit: str | None = None, start: str | os.PathLike | None = None) -> Config:
@@ -466,10 +466,10 @@ def load(explicit: str | None = None, start: str | os.PathLike | None = None) ->
         raise ConfigError(_pyguard.message())
     import tomllib
     try:
-        with open(path, "rb") as f:
-            data = tomllib.load(f)
-    except (OSError, tomllib.TOMLDecodeError) as e:
-        raise ConfigError(f"{path}: cannot parse ({e})") from e
+        with open(path, "rb") as handle:
+            data = tomllib.load(handle)
+    except (OSError, tomllib.TOMLDecodeError) as error:
+        raise ConfigError(f"{path}: cannot parse ({error})") from error
     return Config(data, path)
 
 
@@ -482,15 +482,15 @@ _PHASE_NAMES = {"P1": "discovery", "P2": "business-rules", "P3": "test-cases", "
                 "P5": "live-verification", "P6": "triage"}
 
 
-def phase_name(p: str) -> str:
-    return _PHASE_NAMES.get(p, p)
+def phase_name(phase: str) -> str:
+    return _PHASE_NAMES.get(phase, phase)
 
 
 if __name__ == "__main__":      # tiny debugging aid: print the resolved config
     import json
     try:
-        c = load(sys.argv[1] if len(sys.argv) > 1 else None)
-    except ConfigError as e:
-        print(f"_config: {e}", file=sys.stderr)
+        config = load(sys.argv[1] if len(sys.argv) > 1 else None)
+    except ConfigError as error:
+        print(f"_config: {error}", file=sys.stderr)
         sys.exit(3)
-    print(json.dumps({"file": str(c.file), "root": str(c.root), "data": c.data}, indent=1, default=str))
+    print(json.dumps({"file": str(config.file), "root": str(config.root), "data": config.data}, indent=1, default=str))

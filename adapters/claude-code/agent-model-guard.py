@@ -32,14 +32,14 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-import _claude as C  # noqa: E402
+import _claude  # noqa: E402
 
-C.use_scripts_on_path()
+_claude.use_scripts_on_path()
 import _pyguard  # noqa: E402
 
 _pyguard.defer()   # a hook: outside a quality-runner project it stays silent on any Python; checked in main()
 import _common  # noqa: E402
-import normalize as N  # noqa: E402
+import normalize  # noqa: E402
 
 GATE = "agent-model-guard"
 HINT = ("pass `model` in the call (matrix 'action type -> model / effort' - SKILL.md section 'Model and effort per "
@@ -50,10 +50,10 @@ def project_root(payload: dict):
     for base in (os.environ.get("CLAUDE_PROJECT_DIR"), payload.get("cwd"), os.getcwd()):
         if not base:
             continue
-        p = Path(base).resolve()
-        for d in (p, *p.parents):
-            if (d / ".claude" / "agents").is_dir():
-                return d
+        base_path = Path(base).resolve()
+        for folder in (base_path, *base_path.parents):
+            if (folder / ".claude" / "agents").is_dir():
+                return folder
     return None
 
 
@@ -68,10 +68,10 @@ def frontmatter(text: str):
     head = text[4:].split("\n---", 1)[0]
     try:
         import yaml
-        d = yaml.safe_load(head)
-        if not isinstance(d, dict):
+        data = yaml.safe_load(head)
+        if not isinstance(data, dict):
             return False, None
-        return True, (str(d["model"]).strip() or None) if d.get("model") else None
+        return True, (str(data["model"]).strip() or None) if data.get("model") else None
     except ImportError:
         pass
     except Exception:  # noqa: BLE001
@@ -84,20 +84,20 @@ def frontmatter(text: str):
             continue
         if ": " in val or val.endswith(":"):
             return False, None
-    m = re.search(r"^model:\s*(\S+)", head, re.M)
-    return True, m.group(1) if m else None
+    match = re.search(r"^model:\s*(\S+)", head, re.M)
+    return True, match.group(1) if match else None
 
 
 def def_model(agent_type: str, roots: list):
     """Model from the agent definition: found by `name:` (how Claude Code registers), else by file name; the first
     hit decides (project beats user). Returns (path or None, readable?, model)."""
-    for r in roots:
-        fs = sorted(r.glob("*.md")) if r.is_dir() else []
-        named = [f for f in fs if re.search(rf"^name:\s*['\"]?{re.escape(agent_type)}['\"]?\s*$",
-                                            f.read_text(encoding="utf-8").replace("\r\n", "\n").split("\n---", 1)[0],
+    for root in roots:
+        agent_files = sorted(root.glob("*.md")) if root.is_dir() else []
+        named = [agent_file for agent_file in agent_files if re.search(rf"^name:\s*['\"]?{re.escape(agent_type)}['\"]?\s*$",
+                                            agent_file.read_text(encoding="utf-8").replace("\r\n", "\n").split("\n---", 1)[0],
                                             re.M)]
-        for f in named or [f for f in fs if f.stem == agent_type]:
-            return (f, *frontmatter(f.read_text(encoding="utf-8")))
+        for agent_file in named or [agent_file for agent_file in agent_files if agent_file.stem == agent_type]:
+            return (agent_file, *frontmatter(agent_file.read_text(encoding="utf-8")))
     return None, True, None
 
 
@@ -114,30 +114,30 @@ def decide(payload: dict, roots: list, plugin_agents: Path | None = None):
     if payload.get("tool_name") not in ("Agent", "Task"):
         return None
     inp = payload.get("tool_input") or {}
-    t = inp.get("subagent_type") or "general-purpose"
-    if t == "fork" or str(inp.get("model") or "").strip():
+    agent_type = inp.get("subagent_type") or "general-purpose"
+    if agent_type == "fork" or str(inp.get("model") or "").strip():
         return None
-    if ":" in t:                       # plugin agent `plugin:name`
-        name = t.split(":")[-1]
-        f, ok, model = def_model(name, [plugin_agents]) if plugin_agents else (None, True, None)
-        if f and not ok:
-            return (f"{GATE}: the definition `{f}` does not read as YAML (usually a `: ` in the description) - Claude "
+    if ":" in agent_type:                       # plugin agent `plugin:name`
+        name = agent_type.split(":")[-1]
+        agent_file, ok, model = def_model(name, [plugin_agents]) if plugin_agents else (None, True, None)
+        if agent_file and not ok:
+            return (f"{GATE}: the definition `{agent_file}` does not read as YAML (usually a `: ` in the description) - Claude "
                     f"Code drops it silently. Fix the front matter or {HINT}.")
         if model:
             return None
-        return f"{GATE}: plugin agent `{t}` without an explicit model - the harness will decide it. {HINT}."
-    f, ok, model = def_model(t, roots)
-    if f and not ok:
-        return (f"{GATE}: the definition `{f}` does not read as YAML (usually a `: ` in the description) - Claude Code "
-                f"drops it silently and `{t}` goes to the built-in agent or the default model. Fix the front matter or "
+        return f"{GATE}: plugin agent `{agent_type}` without an explicit model - the harness will decide it. {HINT}."
+    agent_file, ok, model = def_model(agent_type, roots)
+    if agent_file and not ok:
+        return (f"{GATE}: the definition `{agent_file}` does not read as YAML (usually a `: ` in the description) - Claude Code "
+                f"drops it silently and `{agent_type}` goes to the built-in agent or the default model. Fix the front matter or "
                 f"{HINT}.")
     started = session_start(payload)
-    if model and f and started and f.stat().st_mtime > started:
-        return (f"{GATE}: the definition `{f}` changed after the session started - the harness still works with the "
-                f"old one (for `{t}` - the built-in agent or the default model). {HINT}.")
+    if model and agent_file and started and agent_file.stat().st_mtime > started:
+        return (f"{GATE}: the definition `{agent_file}` changed after the session started - the harness still works with the "
+                f"old one (for `{agent_type}` - the built-in agent or the default model). {HINT}.")
     if model:
         return None
-    return (f"{GATE}: sub-agent `{t}` without an explicit model - the harness will decide it, and the same type here "
+    return (f"{GATE}: sub-agent `{agent_type}` without an explicit model - the harness will decide it, and the same type here "
             f"got a small and the largest model alike. {HINT}.")
 
 
@@ -147,39 +147,39 @@ def model_mismatch(payload: dict, cfg, roots: list, plugin_agents: Path | None =
     not the package's roles and are left to `decide`."""
     if payload.get("tool_name") not in ("Agent", "Task"):
         return None
-    import _models as MD
+    import _models
     inp = payload.get("tool_input") or {}
-    t = inp.get("subagent_type") or "general-purpose"
-    if t == "fork":
+    agent_type = inp.get("subagent_type") or "general-purpose"
+    if agent_type == "fork":
         return None
-    role = MD.role_of(cfg, t, str(inp.get("description") or ""))
+    role = _models.role_of(cfg, agent_type, str(inp.get("description") or ""))
     if not role:
         return None
-    want = MD.resolve(cfg, role)["model"]
+    want = _models.resolve(cfg, role)["model"]
     if want == "inherit":
         return None
     given = str(inp.get("model") or "").strip()
     if not given:
-        search = [plugin_agents] if ":" in t and plugin_agents else roots
-        _, _, given = def_model(t.split(":")[-1], search)
+        search = [plugin_agents] if ":" in agent_type and plugin_agents else roots
+        _, _, given = def_model(agent_type.split(":")[-1], search)
         given = given or ""
-    if given and not MD.same_model(given, want):
+    if given and not _models.same_model(given, want):
         return (f"{GATE}: role `{role}` is configured as `{want}` (models.roles in quality-runner.toml), but this spawn "
                 f"uses `{given}` - pass model=\"{want}\" (python3 scripts/run/models.py resolve {role}).")
     return None
 
 
 def roots_for(payload: dict) -> list:
-    pr = project_root(payload)
-    rs = [pr / ".claude" / "agents"] if pr else []
-    return rs + [Path.home() / ".claude" / "agents"]
+    project = project_root(payload)
+    roots = [project / ".claude" / "agents"] if project else []
+    return roots + [Path.home() / ".claude" / "agents"]
 
 
 def main(argv: list[str]) -> int:
     cfg_arg, argv = _common.split_config_arg(argv)
-    ap = _common.make_parser("agent-model-guard.py", __doc__, "agent-model-guard.py hook [--config FILE]")
-    ap.add_argument("mode", choices=["hook"], help="hook: PreToolUse payload on stdin")
-    ap.parse_args(argv)
+    parser = _common.make_parser("agent-model-guard.py", __doc__, "agent-model-guard.py hook [--config FILE]")
+    parser.add_argument("mode", choices=["hook"], help="hook: PreToolUse payload on stdin")
+    parser.parse_args(argv)
     try:
         payload = json.loads(sys.stdin.read())
         assert isinstance(payload, dict)
@@ -187,16 +187,16 @@ def main(argv: list[str]) -> int:
         print(f"{GATE}: stdin is not a JSON hook payload", file=sys.stderr)
         return _common.EXIT_ERROR
     cwd = payload.get("cwd") or os.getcwd()
-    if not cfg_arg and not N.has_quality_runner(cwd):
+    if not cfg_arg and not normalize.has_quality_runner(cwd):
         return 0
     if not _pyguard.ok():
-        return C.old_python_answer(payload.get("session_id"))
+        return _claude.old_python_answer(payload.get("session_id"))
     import _config
     cfg = _config.load_for_dir(cfg_arg, cwd)       # an invalid config is loud (exit 3)
     if str(cfg.get("guards.require_agent_model", "no")).strip().lower() != "yes":
         return 0                                   # optional rule: off unless the project asks for it
-    why = (model_mismatch(payload, cfg, roots_for(payload), C.plugin_root() / "agents")
-           or decide(payload, roots_for(payload), C.plugin_root() / "agents"))
+    why = (model_mismatch(payload, cfg, roots_for(payload), _claude.plugin_root() / "agents")
+           or decide(payload, roots_for(payload), _claude.plugin_root() / "agents"))
     if why:
         print(json.dumps({"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny",
                                                  "permissionDecisionReason": why}}, ensure_ascii=False))

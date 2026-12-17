@@ -40,49 +40,49 @@ MAP_HEADS = ("| Who | Reads from the note",)
 ALIASES: dict[str, str] = {}
 
 
-def norm(s):
-    s = re.sub(r"[*`_«»\"']", "", s)
-    s = re.sub(r"[^\w\s./§()-]", "", s)          # emoji and symbols
-    return re.sub(r"\s+", " ", s).strip().lower()
+def norm(text):
+    text = re.sub(r"[*`_«»\"']", "", text)
+    text = re.sub(r"[^\w\s./§()-]", "", text)          # emoji and symbols
+    return re.sub(r"\s+", " ", text).strip().lower()
 
 
 def headings(lines):
     """[[level, section number|None, title, start, end]] — 1-based lines, end inclusive."""
-    hs, fence = [], False
+    heads, fence = [], False
     for i, line in enumerate(lines, 1):
         if line.startswith("```"):
             fence = not fence
-        m = None if fence else HEAD.match(line)
-        if m:
-            lvl = len(m.group(1))
-            num = re.match(r"(\d)\.\s", m.group(2)) if lvl == 2 else None
-            hs.append([lvl, int(num.group(1)) if num else None, m.group(2), i, len(lines)])
+        heading_match = None if fence else HEAD.match(line)
+        if heading_match:
+            lvl = len(heading_match.group(1))
+            num = re.match(r"(\d)\.\s", heading_match.group(2)) if lvl == 2 else None
+            heads.append([lvl, int(num.group(1)) if num else None, heading_match.group(2), i, len(lines)])
     # A numbered section `## N.` runs to the next NUMBERED one: in older notes the decision list, the purpose and the
     # rules sit under un-numbered `##` inside section 3 — without this, section 3 would stop after a few lines and
     # hundreds of lines of rules would drop out silently.
-    for k, h in enumerate(hs):
-        for nxt in hs[k + 1:]:
-            if nxt[0] < h[0] or (nxt[0] == h[0] and (nxt[1] is not None or h[1] is None)):
-                h[4] = nxt[3] - 1
+    for index, head in enumerate(heads):
+        for nxt in heads[index + 1:]:
+            if nxt[0] < head[0] or (nxt[0] == head[0] and (nxt[1] is not None or head[1] is None)):
+                head[4] = nxt[3] - 1
                 break
-    return hs
+    return heads
 
 
-def match(hs, key):
-    k = key.lstrip("§").strip()
-    if k.isdigit():
-        return [h for h in hs if h[0] == 2 and h[1] == int(k)]
-    nk = norm(k)
-    body = lambda t: norm(re.sub(r"^\d+(?:\.\d+)*[a-z]?\.?\s+", "", t))   # `3.`, `3.1`, `7a.`
-    return [h for h in hs if body(h[2]).startswith(nk)]
+def match(heads, key):
+    wanted = key.lstrip("§").strip()
+    if wanted.isdigit():
+        return [head for head in heads if head[0] == 2 and head[1] == int(wanted)]
+    wanted_norm = norm(wanted)
+    body = lambda title: norm(re.sub(r"^\d+(?:\.\d+)*[a-z]?\.?\s+", "", title))   # `3.`, `3.1`, `7a.`
+    return [head for head in heads if body(head[2]).startswith(wanted_norm)]
 
 
 def phase_arg(phase: str) -> str:
     """`P5`/`p5`/`5` -> `p5`."""
-    p = phase.strip()
-    if re.fullmatch(r"[1-6]", p):
-        p = "P" + p
-    return p.lower()
+    phase_text = phase.strip()
+    if re.fullmatch(r"[1-6]", phase_text):
+        phase_text = "P" + phase_text
+    return phase_text.lower()
 
 
 def phase_keys(phase):
@@ -92,40 +92,40 @@ def phase_keys(phase):
         text = SKILL.read_text(encoding="utf-8")
     except OSError:
         return None, f"{SKILL} does not exist (the phase map lives in the skill's SKILL.md)"
-    head = next((h for h in MAP_HEADS if h in text), None)
+    head = next((heading for heading in MAP_HEADS if heading in text), None)
     if head is None:
         return None, "SKILL.md has no table with the head `| Who | Reads from the note`"
     rows = re.findall(r"^\|\s*([^|]+?)\s*\|\s*([^|]*`[^|]*)\|", text.split(head, 1)[-1], re.M)
-    p = phase_arg(phase)
-    wants = {p} | {a for k, a in ALIASES.items() if p == k} | {k for k, a in ALIASES.items() if p == a}
+    phase_label = phase_arg(phase)
+    wants = {phase_label} | {alias_to for alias_from, alias_to in ALIASES.items() if phase_label == alias_from} | {alias_from for alias_from, alias_to in ALIASES.items() if phase_label == alias_to}
     for who, cell in rows:
-        w = who.strip().lower()
-        if any(w == want or re.match(re.escape(want) + r"(?![\d.])", w) for want in wants):
+        who_lower = who.strip().lower()
+        if any(who_lower == want or re.match(re.escape(want) + r"(?![\d.])", who_lower) for want in wants):
             return re.findall(r"`([^`]+)`", cell.split("(")[0]), None       # in parentheses — explanation, not keys
     return None, f"the note-reading map has no row for {phase!r}"
 
 
-def out(s=""):
-    print(s)
+def out(text=""):
+    print(text)
 
 
 def main(argv):
     _, argv = _common.split_config_arg(argv)
-    ap = _common.make_parser("note-section.py", __doc__, "note-section.py NOTE [--toc | KEY... | --phase P3] [--ranges]")
+    parser = _common.make_parser("note-section.py", __doc__, "note-section.py NOTE [--toc | KEY... | --phase P3] [--ranges]")
     if not argv or argv[0] in ("-h", "--help"):
-        ap.print_help()
+        parser.print_help()
         return 0 if argv else _common.EXIT_USAGE
     path, rest = argv[0], argv[1:]
     if path.startswith("-"):
         raise _common.UsageError(f"first argument must be the note file, got {path!r}")
     ranges = "--ranges" in rest
-    rest = [x for x in rest if x != "--ranges"]
+    rest = [other for other in rest if other != "--ranges"]
     lines = _common.read_text(path, "note").split("\n")
-    hs = headings(lines)
+    heads = headings(lines)
     if not rest or rest == ["--toc"]:
         out(f"contents: {path} · {len(lines)} lines · `##`/`###` headings (outside code blocks)")
-        for lvl, _, title, s, e in hs:
-            out(f"{'  ' if lvl == 3 else ''}{s:>5}-{e:<5} {e - s + 1:>4} lines  {title[:90]}")
+        for lvl, _, title, start, end in heads:
+            out(f"{'  ' if lvl == 3 else ''}{start:>5}-{end:<5} {end - start + 1:>4} lines  {title[:90]}")
         return 0
     if rest[0] == "--phase":
         if len(rest) < 2:
@@ -137,7 +137,7 @@ def main(argv):
     else:
         keys = rest
     shown, missing = [], []
-    first = hs[0][3] if hs else len(lines) + 1
+    first = heads[0][3] if heads else len(lines) + 1
     if rest[0] == "--phase" and first > 1:
         # The header (dates, status, run, link to the web note for mobile) is short and every phase needs it.
         if ranges:
@@ -146,28 +146,28 @@ def main(argv):
             out(f"-- {path} · header · lines 1-{first - 1}")
             out("\n".join(lines[:first - 1]).rstrip("\n"))
     for key in keys:
-        found = match(hs, key)
+        found = match(heads, key)
         if not found:
             missing.append(key)
-        for h in found:
-            if not any(s <= h[3] and h[4] <= e for _, _, _, s, e in shown):
-                shown = [x for x in shown if not (h[3] <= x[3] and x[4] <= h[4])] + [h]
-    for _lvl, _num, title, s, e in sorted(shown, key=lambda h: h[3]):
+        for head in found:
+            if not any(start <= head[3] and head[4] <= end for _, _, _, start, end in shown):
+                shown = [other for other in shown if not (head[3] <= other[3] and other[4] <= head[4])] + [head]
+    for _lvl, _num, title, start, end in sorted(shown, key=lambda head: head[3]):
         if ranges:
-            out(f"Read {path} offset={s} limit={e - s + 1}   # {title[:70]}")
+            out(f"Read {path} offset={start} limit={end - start + 1}   # {title[:70]}")
             continue
-        out(f"-- {path} · {title[:80]} · lines {s}-{e} ({e - s + 1})")
-        out("\n".join(lines[s - 1:e]).rstrip("\n"))
-    tops = [h for h in hs if h[0] == 2 and h[1]]
+        out(f"-- {path} · {title[:80]} · lines {start}-{end} ({end - start + 1})")
+        out("\n".join(lines[start - 1:end]).rstrip("\n"))
+    tops = [head for head in heads if head[0] == 2 and head[1]]
     left, part = [], []
-    for h in tops:
-        got = sum(min(e, h[4]) - max(s, h[3]) + 1 for _, _, _, s, e in shown if s <= h[4] and h[3] <= e)
+    for head in tops:
+        got = sum(min(end, head[4]) - max(start, head[3]) + 1 for _, _, _, start, end in shown if start <= head[4] and head[3] <= end)
         if got == 0:
-            left.append(f"§{h[1]} ({h[4] - h[3] + 1} lines)")
-        elif got < h[4] - h[3] + 1:
-            part.append(f"§{h[1]} ({got} of {h[4] - h[3] + 1} lines)")
+            left.append(f"§{head[1]} ({head[4] - head[3] + 1} lines)")
+        elif got < head[4] - head[3] + 1:
+            part.append(f"§{head[1]} ({got} of {head[4] - head[3] + 1} lines)")
     if left or part:
-        out("-- not printed (present in the note): " + " · ".join(left + [f"partly {p}" for p in part]))
+        out("-- not printed (present in the note): " + " · ".join(left + [f"partly {part_title}" for part_title in part]))
     if missing:
         out("-- not in the note: " + " · ".join(missing))
     if not shown:

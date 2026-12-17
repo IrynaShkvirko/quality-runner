@@ -23,53 +23,53 @@ def key_regex(cfg) -> re.Pattern:
         return re.compile(str(pat))
     prefix = cfg.value("tracker.prefix")
     if prefix:
-        p = prefix.rstrip("-")
-        return re.compile(rf"(?<![A-Za-z0-9]){re.escape(p)}-?\d+(?!\d)")
+        stem = prefix.rstrip("-")
+        return re.compile(rf"(?<![A-Za-z0-9]){re.escape(stem)}-?\d+(?!\d)")
     return re.compile(rf"(?<![A-Za-z0-9]){GENERIC_KEY}(?!\d)")
 
 
 def remote_slug(url: str) -> str:
     """`git@host:owner/repo.git`, `https://host/owner/repo` -> `owner/repo` (lower case)."""
-    parts = [x for x in re.split(r"[/:]", re.sub(r"\.git$", "", url.strip().rstrip("/"))) if x]
+    parts = [part for part in re.split(r"[/:]", re.sub(r"\.git$", "", url.strip().rstrip("/"))) if part]
     return "/".join(parts[-2:]).lower() if len(parts) >= 2 else ""
 
 
 def local_repos(cfg, owner: str, repo: str) -> list[str]:
     want = f"{owner}/{repo}".lower()
     out = []
-    for r in cfg.get("repos.list") or []:
-        if not isinstance(r, dict) or not r.get("name"):
+    for repo_row in cfg.get("repos.list") or []:
+        if not isinstance(repo_row, dict) or not repo_row.get("name"):
             continue
-        path = cfg.abs(str(r.get("path") or r["name"]))
+        path = cfg.abs(str(repo_row.get("path") or repo_row["name"]))
         try:
-            p = subprocess.run(["git", "-C", str(path), "remote", "-v"], capture_output=True, text=True, timeout=30)
+            remotes = subprocess.run(["git", "-C", str(path), "remote", "-v"], capture_output=True, text=True, timeout=30)
         except (OSError, subprocess.TimeoutExpired):
             continue
-        if any(remote_slug(ln.split()[1]) == want for ln in p.stdout.splitlines() if len(ln.split()) >= 2):
-            out.append(str(r["name"]))
+        if any(remote_slug(remote_line.split()[1]) == want for remote_line in remotes.stdout.splitlines() if len(remote_line.split()) >= 2):
+            out.append(str(repo_row["name"]))
     return out
 
 
 def parse(cfg, arg: str) -> dict:
-    a = arg.strip()
-    m = PR_URL.match(a) or PR_SHORT.match(a)
-    if m:
-        d = m.groupdict()
-        repo = d["repo"].removesuffix(".git")
-        return {"kind": "pr", "host": d.get("host") or "github.com", "owner": d["owner"], "repo": repo,
-                "number": int(d["number"]), "ref": f"{d['owner']}/{repo}#{d['number']}",
-                "fallback_feature": f"{repo}-pr{d['number']}", "local_repos": local_repos(cfg, d["owner"], repo)}
-    if key_regex(cfg).fullmatch(a):
-        return {"kind": "ticket", "ticket": a}
-    return {"kind": "name", "name": a}
+    text = arg.strip()
+    match = PR_URL.match(text) or PR_SHORT.match(text)
+    if match:
+        groups = match.groupdict()
+        repo = groups["repo"].removesuffix(".git")
+        return {"kind": "pr", "host": groups.get("host") or "github.com", "owner": groups["owner"], "repo": repo,
+                "number": int(groups["number"]), "ref": f"{groups['owner']}/{repo}#{groups['number']}",
+                "fallback_feature": f"{repo}-pr{groups['number']}", "local_repos": local_repos(cfg, groups["owner"], repo)}
+    if key_regex(cfg).fullmatch(text):
+        return {"kind": "ticket", "ticket": text}
+    return {"kind": "name", "name": text}
 
 
 def tickets(cfg, texts: list[str]) -> list[str]:
-    rx = key_regex(cfg)
+    pattern = key_regex(cfg)
     seen = []
-    for t in texts:
-        for m in rx.finditer(t or ""):
-            k = m.group(0)
-            if k not in seen:
-                seen.append(k)
+    for text in texts:
+        for match in pattern.finditer(text or ""):
+            key = match.group(0)
+            if key not in seen:
+                seen.append(key)
     return seen

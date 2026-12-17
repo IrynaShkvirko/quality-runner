@@ -20,15 +20,15 @@ def cases(lines):
             fence = not fence
         if not fence and ANY_HEAD.match(line):
             heads.append(i)
-    for k, i in enumerate(heads):
-        m = HEAD.match(lines[i])
-        if not m:
+    for index, i in enumerate(heads):
+        match = HEAD.match(lines[i])
+        if not match:
             continue
-        lvl = len(m.group(1))
+        lvl = len(match.group(1))
         end = len(lines)
-        for j in heads[k + 1:]:
-            if len(ANY_HEAD.match(lines[j]).group(1)) <= lvl or HEAD.match(lines[j]):
-                end = j
+        for next_head in heads[index + 1:]:
+            if len(ANY_HEAD.match(lines[next_head]).group(1)) <= lvl or HEAD.match(lines[next_head]):
+                end = next_head
                 break
-        out.append((m.group(2), m.group(3).strip(), i, end))
+        out.append((match.group(2), match.group(3).strip(), i, end))
     return out

@@ -8,7 +8,7 @@ call is kept: no arguments, no paths, no output. `denied` = the call never ran (
 `failed` = it ran and returned an error.
 
   program(command)            the program of a shell command: `git`, `docker`, `python3 api-call.py`
-  add(tally, key, error=False, denied=False, ms=None)
+  add(tally, key, error=False, denied=False, elapsed_ms=None)
   merge(a, b)                 a += b
   split(key) -> (tool, mcp_server, program)
   collect(evs, phase_of) -> [{"phase", "actor", "key", "calls", "failed", "denied", "ms", "max_ms"}]
@@ -22,7 +22,7 @@ import os
 import re
 import shlex
 
-N, FAILED, DENIED, MS, MAX = range(5)
+CALLS, FAILED, DENIED, TOTAL_MS, MAX = range(5)
 
 # `cd x && FOO=1 sudo env BAR=2 python3 -W ignore scripts/run/api-call.py …` -> `python3 api-call.py`
 _ASSIGN = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*=")
@@ -35,12 +35,12 @@ def program(command: str) -> str:
     Arguments are dropped: only a name goes into the events."""
     cmd = (command or "").strip()
     seg = re.split(r"\s*(?:&&|\|\||;|\n)\s*", cmd)
-    seg = [s for s in seg if s and not re.match(r"^(cd|pushd|export|set|source|\.)\b", s)] or [cmd]
+    seg = [segment for segment in seg if segment and not re.match(r"^(cd|pushd|export|set|source|\.)\b", segment)] or [cmd]
     try:
         words = shlex.split(seg[0], posix=True)
     except ValueError:
         words = seg[0].split()
-    words = [w for w in words if not _ASSIGN.match(w)]
+    words = [word for word in words if not _ASSIGN.match(word)]
     while words and words[0] in _WRAPPERS:
         words = words[1:]
         while words and (words[0].startswith("-") or re.fullmatch(r"\d+[smh]?", words[0])):
@@ -50,13 +50,13 @@ def program(command: str) -> str:
     prog = os.path.basename(words[0])
     if _INTERPRETERS.match(prog):
         rest, skip = [], False
-        for w in words[1:]:
+        for word in words[1:]:
             if skip:
                 skip = False
-            elif w in ("-W", "-X", "--import", "-r", "--require"):
+            elif word in ("-W", "-X", "--import", "-r", "--require"):
                 skip = True                      # an option that takes a value
-            elif not w.startswith("-"):
-                rest.append(w)
+            elif not word.startswith("-"):
+                rest.append(word)
         if prog.startswith("python") and "-m" in words[1:]:
             i = words.index("-m")
             return f"{prog} -m {words[i + 1]}" if i + 1 < len(words) else prog
@@ -71,32 +71,32 @@ def key_of(name: str, command: str | None = None) -> str:
     return f"{name}|{program(command or '')}" if name == "Bash" and command is not None else name
 
 
-def add(tally: dict, key: str, error: bool = False, denied: bool = False, ms=None) -> None:
+def add(tally: dict, key: str, error: bool = False, denied: bool = False, elapsed_ms=None) -> None:
     row = tally.setdefault(key, [0, 0, 0, 0, 0])
-    row[N] += 1
+    row[CALLS] += 1
     if denied:
         row[DENIED] += 1
     elif error:
         row[FAILED] += 1
-    if isinstance(ms, (int, float)) and ms >= 0:
-        row[MS] += int(ms)
-        row[MAX] = max(row[MAX], int(ms))
+    if isinstance(elapsed_ms, (int, float)) and elapsed_ms >= 0:
+        row[TOTAL_MS] += int(elapsed_ms)
+        row[MAX] = max(row[MAX], int(elapsed_ms))
 
 
-def merge(a: dict, b: dict | None) -> dict:
-    for k, r in (b or {}).items():
-        row = a.setdefault(k, [0, 0, 0, 0, 0])
-        for i in (N, FAILED, DENIED, MS):
-            row[i] += int(r[i] if i < len(r) else 0)
-        row[MAX] = max(row[MAX], int(r[MAX] if len(r) > MAX else 0))
-    return a
+def merge(into: dict, other: dict | None) -> dict:
+    for key, incoming in (other or {}).items():
+        row = into.setdefault(key, [0, 0, 0, 0, 0])
+        for i in (CALLS, FAILED, DENIED, TOTAL_MS):
+            row[i] += int(incoming[i] if i < len(incoming) else 0)
+        row[MAX] = max(row[MAX], int(incoming[MAX] if len(incoming) > MAX else 0))
+    return into
 
 
 def split(key: str) -> tuple[str, str, str]:
     """(tool, MCP server or "", shell program or "")."""
     tool, _, prog = key.partition("|")
-    m = re.match(r"^mcp__(.+?)__", tool)
-    return tool, (m.group(1) if m else ""), prog
+    match = re.match(r"^mcp__(.+?)__", tool)
+    return tool, (match.group(1) if match else ""), prog
 
 
 def collect(evs: list, phase_of) -> list[dict]:
@@ -104,19 +104,19 @@ def collect(evs: list, phase_of) -> list[dict]:
     sub-agent's tally covers its whole transcript, so its LAST `agent-end` counts (as for its tokens)."""
     acc: dict = {}
     agents: dict = {}
-    for e in evs:
-        if e.get("ev") in ("turn", "end") and e.get("tc"):
-            merge(acc.setdefault((phase_of(e.get("ts") or ""), "main"), {}), e["tc"])
-        elif e.get("ev") == "agent-end" and e.get("tc") and e.get("id"):
-            prev = agents.get(e["id"])
-            agents[e["id"]] = (prev[0] if prev else phase_of(e.get("ts") or ""), e.get("type") or "?", e["tc"])
-    for ph, actor, tc in agents.values():
-        merge(acc.setdefault((ph, actor), {}), tc)
+    for event in evs:
+        if event.get("ev") in ("turn", "end") and event.get("tc"):
+            merge(acc.setdefault((phase_of(event.get("ts") or ""), "main"), {}), event["tc"])
+        elif event.get("ev") == "agent-end" and event.get("tc") and event.get("id"):
+            prev = agents.get(event["id"])
+            agents[event["id"]] = (prev[0] if prev else phase_of(event.get("ts") or ""), event.get("type") or "?", event["tc"])
+    for phase, actor, agent_tally in agents.values():
+        merge(acc.setdefault((phase, actor), {}), agent_tally)
     rows = []
-    for (ph, actor), tally in acc.items():
-        for k, r in sorted(tally.items()):
-            rows.append({"phase": ph, "actor": actor, "key": k, "calls": r[N], "failed": r[FAILED],
-                         "denied": r[DENIED], "ms": r[MS], "max_ms": r[MAX]})
+    for (phase, actor), tally in acc.items():
+        for key, row in sorted(tally.items()):
+            rows.append({"phase": phase, "actor": actor, "key": key, "calls": row[CALLS], "failed": row[FAILED],
+                         "denied": row[DENIED], "ms": row[TOTAL_MS], "max_ms": row[MAX]})
     return rows
 
 
@@ -142,17 +142,17 @@ def choices(rows: list[dict], prefixes) -> list[dict]:
     """[{phase, job, tool, expected: yes|no|unset, calls}]. `prefixes` = the configured browser tool prefixes
     (Config.channel_prefixes()); empty -> browser calls are `unset`. An API call is expected through api-call.py
     (the script signs in itself; curl / wget by the agent is the other choice)."""
-    pre = [p.lower() for p in (prefixes or [])]
+    pre = [prefix.lower() for prefix in (prefixes or [])]
     out: dict = {}
-    for r in rows:
-        j = _job(r["key"])
-        if not j:
+    for row in rows:
+        found = _job(row["key"])
+        if not found:
             continue
-        job, label = j
+        job, label = found
         if job == "browser":
-            exp = "unset" if not pre else ("yes" if any(p in r["key"].lower() for p in pre) else "no")
+            exp = "unset" if not pre else ("yes" if any(prefix in row["key"].lower() for prefix in pre) else "no")
         else:
             exp = "yes" if label == "api-call.py" else "no"
-        k = (r["phase"], job, label, exp)
-        out[k] = out.get(k, 0) + r["calls"]
-    return [{"phase": k[0], "job": k[1], "tool": k[2], "expected": k[3], "calls": n} for k, n in sorted(out.items())]
+        key = (row["phase"], job, label, exp)
+        out[key] = out.get(key, 0) + row["calls"]
+    return [{"phase": key[0], "job": key[1], "tool": key[2], "expected": key[3], "calls": calls} for key, calls in sorted(out.items())]

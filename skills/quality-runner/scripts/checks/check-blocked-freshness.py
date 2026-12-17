@@ -46,21 +46,21 @@ PASSPORT = ("stand:",)
 
 
 def head(text: str) -> dict:
-    m = re.match(r"---\n(.*?)\n---", text, re.S)
-    if not m:
+    match = re.match(r"---\n(.*?)\n---", text, re.S)
+    if not match:
         return {}
     out = {}
-    for line in m.group(1).split("\n"):
-        k, sep, v = line.partition(":")
+    for line in match.group(1).split("\n"):
+        key, sep, value = line.partition(":")
         if sep:
-            out[k.strip()] = v.split("#")[0].strip()
+            out[key.strip()] = value.split("#")[0].strip()
     return out
 
 
 def main(argv: list[str]) -> int:
     cfg_arg, argv = _common.split_config_arg(argv)
-    p = _common.make_parser("check-blocked-freshness.py", __doc__)
-    p.parse_args(argv)
+    parser = _common.make_parser("check-blocked-freshness.py", __doc__)
+    parser.parse_args(argv)
     cfg = _config.load(cfg_arg)
     runs = cfg.path("qa.runs")
     # channels.mobile.build_manifest: path pattern with {env} and {os} ({root} = qa.root); default = qa.mobile_artifacts
@@ -83,15 +83,15 @@ def main(argv: list[str]) -> int:
         if path.name == "README.md":
             continue
         text = _common.read_text(path, "run journal")
-        fm = head(text)
-        if fm.get("status", "") not in LIVE:
+        front_matter = head(text)
+        if front_matter.get("status", "") not in LIVE:
             continue
         live_runs += 1
 
         # -- 1. stand rebuilt under a live run (only if there is something to go stale) -----------
-        claimed, env = fm.get("build", ""), fm.get("env", "")
-        oses = re.findall(r"[a-z]+", fm.get("os", ""))
-        if claimed and env and P5_REACHED.search(fm.get("phases", "")):
+        claimed, env = front_matter.get("build", ""), front_matter.get("env", "")
+        oses = re.findall(r"[a-z]+", front_matter.get("os", ""))
+        if claimed and env and P5_REACHED.search(front_matter.get("phases", "")):
             mans = {}
             for os_ in oses:
                 man = art / pattern.format(env=env, os=os_)
@@ -101,24 +101,24 @@ def main(argv: list[str]) -> int:
                     mans[os_] = json.loads(man.read_text(encoding="utf-8"))
                 except (OSError, ValueError):
                     continue
-            shas = {m.get("gitSha", "") for m in mans.values() if m.get("gitSha")}
-            builts = {o: m.get("builtAt", "") for o, m in mans.items() if m.get("builtAt")}
+            shas = {manifest.get("gitSha", "") for manifest in mans.values() if manifest.get("gitSha")}
+            builts = {origin: manifest.get("builtAt", "") for origin, manifest in mans.items() if manifest.get("builtAt")}
             if len(shas) > 1:
-                pairs = " · ".join(f"{o}={m.get('gitSha', '?')}" for o, m in sorted(mans.items()))
+                pairs = " · ".join(f"{origin}={manifest.get('gitSha', '?')}" for origin, manifest in sorted(mans.items()))
                 problems.append(f"{path.name}: stand inconsistent between platforms — {pairs}. Verdicts of different "
                                 "OSes were taken on different code and cannot be compared")
             elif builts and claimed not in builts.values():
-                pairs = " · ".join(f"{o}={b}" for o, b in sorted(builts.items()))
+                pairs = " · ".join(f"{origin}={built}" for origin, built in sorted(builts.items()))
                 problems.append(f"{path.name}: the live run claims build {claimed}, but stand {env} has {pairs}. "
                                 "Verdicts taken before the rebuild have no footing — `blocked-*` first")
 
         # -- 2. `⚪ blocked-*` without a stand passport (from the rule date) ----------------------
-        if fm.get("date", "") < since:
+        if front_matter.get("date", "") < since:
             continue
         for i, line in enumerate(text.split("\n"), 1):
             if "⚪" not in line or "blocked-" not in line or not line.lstrip().startswith("|"):
                 continue
-            if any(t in line for t in PASSPORT):
+            if any(marker in line for marker in PASSPORT):
                 continue
             kind = re.search(r"blocked-[a-z]+", line)
             problems.append(f"{path.name}:{i}: verdict `{kind.group(0) if kind else 'blocked-*'}` without a stand "
