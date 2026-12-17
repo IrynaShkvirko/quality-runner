@@ -126,7 +126,7 @@ def config_zones(cfg: _config.Config) -> list:
             try:
                 re.compile(rx)
             except re.error as e:
-                raise _config.ConfigError(f"guards.stop_gate_zones[{i}].live {rx!r}: {e}")
+                raise _config.ConfigError(f"guards.stop_gate_zones[{i}].live {rx!r}: {e}") from e
         d = cfg.abs(str(z["dir"]))
         files = sorted(p for p in d.glob(str(z.get("glob") or "*.md")) if p.is_file()) if d.is_dir() else []
         out.append(Zone(f"The {prefix} run", files, re.escape(prefix), live, unit=str(z.get("unit") or "unit"),
@@ -241,7 +241,7 @@ def main(argv: list[str]) -> int:
     if k > MAX_REMINDERS:
         clear_state(sd, ev.session_id)
         why = []
-        for z, f, planned, done, missing in runs:
+        for z, f, _planned, _done, missing in runs:
             left = (f"{z.unit}s left: {', '.join(missing)}" if missing
                     else f"the gate does not know the number of {z.unit}s (no {z.prefix_text}-PLAN marker)")
             why.append(f"{z.label} not finished - {f}; {left}.")

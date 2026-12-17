@@ -313,7 +313,7 @@ def fresh(cfg, path: Path, current_path: str, note_path: str | None) -> tuple[li
     try:
         cur = json.loads(_common.read_text(current_path, "current observations"))
     except ValueError as e:
-        raise _common.InputError(f"--current {current_path}: not valid JSON ({e})")
+        raise _common.InputError(f"--current {current_path}: not valid JSON ({e})") from e
     hm = HEADER.search(text)
     fetched = re.search(r"fetched:\s*(\S+)", text[hm.start():] if hm else "")
     fetched = fetched.group(1) if fetched else "the first read"

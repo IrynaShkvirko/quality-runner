@@ -103,7 +103,7 @@ def main(argv: list[str]) -> int:
         checked += 1
         is_mobile = f"/{mobile_sub}/" in "/" + rel
         starts = [i.start() for i in ITEM.finditer(block)] + [len(block)]
-        for lo, hi in zip(starts, starts[1:]):
+        for lo, hi in zip(starts, starts[1:], strict=False):
             chunk = block[lo:hi]
             title = chunk.strip().split("\n", 1)[0][:70]
             says, silent = has_any(chunk, LEGACY_SAYS), has_any(chunk, LEGACY_SILENT)

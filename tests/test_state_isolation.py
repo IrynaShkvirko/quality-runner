@@ -1,5 +1,4 @@
 """Guards: a test run never writes to (or reads config from) the real home directory."""
-import json
 import os
 import subprocess
 import sys

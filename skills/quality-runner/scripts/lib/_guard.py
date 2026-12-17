@@ -34,20 +34,20 @@ class Verdict:
     extra: dict = field(default_factory=dict)
 
     @classmethod
-    def allow(cls, **extra) -> "Verdict":
+    def allow(cls, **extra) -> Verdict:
         return cls(extra=extra)
 
     @classmethod
-    def deny(cls, message: str, **extra) -> "Verdict":
+    def deny(cls, message: str, **extra) -> Verdict:
         return cls(True, message, "violation", extra)
 
     @classmethod
-    def release(cls, reason: str, **extra) -> "Verdict":
+    def release(cls, reason: str, **extra) -> Verdict:
         """Not refused, but the human should hear why (a stop gate letting a looping turn go)."""
         return cls(False, reason, "released", extra)
 
     @classmethod
-    def of(cls, code: int, message: str = "", **extra) -> "Verdict":
+    def of(cls, code: int, message: str = "", **extra) -> Verdict:
         """From the older (exit code, message) pair."""
         return cls.deny(message, **extra) if code else cls.allow(**extra)
 

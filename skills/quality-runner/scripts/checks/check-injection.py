@@ -85,10 +85,10 @@ def read_security(F: Files) -> dict:
     secs = _md.sections(F.security.read_text(encoding="utf-8"))
     for cells in _md.table_rows(secs.get("Quarantine", "")):
         if len(cells) >= 8:
-            out["rows"].append(dict(zip(("id", "source", "found", "patterns", "chars", "decision", "decided", "fp"), cells)))
+            out["rows"].append(dict(zip(("id", "source", "found", "patterns", "chars", "decision", "decided", "fp"), cells, strict=False)))
     for cells in _md.table_rows(secs.get("Code suspects", "")):
         if len(cells) >= 3:
-            out["code"].append(dict(zip(("file", "line", "pattern"), cells)))
+            out["code"].append(dict(zip(("file", "line", "pattern"), cells, strict=False)))
     return out
 
 

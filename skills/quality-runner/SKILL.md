@@ -8,7 +8,7 @@ description: >-
 license: MIT (see LICENSE at the repository root)
 compatibility: >-
   Coding agents with file and shell access, run in a folder that holds the product repositories. Needs git and
-  Python 3.11+ (stdlib only) for scripts/. Project specifics come from quality-runner.toml (references/config.md).
+  Python 3.12+ (stdlib only) for scripts/. Project specifics come from quality-runner.toml (references/config.md).
 metadata:
   version: "0.5.1"
   phases: "1-6"

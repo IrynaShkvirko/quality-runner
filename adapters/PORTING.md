@@ -23,7 +23,7 @@ a port most often loses enforcement silently — are marked ⚠️.
 | # | Capability | Used for | Without it |
 |---|---|---|---|
 | C1 | Load a skill folder and start it **only on an explicit command** (no auto-trigger) | the whole method (`SKILL.md` is the entry point; files are read by relative path) | put the skill where the agent reads instructions and start it with a plain request naming `SKILL.md`; say in the agent's rules that it never starts by itself |
-| C2 | Run shell commands with Python ≥ 3.11 | every gate and check script | the method degrades to L0 (prose only); not recommended |
+| C2 | Run shell commands with Python ≥ 3.12 | every gate and check script | the method degrades to L0 (prose only); not recommended |
 | C3 ⚠️ | The agent knows **its own session id**, and hooks receive **the same** id | journal markers `session=<id>` (gates, Phase 5 plan and cards); hooks match markers against the hook's id | a guessed id silently disables the stop gate and the gate wait. Fallback: print the id into the context at session start (Claude Code: `normalize.py session-id`); if the agent exposes no id, pick one per session and pass it by hand everywhere (`skills/quality-runner/references/markers.md`) |
 | C4 ⚠️ | A **pre-tool hook that can block** a call and give the model a reason | `gate-wait-hook.py` (no writes to notes/test cases while a gate question is open), `live-executor-guard.py` (only the executor drives devices/browsers), `skeptic-guard.py hook` (the skeptic cannot read the code under test) | L1: the agent runs the checks itself at the moments in [`generic/README.md`](generic/README.md); nothing stops a skipped check — the gate report must say "by hand" |
 | C5 ⚠️ | A **turn-end (stop) hook that can refuse the stop** and send a reason back to the model | `live-stop-gate.py` (Phase 5 cards go back to back), `blocked-claim-gate.py` (no "impossible" without an attempt) | L1 by hand; a stop hook that can only *observe* is not enough — treat it as L1 |
@@ -46,7 +46,7 @@ a port most often loses enforcement silently — are marked ⚠️.
      pipe it into the gate script, translate the exit code back into the agent's blocking format
      (`0` allow · `2` block with the reason from stderr · `3`/`4`/`64`/`1` a loud error, never a silent pass);
    - stay silent (exit 0, no output) when no `quality-runner.toml` is reachable from the session's folder;
-   - survive a `python3` older than 3.11 (stock macOS has 3.9): `import _pyguard` and call `_pyguard.defer()` before
+   - survive a `python3` older than 3.12 (stock macOS has 3.9): `import _pyguard` and call `_pyguard.defer()` before
      importing `_common`, keep everything imported before that parseable on Python 3.8+, do the project check first
      (silent outside a project on any Python), then `if not _pyguard.ok():` report `_pyguard.message()` loudly — once
      per session if you can — instead of running a gate (Claude Code: `_claude.old_python_answer`);

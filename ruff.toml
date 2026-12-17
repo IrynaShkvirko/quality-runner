@@ -1,0 +1,27 @@
+# Linter for the package scripts, the adapters and the tests: `ruff check .` (CI runs it on every push and PR).
+# Stdlib-only code: ruff is a dev/CI tool, never a runtime dependency.
+target-version = "py312"
+line-length = 120
+extend-exclude = ["Claude outputs"]
+
+[lint]
+select = [
+  "E", "W",  # pycodestyle
+  "F",       # pyflakes: unused imports and variables, undefined names
+  "B",       # bugbear: likely bugs (exception chaining, loop variables, zip without strict)
+  "UP",      # pyupgrade: syntax for the target Python
+]
+ignore = [
+  "E501",    # long lines: messages and patterns are kept whole; aim for 120
+  "E741",    # `l` as a short loop name over lines
+  "E731",    # small lambdas assigned to names
+]
+# No `I` (import sorting): import order is deliberate - the Python version guard and the sys.path line come first.
+
+[lint.per-file-ignores]
+"tests/**" = ["E702"]  # one-line arrange steps
+# Parsed and run before the Python version guard (Python 3.8+): keep their syntax as it is.
+"skills/quality-runner/scripts/lib/_pyguard.py" = ["UP"]
+"skills/quality-runner/scripts/lib/_config.py" = ["UP"]
+"skills/quality-runner/scripts/lib/_common.py" = ["UP"]
+"adapters/claude-code/*.py" = ["UP"]

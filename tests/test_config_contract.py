@@ -19,7 +19,7 @@ class ConfigContract(unittest.TestCase):
         keys = {f"{s}.{k}" for s, t in _config.DEFAULTS.items() for k in t}
         for f in glob.glob(str(SCRIPTS / "*" / "*.py")):
             text = open(f, encoding="utf-8").read()
-            keys |= set(re.findall(r'"((?:%s)\.[a-z_.]+)"' % SECTIONS, text))
+            keys |= set(re.findall(r'"((?:' + SECTIONS + r')\.[a-z_.]+)"', text))
         doc = (SKILL / "references" / "config.md").read_text(encoding="utf-8")
         keys = {k for k in keys if not k.endswith(".py")}         # a script's own name (models.py) is not a key
         self.assertEqual(sorted(k for k in keys if f"`{k}`" not in doc), [])

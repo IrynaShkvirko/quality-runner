@@ -220,9 +220,9 @@ already answered and the human confirmed are skipped. The block order is fixed.
 
 ## Step 5 — Tool smoke check (only "exists", no live actions)
 
-First, the interpreter the scripts need: `python3 --version` must print 3.11 or newer (the gate and check scripts
+First, the interpreter the scripts need: `python3 --version` must print 3.12 or newer (the gate and check scripts
 need `tomllib`). An older one is a blocker — no gate or check script runs on it (they exit 3 with "quality-runner needs
-Python 3.11+, found X.Y at <path>"), and the plugin's hooks are off. Tell the human the fix (install 3.11+, e.g.
+Python 3.12+, found X.Y at <path>"), and the plugin's hooks are off. Tell the human the fix (install 3.12+, e.g.
 `brew install python@3.12` on macOS, and make `python3` point to it) and put it first in the smoke table.
 
 Then, for every `channels.*.tool`, `guards.*`, `git.sync`, `repos.read_via` key that holds a command: check that it resolves

@@ -423,7 +423,7 @@ class Config:
         try:
             return str(v).format(**fields)
         except KeyError as e:
-            raise ConfigError(f"{key} = {v!r} needs placeholder {e} (given: {sorted(fields)})")
+            raise ConfigError(f"{key} = {v!r} needs placeholder {e} (given: {sorted(fields)})") from e
 
     def base_dir(self, key: str) -> Path:
         """Directory part of a pattern up to its first placeholder: ``test-cases/{module}/x`` -> ``test-cases``."""
@@ -469,7 +469,7 @@ def load(explicit: str | None = None, start: str | os.PathLike | None = None) ->
         with open(path, "rb") as f:
             data = tomllib.load(f)
     except (OSError, tomllib.TOMLDecodeError) as e:
-        raise ConfigError(f"{path}: cannot parse ({e})")
+        raise ConfigError(f"{path}: cannot parse ({e})") from e
     return Config(data, path)
 
 

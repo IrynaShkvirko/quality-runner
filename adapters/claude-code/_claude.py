@@ -140,7 +140,7 @@ def state_home() -> Path:
 
 
 def old_python_answer(session_id: str | None) -> int:
-    """A hook inside a quality-runner project on Python < 3.11 (scripts/lib/_pyguard.py): say so on stderr and exit 1 (a
+    """A hook inside a quality-runner project on Python < 3.12 (scripts/lib/_pyguard.py): say so on stderr and exit 1 (a
     non-blocking error Claude Code shows to the human) once per session, then exit 0 quietly. The SessionStart hook
     (``normalize.py session-id``) puts the same text into the model's context. Call it only when ``_pyguard.ok()`` is
     False and the payload belongs to a quality-runner project."""

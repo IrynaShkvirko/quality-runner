@@ -81,7 +81,7 @@ result).
 
 ## Requirements
 
-- **Python 3.11 or newer as `python3`** (`python3 --version`). Stock macOS has 3.9 — install a newer one (e.g.
+- **Python 3.12 or newer as `python3`** (`python3 --version`). Stock macOS has 3.9 — install a newer one (e.g.
   `brew install python@3.12`) and make sure `python3` on your `PATH` points to it.
 - `git`, `bash`, `curl`.
 - [Claude Code](https://code.claude.com/docs) for the plugin (the method alone works in any agent that reads Agent
@@ -139,10 +139,10 @@ command. In the Claude Code desktop app a conductor can start the phase sessions
 
 ## Install in Claude Code
 
-**Requirement: Python 3.11 or newer as `python3`.** The hooks and scripts run `python3`; check it with
+**Requirement: Python 3.12 or newer as `python3`.** The hooks and scripts run `python3`; check it with
 `python3 --version`. Stock macOS ships 3.9 at `/usr/bin/python3` — install a newer one (e.g. `brew install python@3.12`)
 and make sure `python3` on your `PATH` points to it. With an older Python the plugin stays silent outside quality-runner
-projects; inside one, its hooks report "quality-runner needs Python 3.11+" once per session and the gates stay off.
+projects; inside one, its hooks report "quality-runner needs Python 3.12+" once per session and the gates stay off.
 
 | Way | How | Command in a session |
 |---|---|---|
@@ -399,7 +399,7 @@ dashboard. Two layers send to it over OpenTelemetry, metadata only:
 | "--env … differs from this run's environment" | a later phase was started with another `--env` than the run journal records | answer whether the rest of the run moves to the new environment, or start the phase without `--env` |
 | "the ticket URL is on …, the project's tracker is …" | the URL points to another tracker site than `tracker.base_url` | use a ticket of your tracker, or fix `tracker.base_url` |
 | The command `/quality-runner:quality-runner` is not offered | the plugin is not loaded | start with `claude --plugin-dir …` or install it ([Install](#install-in-claude-code)); restart Claude Code after installing |
-| "quality-runner needs Python 3.11+" (once per session), gates off | `python3` is older than 3.11 | install a newer Python and put it first on `PATH`; restart the session |
+| "quality-runner needs Python 3.12+" (once per session), gates off | `python3` is older than 3.12 | install a newer Python and put it first on `PATH`; restart the session |
 | The hooks do nothing | no `quality-runner.toml` found from the session's folder (upward, or three levels down) | start in the run folder, or set `QUALITY_RUNNER_CONFIG` to the config path |
 | Permission prompts on every step | `git`, `curl`, `python3` are asked as usual after the first turn | allow them for the run folder (`.claude/settings.local.json`, see the quick start) |
 | "Stop hook error occurred" | usually a stop gate sending the turn back on purpose | open it (ctrl+o): an intended block names the gate and what to do, and the agent continues; a real failure shows a Python traceback |
@@ -488,7 +488,7 @@ Output hygiene and a sub-agent model guard are Claude Code specifics; they live 
 > `blocked-claim-gate.py`) sends a turn back on purpose, Claude Code shows that label (with "ctrl+o to see"). Open it:
 > an intended block names the gate and what to do (e.g. "Phase 5 is NOT FINISHED", "STOP: the turn ends with a claim
 > …"), and the agent continues by itself. A real failure prints a Python traceback or "quality-runner needs Python
-> 3.11+".
+> 3.12+".
 
 ## When a capability is missing
 
@@ -507,7 +507,7 @@ TMS, `tc-export.py` writes cases and live results as CSV for its import); no per
 | Linux | expected to work (unit tests run on Ubuntu in CI); a live agent run is not verified |
 | Windows | use WSL. The hooks call `python3`, which native Windows usually lacks (it has `python` / `py`) |
 
-The scripts need Python 3.11+ and nothing else.
+The scripts need Python 3.12+ and nothing else.
 
 ## Update and uninstall
 
@@ -543,7 +543,7 @@ skills/quality-runner/   the Agent Skill
   phases/                1-explore … 6-report — the method of each phase
   references/            principles, web/mobile layers, Phase 5 references, roles, conductor, config, setup, markers, security
   assets/                gate-report forms (output/), artifact templates (templates/), the config template
-  scripts/               Python ≥ 3.11 stdlib, JSON on stdout, exit 2 = gate violation
+  scripts/               Python ≥ 3.12 stdlib, JSON on stdout, exit 2 = gate violation
     run/                 start a run and talk to the environment: run-args, pr-ref, preflight, api-call, models,
                          run-events (the run's facts, tokens, telemetry), run-report
     guards/              hook guards: security, live-executor, skeptic, gate-wait, live-stop, blocked-claim
@@ -567,7 +567,8 @@ CHANGELOG.md  LICENSE    release notes; MIT licence
 
 ## Development
 
-- Tests: `python3 -m unittest discover -s tests` (Python 3.11+).
+- Tests: `python3 -m unittest discover -s tests` (Python 3.12+); lint: `ruff check .` (config in `ruff.toml`). CI runs
+  both on Python 3.12.
 - Plugin manifests: `claude plugin validate --strict .` and `claude plugin validate --strict .claude-plugin/plugin.json`.
 - Rules for changes: [CONTRIBUTING.md](CONTRIBUTING.md). Release notes: [CHANGELOG.md](CHANGELOG.md). Planned and done
   improvements: [`docs/IMPROVEMENTS.md`](docs/IMPROVEMENTS.md).

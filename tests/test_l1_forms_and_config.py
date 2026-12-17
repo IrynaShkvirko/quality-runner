@@ -83,7 +83,6 @@ class ConfigDiscovery(unittest.TestCase):
     def test_unreadable_dir_below_is_skipped(self):
         # A directory without permissions below the start (root-owned folders in /tmp on Linux) must not crash the
         # downward search: is_file() raises PermissionError there.
-        import os
         import stat
         import sys
         import tempfile
@@ -108,7 +107,7 @@ class ConfigDiscovery(unittest.TestCase):
             self.assertEqual(self.run_cfg(d)[0], 3)
 
     def test_root_placeholder_forms(self):
-        import importlib.util, sys
+        import sys
         sys.path.insert(0, str(LIB))
         import _config
         c = _config.Config({"qa": {"root": "w", "runs": "{root}/r/", "tags": "<root>/t.md"}}, None)

@@ -15,7 +15,7 @@ Thank you for helping. This file holds the rules for changes to the package itse
 - Skill format: [Agent Skills spec](https://agentskills.io/specification) (frontmatter fields `name`, `description`,
   `license`, `compatibility`, `metadata`, `allowed-tools`, plus `disable-model-invocation`); `SKILL.md` ≤ 500 lines;
   relative paths from the skill root; references one level deep from `SKILL.md`.
-- Scripts: Python ≥ 3.11, stdlib only; `--help`; JSON on stdout, diagnostics on stderr; distinct exit codes
+- Scripts: Python ≥ 3.12, stdlib only; `--help`; JSON on stdout, diagnostics on stderr; distinct exit codes
   (`0` pass · `2` gate violation · `3` config · `4` input · `64` usage). Never treat a missing script or file as "pass".
 - No network calls from hooks. Scripts call the network only where the user opted in or the config names the host:
   `run-events.py otel` (`[observability]`), `run-report.py publish` (a configured command), `preflight.py` and
@@ -48,10 +48,14 @@ Thank you for helping. This file holds the rules for changes to the package itse
   (`tests/test_config_contract.py` checks the contract).
 
 ## Checks before a change
-Run all three from the repository root; all must pass.
+Run all four from the repository root; all must pass. CI runs the first two on Python 3.12.
 
 ```bash
 python3 -m unittest discover -s tests
+```
+
+```bash
+ruff check .        # install once: pipx install ruff (or pip install ruff); config in ruff.toml
 ```
 
 ```bash
@@ -63,8 +67,8 @@ claude plugin validate --strict .claude-plugin/plugin.json
 ```
 
 The first `validate` checks the marketplace manifest only; the second checks the plugin itself (manifest, hooks,
-agents, skills). CI ([`.github/workflows/test.yml`](.github/workflows/test.yml)) runs the unit tests on Python 3.11,
-3.12 and 3.13, including the manifest consistency test (`tests/test_manifests.py`) and the config contract test. It does not run
+agents, skills). CI ([`.github/workflows/test.yml`](.github/workflows/test.yml)) runs the lint and the unit tests on Python 3.12,
+the lowest version the package supports, including the manifest consistency test (`tests/test_manifests.py`) and the config contract test. It does not run
 `claude plugin validate`: that needs the Claude Code CLI, so run both commands locally before you open a PR.
 
 The version lives in three places that must agree: `.claude-plugin/plugin.json`,

@@ -23,8 +23,8 @@ Usage:
       context, and nothing else tells the agent its own id. The method stamps `session=<id>` into gate and Phase 5
       markers (references/markers.md), and the gate hooks match those markers against the hook payload's session id,
       so a guessed id silently disables them. Printed again after a compaction (source "compact"). Silent outside a
-      quality-runner project and for sub-agent payloads. On Python < 3.11 inside a project it prints the
-      "needs Python 3.11+" message instead, so the agent tells the human.
+      quality-runner project and for sub-agent payloads. On Python < 3.12 inside a project it prints the
+      "needs Python 3.12+" message instead, so the agent tells the human.
 
 Answer translation:
   script exit 0           -> exit 0, nothing on stdout (a `released` stop gate answers with a systemMessage)
@@ -36,9 +36,9 @@ Answer translation:
 Plugin hooks run in every session. A project without quality-runner.toml is not a quality-runner project: this adapter
 exits 0 silently. A project WITH a config but a missing/failing script is an error and says so.
 
-Python < 3.11 (scripts/lib/_pyguard.py): this file and everything it imports parse and run on 3.8+, and the config SEARCH
+Python < 3.12 (scripts/lib/_pyguard.py): this file and everything it imports parse and run on 3.8+, and the config SEARCH
 needs no tomllib, so outside a project the answer is still a silent exit 0. Inside a project the hook reports
-"quality-runner needs Python 3.11+ ..." on stderr with exit 1 once per session (_claude.old_python_answer), then 0.
+"quality-runner needs Python 3.12+ ..." on stderr with exit 1 once per session (_claude.old_python_answer), then 0.
 
 Exit codes: 0 pass or not a quality-runner project · 2 blocking violation (non-PreToolUse events) · 1 error · 64 usage.
 """
@@ -55,7 +55,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import _claude as C  # noqa: E402
 
 C.use_scripts_on_path()
-import _pyguard  # noqa: E402  (Python < 3.11: _config imports, finds configs, and never loads one; see _pyguard.py)
+import _pyguard  # noqa: E402  (Python < 3.12: _config imports, finds configs, and never loads one; see _pyguard.py)
 import _config  # noqa: E402
 
 SCAN_EVENTS = {"Stop", "PostCompact", "SessionEnd"}
@@ -366,7 +366,7 @@ def cmd_pre() -> int:
     for e in errors:
         err(e)
     if reasons:
-        record_guard(event, [g[1] for g, (r, _) in zip(gates, results) if r], "\n\n".join(reasons),
+        record_guard(event, [g[1] for g, (r, _) in zip(gates, results, strict=False) if r], "\n\n".join(reasons),
                      payload.get("tool_name"))
         print(json.dumps({"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny",
                                                  "permissionDecisionReason": "\n\n".join(reasons)}},
@@ -386,7 +386,7 @@ def cmd_session_id() -> int:
         return 0
     if not _pyguard.ok():
         print(f"{_pyguard.message()}.\n"
-              f"Tell the human this first, before any quality-runner work: until `python3` is 3.11+, the quality-runner "
+              f"Tell the human this first, before any quality-runner work: until `python3` is 3.12+, the quality-runner "
               f"gate hooks are OFF and its scripts exit 3.")
         return 0
     if not sid:

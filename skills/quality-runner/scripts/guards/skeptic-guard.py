@@ -206,7 +206,7 @@ def oracle_text(note_text):
 def _common_depth(a: str, b: str) -> int:
     """Number of leading directory segments two project-relative paths share."""
     n = 0
-    for x, y in zip(a.split("/")[:-1], b.split("/")[:-1]):
+    for x, y in zip(a.split("/")[:-1], b.split("/")[:-1], strict=False):
         if x != y:
             break
         n += 1

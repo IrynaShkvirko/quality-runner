@@ -11,7 +11,7 @@ on stderr and in the JSON on stdout.
    the unfilled template.
 
 The scripts find `quality-runner.toml` by searching from the current directory upward, so run them from the repository
-root (or pass `--config <file>`). They need Python 3.11+ and nothing else.
+root (or pass `--config <file>`). They need Python 3.12+ and nothing else.
 
 Not in this example: `check-tc-verdicts.py FILE` (closes Phase 5; add it for test-case files whose run has reached
 Phase 6) and `task-commits-check.py` (needs the product repositories and their history). Other CI systems run the same

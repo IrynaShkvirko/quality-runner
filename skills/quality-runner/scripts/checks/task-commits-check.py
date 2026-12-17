@@ -102,7 +102,7 @@ def git(repo: Path, *args):
         p = subprocess.run(["git", "-C", str(repo), *args], capture_output=True, text=True, encoding="utf-8",
                            errors="replace", timeout=120)
     except (OSError, subprocess.TimeoutExpired) as e:
-        raise _common.InputError(f"git failure in {repo}: {e}")
+        raise _common.InputError(f"git failure in {repo}: {e}") from e
     return p.returncode, p.stdout, p.stderr
 
 
@@ -237,7 +237,7 @@ def scope_conflicts(rows, tokens):
         if r["status"] == "D":
             continue
         segs = [_norm(s) for s in re.split(r"[/.]", r["path"]) if _norm(s)]
-        pairs = set(zip(segs, segs[1:]))
+        pairs = set(zip(segs, segs[1:], strict=False))
         for (kind, key), (ln, orig) in tokens.items():
             if (kind == "seg" and key[0] in segs) or (kind == "path" and key in pairs):
                 hits.setdefault((key, ln, orig), []).append(r)
@@ -354,7 +354,7 @@ def main(argv):
     if conflicts:
         _common.info(f"  ! SCOPE BOUNDARY: the task's commits touched {len(conflicts)} part(s) that the note moves out of "
                      "scope — check the boundary before excluding:")
-        for (k, ln, orig), rs in sorted(conflicts.items(), key=lambda x: x[0][1]):
+        for (_k, ln, orig), rs in sorted(conflicts.items(), key=lambda x: x[0][1]):
             added = [r for r in rs if r["status"] == "A"]
             _common.info(f"      · '{orig}' (note, line {ln}): the task {'CREATED ' + str(len(added)) + ', ' if added else ''}"
                          f"changed {len(rs) - len(added)} file(s) — {', '.join(os.path.basename(r['path']) for r in rs[:4])}"

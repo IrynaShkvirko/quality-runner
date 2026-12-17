@@ -6,7 +6,6 @@ import sys
 import tempfile
 import threading
 import unittest
-from pathlib import Path
 
 sys.path.insert(0, os.path.dirname(__file__))
 from helpers import REPO, make_project, run_script, write  # noqa: E402

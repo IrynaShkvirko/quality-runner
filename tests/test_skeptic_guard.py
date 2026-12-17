@@ -209,7 +209,7 @@ class Skeptic(unittest.TestCase):
         self.assertEqual(self.hook("read", {"path": "qa-work/feature-notes/orders/x.md"}), "deny")
 
     def test_deny_extra_and_rules_draft(self):
-        draft = write(self.root / "draft-rules.md", NOTE.replace("R-X-01", "R-D-01"))
+        write(self.root / "draft-rules.md", NOTE.replace("R-X-01", "R-D-01"))
         c, out, err = self.arm("--rules", "draft-rules.md", "--deny", "server/migrations/1_init/up.sql")
         self.assertEqual(c, 0, err)
         self.assertIn("R-D-01", Path(json.loads(out)["packet"]).read_text())
@@ -262,7 +262,7 @@ class Skeptic(unittest.TestCase):
         for f in feats:
             for rel in ("Table/index.tsx", "Table/columns.tsx", "Header/index.tsx", "Modal.tsx"):
                 write(self.root / f"src/features/{f}/{rel}", "x\n")
-        note = write(self.root / "qa-work/feature-notes/orders/lr.md",
+        write(self.root / "qa-work/feature-notes/orders/lr.md",
                      "## 2. Code map\n- Modal: `src/features/laborRates/Modal.tsx:10`\n"
                      "- Table: `Table/index.tsx:5`, `columns.tsx:3`, `Header/index.tsx:1`\n\n"
                      "## 3. Rules\n#### R-L-01 Rate\n- statement: x\n")
@@ -300,7 +300,7 @@ class Skeptic(unittest.TestCase):
         self.assertIn("not a feature note", err)
 
     def test_note_without_citations_closes_zones(self):
-        bare = write(self.root / "qa-work/feature-notes/orders/bare.md",
+        write(self.root / "qa-work/feature-notes/orders/bare.md",
                      "## 3. Rules\n#### R-B-01 x\n- statement: y\n")
         c, out, err = run_script("skeptic-guard.py", ["arm", "qa-work/feature-notes/orders/bare.md"], cwd=self.root,
                                  env=self.env)

@@ -152,7 +152,7 @@ def main(argv):
         for h in found:
             if not any(s <= h[3] and h[4] <= e for _, _, _, s, e in shown):
                 shown = [x for x in shown if not (h[3] <= x[3] and x[4] <= h[4])] + [h]
-    for lvl, num, title, s, e in sorted(shown, key=lambda h: h[3]):
+    for _lvl, _num, title, s, e in sorted(shown, key=lambda h: h[3]):
         if ranges:
             out(f"Read {path} offset={s} limit={e - s + 1}   # {title[:70]}")
             continue
