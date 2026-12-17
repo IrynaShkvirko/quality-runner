@@ -85,7 +85,7 @@ agents, skills). CI ([`.github/workflows/test.yml`](.github/workflows/test.yml))
 the lowest version the package supports, including the manifest consistency test (`tests/test_manifests.py`) and the config contract test. It does not run
 `claude plugin validate`: that needs the Claude Code CLI, so run both commands locally before you open a PR.
 The real-agent tests (`tests/integration/test_agent_context.py`, `RealAgent`) call a model; they run in
-[`.github/workflows/integration.yml`](.github/workflows/integration.yml) (by hand and nightly, with the
+[`.github/workflows/integration.yml`](.github/workflows/integration.yml) (by hand only, with the
 `ANTHROPIC_API_KEY` secret) or locally with `QR_AGENT_TESTS=1`.
 
 The version lives in three places that must agree: `.claude-plugin/plugin.json`,
