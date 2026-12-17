@@ -23,11 +23,14 @@ jobs:
 
   unittest:
     runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        python: ["3.12"]           # the lowest Python the package supports; keeps the check name `unittest (3.12)`
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
-          python-version: "3.12"   # the lowest Python the package supports
+          python-version: ${{ matrix.python }}
       - name: Manifests are valid JSON
         run: |
           for f in .claude-plugin/plugin.json .claude-plugin/marketplace.json hooks/hooks.json; do
