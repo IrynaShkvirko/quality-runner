@@ -22,5 +22,5 @@ python3 tests/integration/snapshots/refresh_github.py /tmp/github-mcp-server
 Atlassian: sign in to the server from Claude Code (`/mcp`), list its tools, and update `atlassian.json` by hand -
 names, read-only, and the input schemas of the tools the fake serves. Write the date in `source`.
 
-Then run `python3 -m unittest discover -s tests -p "test_mcp_contract.py"`: a failure names the tool the package
+Then run `python3 -m pytest tests/integration/test_mcp_contract.py`: a failure names the tool the package
 no longer agrees with.

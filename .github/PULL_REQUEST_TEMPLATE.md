@@ -4,7 +4,7 @@
 
 ## Checks
 
-- [ ] `python3 -m unittest discover -s tests` passes
+- [ ] `python3 -m pytest` passes
 - [ ] `claude plugin validate --strict .` passes
 - [ ] `claude plugin validate --strict .claude-plugin/plugin.json` passes
 - [ ] A new config key is documented in `references/config.md` and the template

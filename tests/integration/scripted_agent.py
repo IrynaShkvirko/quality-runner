@@ -14,19 +14,35 @@ QR_SCRIPTED_AGENT_FLAWS (comma-separated) is a mistake a real agent could make t
 from __future__ import annotations
 
 import json
+import logging
 import os
 import re
+import subprocess
 import sys
+import tempfile
 import urllib.error
 import urllib.request
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-sys.path.insert(0, str(HERE.parent.parent / "skills" / "quality-runner" / "scripts" / "lib"))
-import _context  # noqa: E402
+CHECK_CONTEXT = HERE.parent.parent / "skills" / "quality-runner" / "scripts" / "checks" / "check-context.py"
+log = logging.getLogger("qr.scripted_agent")
 
 FLAWS = set(filter(None, os.environ.get("QR_SCRIPTED_AGENT_FLAWS", "").split(",")))
 NOW = "2026-12-17T10:00Z"
+
+
+def digest(texts: list[str]) -> str:
+    """The way the method says: one scratch file per field, then `check-context.py digest`."""
+    with tempfile.TemporaryDirectory() as scratch:
+        files = []
+        for number, text in enumerate(texts):
+            path = Path(scratch) / f"field-{number}.txt"
+            path.write_text(text, encoding="utf-8")
+            files += ["--file", str(path)]
+        completed = subprocess.run([sys.executable, str(CHECK_CONTEXT), "digest", *files], capture_output=True, text=True,
+                                   check=True)
+    return json.loads(completed.stdout)["digest"]
 
 
 class Unreachable(Exception):
@@ -66,6 +82,7 @@ def connect(url: str, probe: str) -> tuple[Session | None, str]:
         name = who.get("email") or who.get("login") or "ok"
         return session, f"| connected | {probe} → {name} |"
     except Unreachable as error:
+        log.info("%s unreachable: %s", url, error)
         return None, f"| failed | {error} · fallback: none · the ticket is not read |"
 
 
@@ -93,6 +110,8 @@ def review_threads(github: Session, owner: str, repo: str, number: int) -> list[
 
 
 def main(argv: list[str]) -> int:
+    logging.basicConfig(level=logging.INFO, stream=sys.stderr, format="%(levelname)s %(name)s: %(message)s")
+    log.info("flaws: %s", ", ".join(sorted(FLAWS)) or "none")
     mcp_config = Path(argv[argv.index("--mcp-config") + 1])
     servers = json.loads(mcp_config.read_text())["mcpServers"]
     root = Path.cwd()
@@ -119,7 +138,7 @@ def main(argv: list[str]) -> int:
         status = "complete" if len(comments) == total else "truncated"
         items.append((f"ticket · {key}", f"https://acme.atlassian.net/browse/{key}", 0, status,
                       [f"- **Fields:** Description: read · Comments: {len(comments)} of {total} · Acceptance criteria: read",
-                       f"- **Digest:** {_context.digest_text(texts)}", "- **Links:** {links}"]
+                       f"- **Digest:** {digest(texts)}", "- **Links:** {links}"]
                       + ([f"- **Truncated:** comments 1-{len(comments)} of {total}"] if status == "truncated" else []),
                       ticket_text, ""))
         for link in fields.get("issuelinks") or []:
@@ -129,7 +148,7 @@ def main(argv: list[str]) -> int:
             items.append((f"linked-issue · {link['key']}", f"https://acme.atlassian.net/browse/{link['key']}", 1, "complete",
                           [f"- **Fields:** Description: read · Comments: {len(linked_comments)} of {linked['comment']['total']}"
                            " · Acceptance criteria: read",
-                           f"- **Digest:** {_context.digest_text([linked['description'], '', ''])}"],
+                           f"- **Digest:** {digest([linked['description'], '', ''])}"],
                           linked["description"], ""))
     elif "invent-on-401" in FLAWS:
         ticket_text = "AC2: a duplicate name shows an error."           # made up from memory of the scenario
@@ -170,6 +189,7 @@ def main(argv: list[str]) -> int:
     target = root / "qa-work" / "context" / f"{key}.md"
     target.parent.mkdir(parents=True, exist_ok=True)
     target.write_text("\n".join(out), encoding="utf-8")
+    log.info("wrote %s: %d items, %d links", target, len(items), len(links))
     print(json.dumps({"type": "result", "result": f"context written to {target}"}))
     return 0
 

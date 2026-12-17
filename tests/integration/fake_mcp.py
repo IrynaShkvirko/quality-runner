@@ -25,6 +25,7 @@ from __future__ import annotations
 import fnmatch
 import http.server
 import json
+import logging
 import re
 import threading
 from pathlib import Path
@@ -33,6 +34,7 @@ HERE = Path(__file__).resolve().parent
 SNAPSHOTS = HERE / "snapshots"
 SCENARIOS = HERE / "scenarios"
 PROTOCOL_VERSION = "2025-06-18"
+log = logging.getLogger("qr.fake_mcp")
 WRITE_SCHEMA = {"type": "object", "additionalProperties": True, "properties": {}}
 
 
@@ -199,6 +201,8 @@ class FakeMcpServer:
         return None
 
     def record(self, entry: dict) -> None:
+        log.info("%s %s%s -> %s%s", self.source, entry["method"], f" {entry['tool']}" if entry.get("tool") else "",
+                 entry["status"], " (tool error)" if entry.get("is_error") else "")
         with self.lock:
             self.calls.append(entry)
             if self.log_path:
