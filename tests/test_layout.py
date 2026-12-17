@@ -1,5 +1,5 @@
-"""Script layout: commands in scripts/{run,guards,checks,cases}, shared modules in scripts/lib, one COMPAT stub per
-moved command, every import resolvable, every documented script path real."""
+"""Script layout: commands in scripts/{run,guards,checks,cases}, shared modules in scripts/lib, nothing at the top of
+scripts/, every import resolvable, every documented script path real."""
 import ast
 import os
 import re
@@ -55,15 +55,18 @@ class Layout(unittest.TestCase):
                                    cwd=str(REPO.parent))
                 self.assertEqual(p.returncode, 0, p.stderr[-400:])
 
-    def test_compat_stubs_forward(self):
-        stubs = sorted(p for p in SCRIPTS.glob("*.py"))
-        self.assertEqual({p.name for p in stubs}, {p.name for p in commands()})
-        for s in stubs:
-            self.assertIn("COMPAT", s.read_text(encoding="utf-8"))
-        p = subprocess.run([sys.executable, str(SCRIPTS / "models.py"), "--help"], capture_output=True, text=True,
-                           timeout=60)
-        self.assertEqual(p.returncode, 0, p.stderr)
-        self.assertIn("models.py", p.stdout)
+    def test_nothing_at_the_top_of_scripts(self):
+        """Every script lives in a group folder or lib/; a file directly in scripts/ is a leftover (the old paths)."""
+        self.assertEqual(sorted(p.name for p in SCRIPTS.glob("*.py")), [])
+
+    def test_security_guard_refuses_the_old_top_level_path(self):
+        sys.path.insert(0, str(LIB))
+        import importlib.util
+        spec = importlib.util.spec_from_file_location("sg", script("security-guard.py"))
+        sg = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(sg)
+        self.assertNotIn(SCRIPTS.resolve(), sg.COMMAND_DIRS)
+        self.assertIn((SCRIPTS / "run").resolve(), sg.COMMAND_DIRS)
 
     def test_documented_script_paths_exist(self):
         pat = re.compile(r"scripts/((?:%s|lib)/[\w-]+\.py)" % "|".join(COMMAND_DIRS))

@@ -30,7 +30,7 @@ Thank you for helping. This file holds the rules for changes to the package itse
   (hook guards), `scripts/checks/` (gate and artifact checks), `scripts/cases/` (test cases and coverage); shared
   modules in `scripts/lib/`. A command starts with the one `sys.path.insert(… os.pardir, "lib")` line before its
   first `import _common`; command names are unique across the folders (the adapter finds a hook script by name).
-  The one-file stubs left in `scripts/` forward the old paths (COMPAT) and go away in the next minor release.
+  Nothing lives directly in `scripts/` (a test fails on a file there).
 - Shared logic lives in one `_module.py` per concept, never copied into a script: the event file and the phase rule
   (`_events`), environments, roles and secrets (`_envs`), machine-local places (`_paths`), Markdown sections and
   tables (`_md`), PR references and ticket keys (`_prref`), run-journal headers and markers (`_journal`), config
