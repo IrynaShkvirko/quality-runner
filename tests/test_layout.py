@@ -69,7 +69,7 @@ class Layout(unittest.TestCase):
         self.assertIn((SCRIPTS / "run").resolve(), sg.COMMAND_DIRS)
 
     def test_documented_script_paths_exist(self):
-        pat = re.compile(r"scripts/((?:%s|lib)/[\w-]+\.py)" % "|".join(COMMAND_DIRS))
+        pat = re.compile(r"scripts/((?:" + "|".join(COMMAND_DIRS) + r"|lib)/[\w-]+\.py)")
         bad = []
         for root in (REPO / "skills", REPO / "agents", REPO / "adapters", REPO / "examples", REPO / "docs"):
             for p in root.rglob("*"):

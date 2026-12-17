@@ -1,7 +1,5 @@
 import json
-import shutil
 import unittest
-from pathlib import Path
 
 from helpers import FIXTURES, run_script
 

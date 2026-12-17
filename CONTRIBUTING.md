@@ -48,10 +48,15 @@ Thank you for helping. This file holds the rules for changes to the package itse
   (`tests/test_config_contract.py` checks the contract).
 
 ## Checks before a change
-Run all three from the repository root; all must pass.
+Run all four from the repository root; all must pass. CI runs the first two on Python 3.11, the lowest version the
+package supports, so code must not use newer syntax.
 
 ```bash
 python3 -m unittest discover -s tests
+```
+
+```bash
+ruff check .        # install once: pipx install ruff (or pip install ruff); config in ruff.toml
 ```
 
 ```bash

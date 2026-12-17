@@ -88,7 +88,7 @@ class Guard:
         for e in envs if isinstance(envs, list) else []:
             if not isinstance(e, dict):
                 continue
-            for k, v in e.items():
+            for _k, v in e.items():
                 if isinstance(v, str) and "://" in v:
                     h = urlparse(v.replace("{pr}", "pr0")).hostname or ""
                     if h and not h.startswith("{"):

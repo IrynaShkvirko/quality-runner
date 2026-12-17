@@ -1,5 +1,4 @@
 import json
-import shutil
 import unittest
 
 from helpers import FIXTURES, TempProject, run_script, write

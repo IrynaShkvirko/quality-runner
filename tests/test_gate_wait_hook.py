@@ -113,7 +113,7 @@ class GateWait(unittest.TestCase):
 
     def test_shell_writes(self):
         write(self.runs / "r.md", f"<!-- GATE-OPEN session={SID} -->\n")
-        blocked = [f"cp /tmp/draft.md {self.note}", f"cat x > qa-work/feature-notes/o/x.md",
+        blocked = [f"cp /tmp/draft.md {self.note}", "cat x > qa-work/feature-notes/o/x.md",
                    "sed -i 's/a/b/' qa-work/test-cases/o/f.md", "tee qa-work/test-cases/o/f.md < x"]
         for cmd in blocked:
             self.assertEqual(self.code(ev("shell", {"command": cmd}, self.root)), 2, cmd)

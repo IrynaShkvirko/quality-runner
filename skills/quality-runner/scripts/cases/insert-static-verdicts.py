@@ -70,7 +70,7 @@ def main(argv):
     lines = _common.read_text(tc, "test-case file").split("\n")
     starts = [(i, HEAD.match(l).group(1).rstrip(".")) for i, l in enumerate(lines) if HEAD.match(l)]
     out, pos, done, had, without, deferred = [], 0, [], [], [], []
-    for n, (s, tid) in enumerate(starts):
+    for _n, (s, tid) in enumerate(starts):
         e = s + 1
         while e < len(lines) and not END.match(lines[e]):
             e += 1

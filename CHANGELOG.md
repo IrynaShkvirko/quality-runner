@@ -179,6 +179,11 @@ All notable changes to this package are documented here. The format follows
   wording patterns to `_wording.py`, so `run-report.py` no longer loads other scripts with `importlib`. Markdown table
   rows (`_md.cells`, `is_row`) are shared by the knowledge and coverage-map checks. The usage object and event rows
   have named types (`_usage.Usage`, `ModelUsage`, `_events.EventRow`). Unused imports removed. No CLI or JSON change.
+- **Linting and CI.** `ruff check .` with `ruff.toml` (pycodestyle, pyflakes, bugbear, pyupgrade for Python 3.11;
+  long lines, `l` names and small lambdas allowed; no import sorting, because the version guard and the `sys.path`
+  line must come first). Fixed what it found: unused imports and variables, exceptions re-raised without their cause
+  (`raise … from e`), unused loop variables, a closure over a loop variable in `run-report.py`, `zip()` with an
+  explicit `strict`. CI: a `lint` job, and the unit tests on Python 3.11 only (the 3.12 / 3.13 matrix dropped).
 - **Tool calls.** The Claude Code adapter counts every tool call from the session transcripts at turn end and
   sub-agent end (no extra hook): tool name, the program of a shell call, outcome (ok / failed / denied) and time;
   never arguments. The counts ride on `turn`, `agent-end` and `end` rows (`tc`), `run-events.py tools` prints them,

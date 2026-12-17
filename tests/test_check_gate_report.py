@@ -27,7 +27,8 @@ class CheckGateReport(unittest.TestCase):
             self.assertIn(frag, err)
 
     def test_p6_report_needs_the_module_matrix_line(self):
-        import tempfile, os
+        import tempfile
+        import os
         body = ("`2 bugs → 2 tickets`\n\n**Conclusion:** ok.\n\n| What we found | Why it matters |\n|---|---|\n"
                 "| a | b |\n\n**Decision:**\n1. File a? *I recommend yes.*\n\nContext freshness: unchanged since 2026-12-11T17:40Z\nTokens: P6 0.96M · run 12.10M\nSecurity: quarantined 0 · code suspects 0\n{mm}Details: note §6\n")
         with tempfile.TemporaryDirectory() as d:
@@ -49,7 +50,8 @@ class CheckGateReport(unittest.TestCase):
             self.assertEqual(run_script(S, ["--file", str(p)])[0], 0)
 
     def test_no_report_in_file_is_violation(self):
-        import tempfile, os
+        import tempfile
+        import os
         with tempfile.TemporaryDirectory() as d:
             p = write(os.path.join(d, "r.md"), "# nothing\n")
             code, _, err = run_script(S, ["--file", str(p)])
@@ -57,7 +59,8 @@ class CheckGateReport(unittest.TestCase):
             self.assertIn("no report", err)
 
     def test_phase1_report_needs_the_context_gaps_line(self):
-        import tempfile, os
+        import tempfile
+        import os
         body = ("`1 commit under the ticket · 2 roles`\n\n**Conclusion:** ok.\n\n| What we found | Why it matters |\n"
                 "|---|---|\n| a | b |\n\n**Decision:** scope as is. *I recommend this.*\n\n")
         with tempfile.TemporaryDirectory() as d:
@@ -70,7 +73,8 @@ class CheckGateReport(unittest.TestCase):
             self.assertEqual(code, 0, err)
 
     def test_phase2_to_6_report_needs_the_freshness_line(self):
-        import tempfile, os
+        import tempfile
+        import os
         body = ("`8 rules`\n\n**Conclusion:** ok.\n\n| What we found | Why it matters |\n|---|---|\n| a | b |\n\n"
                 "**Decision:** go on. *I recommend this.*\n\n")
         with tempfile.TemporaryDirectory() as d:
@@ -83,7 +87,8 @@ class CheckGateReport(unittest.TestCase):
             self.assertEqual(run_script(S, ["--file", str(p)])[0], 0)
 
     def test_every_phase_needs_the_tokens_line(self):
-        import tempfile, os
+        import tempfile
+        import os
         body = ("`8 rules`\n\n**Conclusion:** ok.\n\n| What we found | Why it matters |\n|---|---|\n| a | b |\n\n"
                 "**Decision:** go on. *I recommend this.*\n\nContext freshness: unchanged since 2026-12-11T17:40Z\n"
                 "Security: quarantined 0\n")
@@ -109,7 +114,10 @@ class CheckGateReport(unittest.TestCase):
 
     def test_examples_mode_without_templates_is_input_error(self):
         # A copy of the scripts in a skill folder that has no assets/output: the script must exit 4, never skip.
-        import shutil, subprocess, sys, tempfile
+        import shutil
+        import subprocess
+        import sys
+        import tempfile
         with tempfile.TemporaryDirectory() as d:
             scripts = Path(d) / "skill" / "scripts"
             shutil.copytree(SCRIPTS, scripts, ignore=shutil.ignore_patterns("__pycache__"))
@@ -118,7 +126,8 @@ class CheckGateReport(unittest.TestCase):
             self.assertIn("template directory", r.stderr)
 
     def test_transcript_mode_measures_only(self):
-        import tempfile, os
+        import tempfile
+        import os
         line = json.dumps({"type": "assistant", "message": {"content": [{"type": "text", "text": "\n".join(["x"] * 12)}]}})
         with tempfile.TemporaryDirectory() as d:
             p = write(os.path.join(d, "t.jsonl"), line + "\n")

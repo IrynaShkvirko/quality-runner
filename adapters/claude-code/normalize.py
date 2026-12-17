@@ -366,7 +366,7 @@ def cmd_pre() -> int:
     for e in errors:
         err(e)
     if reasons:
-        record_guard(event, [g[1] for g, (r, _) in zip(gates, results) if r], "\n\n".join(reasons),
+        record_guard(event, [g[1] for g, (r, _) in zip(gates, results, strict=False) if r], "\n\n".join(reasons),
                      payload.get("tool_name"))
         print(json.dumps({"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny",
                                                  "permissionDecisionReason": "\n\n".join(reasons)}},

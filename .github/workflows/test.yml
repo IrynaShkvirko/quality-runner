@@ -9,17 +9,25 @@ permissions:
   contents: read
 
 jobs:
-  unittest:
+  lint:
     runs-on: ubuntu-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        python: ["3.11", "3.12", "3.13"]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
-          python-version: ${{ matrix.python }}
+          python-version: "3.11"
+      - name: Install ruff
+        run: python -m pip install ruff==0.16.9
+      - name: Ruff (config in ruff.toml)
+        run: ruff check --output-format=github .
+
+  unittest:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"   # the lowest Python the package supports (tomllib)
       - name: Manifests are valid JSON
         run: |
           for f in .claude-plugin/plugin.json .claude-plugin/marketplace.json hooks/hooks.json; do

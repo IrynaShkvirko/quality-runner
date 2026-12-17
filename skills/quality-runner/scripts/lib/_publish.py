@@ -43,7 +43,7 @@ class CommandPublisher(Publisher):
         try:
             argv = [x.format(**fill) for x in shlex.split(str(self.table.get("command") or ""))]
         except KeyError as e:
-            raise _config.ConfigError(f"reports.publish {self.name!r}: unknown placeholder {e}")
+            raise _config.ConfigError(f"reports.publish {self.name!r}: unknown placeholder {e}") from e
         if not argv:
             raise _config.ConfigError(f"reports.publish {self.name!r}: empty command")
         return argv

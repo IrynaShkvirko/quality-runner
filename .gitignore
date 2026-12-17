@@ -8,3 +8,4 @@ IMPROVEMENTS.md
 
 # files the Claude desktop app saves into the working folder
 Claude outputs/
+.ruff_cache/

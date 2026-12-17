@@ -571,7 +571,7 @@ def on_tool_after(s: Session, ev: _common.Event, ts) -> None:
         opts = [o for o in inp["options"]]
         labels = [(o.get("label") or o.get("action") or "") if isinstance(o, dict) else str(o) for o in opts]
         s.st["gate_opts"] = [[norm((o.get("message") or o.get("label")) if isinstance(o, dict) else o), lab]
-                             for o, lab in zip(opts, labels)]
+                             for o, lab in zip(opts, labels, strict=False)]
         s.st["turn_gate"] = True
         s.emit("gate", ts, via="gate", ask=redact(inp["ask"])[:200], options=labels)
     elif kind == "ask_human":

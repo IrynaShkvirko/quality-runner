@@ -8,7 +8,7 @@ import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from helpers import FIXTURES, REPO, make_project, write  # noqa: E402
+from helpers import FIXTURES, REPO, make_project  # noqa: E402
 
 TRANSCRIPT = REPO / "adapters" / "claude-code" / "transcript.py"
 SID = "aaaa1111-0000-0000-0000-000000000001"

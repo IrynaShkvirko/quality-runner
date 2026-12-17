@@ -102,7 +102,7 @@ section = _md.section
 def gather(cfg, a) -> dict:
     tc_text = _common.read_text(a.tc, "test-case file")
     cases, ids = count_cases(tc_text)
-    date = a.date or dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%d")
+    date = a.date or dt.datetime.now(dt.UTC).strftime("%Y-%m-%d")
     run = a.run or f"{date}-{a.platform or 'all'}"
     project = str(cfg.get("project.name") or "project")
     key_t = str(cfg.get("reports.key") or "{project}/{module}/{feature}/{run}")
@@ -310,7 +310,7 @@ def main(argv: list[str]) -> int:
     if a.mode == "publish":
         if not a.target:
             raise _common.UsageError("publish needs --target NAME")
-        date = a.date or dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%d")
+        date = a.date or dt.datetime.now(dt.UTC).strftime("%Y-%m-%d")
         run = a.run or f"{date}-{a.platform or 'all'}"
         key = str(cfg.get("reports.key") or "{project}/{module}/{feature}/{run}").format(
             project=slug(str(cfg.get("project.name") or "project")), module=slug(a.module), feature=slug(a.feature),
@@ -339,7 +339,7 @@ def main(argv: list[str]) -> int:
                                     + gen("usage", "") + "\n\n## Sources", 1)
             for name, body in blocks(d).items():         # keep the written sections, refresh the numbers
                 text = re.sub(rf"(<!-- generated:{re.escape(name)} -->\n).*?(\n<!-- /generated:{re.escape(name)} -->)",
-                              lambda m: m.group(1) + body + m.group(2), text, flags=re.S)
+                              lambda m, body=body: m.group(1) + body + m.group(2), text, flags=re.S)
         else:
             text = render(d)
         md.write_text(text, encoding="utf-8")

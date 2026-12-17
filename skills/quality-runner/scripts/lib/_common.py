@@ -151,7 +151,7 @@ def read_text(path: str | os.PathLike, what: str = "file") -> str:
     try:
         return p.read_text(encoding="utf-8")
     except (OSError, UnicodeDecodeError) as e:
-        raise InputError(f"{what} {p} is unreadable ({e})")
+        raise InputError(f"{what} {p} is unreadable ({e})") from e
 
 
 # ---------------------------------------------------------------------------------------------------
@@ -212,7 +212,7 @@ def parse_event(raw: str) -> Event:
     try:
         d = json.loads(raw)
     except (ValueError, TypeError) as e:
-        raise InputError(f"stdin is not a JSON normalized event ({e}); see docs/event-schema.md")
+        raise InputError(f"stdin is not a JSON normalized event ({e}); see docs/event-schema.md") from e
     if not isinstance(d, dict):
         raise InputError("normalized event must be a JSON object; see docs/event-schema.md")
     if d.get("kind") not in EVENT_KINDS:
