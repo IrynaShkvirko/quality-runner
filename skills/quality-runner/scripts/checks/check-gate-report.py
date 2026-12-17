@@ -68,39 +68,39 @@ OPEN_ROWS = ("P5", "P6")        # phases without an upper limit on table rows
 
 
 def phase_of(head: str) -> str:
-    m = HEADING.match(head)
-    if not m:
+    match = HEADING.match(head)
+    if not match:
         return "?"
-    return m.group(1)
+    return match.group(1)
 
 
 def split_reports(text: str) -> list[list[str]]:
     reps, cur = [], None
-    for ln in text.splitlines():
-        if ln.startswith("## "):
+    for line in text.splitlines():
+        if line.startswith("## "):
             if cur:
                 reps.append(cur)
-            cur = [ln] if HEADING.match(ln) else None
+            cur = [line] if HEADING.match(line) else None
         elif cur is not None:
-            cur.append(ln)
+            cur.append(line)
     if cur:
         reps.append(cur)
     return reps
 
 
 def has(nonempty: list[str], forms: tuple[str, ...]) -> bool:
-    return any(l.startswith(f) for l in nonempty for f in forms)
+    return any(line.startswith(form) for line in nonempty for form in forms)
 
 
 def check(lines: list[str]):
     head = lines[0].strip()
     phase = phase_of(head)
     main = []
-    for l in lines[1:]:
-        if any(l.startswith(f) for f in CROSS_CHECK):
+    for line in lines[1:]:
+        if any(line.startswith(form) for form in CROSS_CHECK):
             break
-        main.append(l)
-    nonempty = [l for l in main if l.strip()]
+        main.append(line)
+    nonempty = [line for line in main if line.strip()]
     probs = []
     if not nonempty or not re.fullmatch(r"`[^`]+`", nonempty[0].strip()):
         probs.append("no line of figures under the heading (one code span)")
@@ -126,35 +126,35 @@ def check(lines: list[str]):
         probs.append("no `Module matrix:` line (Phase 6: updated at closure / skipped with the reason)")
     if phase == "P6" and not has(nonempty, SECURITY_BACKLOG):
         probs.append("no `Security backlog:` line (Phase 6: the no-UI findings sent there, `0` when none)")
-    t_start = next((i for i, l in enumerate(nonempty) if TABLE_HEAD.match(l)), None)
+    t_start = next((i for i, line in enumerate(nonempty) if TABLE_HEAD.match(line)), None)
     rows = 0
     if t_start is None:
         probs.append("no table `| What we found | Why it matters |`")
     else:
-        for l in nonempty[t_start + 1:]:
-            if not l.startswith("|"):
+        for line in nonempty[t_start + 1:]:
+            if not line.startswith("|"):
                 break
-            if re.fullmatch(r"\|[\s|:-]+\|", l.strip()):
+            if re.fullmatch(r"\|[\s|:-]+\|", line.strip()):
                 continue
             rows += 1
         if rows < 1 or (rows > 5 and phase not in OPEN_ROWS):
             probs.append(f"table rows {rows}, expected 1-5")
-    counted = [l for l in nonempty if not re.fullmatch(r"\|[\s|:-]+\|", l.strip())
-               and not any(l.startswith(f) for f in CONTEXT_GAPS + CONTEXT_FRESH + TOKENS + SECURITY)]
+    counted = [line for line in nonempty if not re.fullmatch(r"\|[\s|:-]+\|", line.strip())
+               and not any(line.startswith(form) for form in CONTEXT_GAPS + CONTEXT_FRESH + TOKENS + SECURITY)]
     if phase == "P6":
-        items = [l for l in counted if re.match(r"\d+\.\s", l)]
-        counted = [l for l in counted if l not in items[1:]]
-    n, chars = len(counted), sum(len(l) for l in counted)
-    if n > MAX_LINES:
-        probs.append(f"main part {n} lines > {MAX_LINES}")
+        items = [line for line in counted if re.match(r"\d+\.\s", line)]
+        counted = [line for line in counted if line not in items[1:]]
+    count, chars = len(counted), sum(len(line) for line in counted)
+    if count > MAX_LINES:
+        probs.append(f"main part {count} lines > {MAX_LINES}")
     if chars > MAX_CHARS:
         probs.append(f"main part {chars} characters > {MAX_CHARS}")
     text = "\n".join(lines)
-    for rx, what in ((FILE_LINE, "code address"), (JARGON, "jargon")):
-        hits = sorted(set(rx.findall(text)))
+    for pattern, what in ((FILE_LINE, "code address"), (JARGON, "jargon")):
+        hits = sorted(set(pattern.findall(text)))
         if hits:
             probs.append(f"{what}: {', '.join(hits[:5])}")
-    return head, f"{n} lines · {chars} characters", probs
+    return head, f"{count} lines · {chars} characters", probs
 
 
 def report(sources, label: str) -> int:
@@ -164,7 +164,7 @@ def report(sources, label: str) -> int:
             total += 1
             head, size, probs = check(rep)
             _common.info(f"  {'✅' if not probs else '❌'} {name} · {head} · {size}")
-            found += [f"{name} · {head}: {p}" for p in probs]
+            found += [f"{name} · {head}: {problem}" for problem in probs]
     _common.info(f"source: {label}; reports {total}; limit {MAX_LINES} lines / {MAX_CHARS} characters")
     if total == 0:
         found = ["no report `## P<n> …` found"]
@@ -175,9 +175,9 @@ def examples() -> int:
     if not OUTPUT.is_dir():
         raise _common.InputError(f"template directory {OUTPUT} does not exist - cannot check the examples")
     src = []
-    for p in sorted(OUTPUT.glob("*.md")):
-        for i, ex in enumerate(re.findall(r"<example>\n(.*?)</example>", p.read_text(encoding="utf-8"), re.S), 1):
-            src.append((f"{p.name}#{i}", ex))
+    for path in sorted(OUTPUT.glob("*.md")):
+        for i, example in enumerate(re.findall(r"<example>\n(.*?)</example>", path.read_text(encoding="utf-8"), re.S), 1):
+            src.append((f"{path.name}#{i}", example))
     if not src:
         raise _common.InputError(f"no `<example>` blocks in {OUTPUT}/*.md - nothing to check")
     return report(src, f"<example> blocks in {OUTPUT.name}/*.md ({len(src)})")
@@ -187,44 +187,44 @@ def transcript(path: str) -> int:
     """Measurement, not a verdict: long agent text messages (>= 10 lines) in a JSONL transcript."""
     text = _common.read_text(path, "transcript")
     _common.info("lines · characters · file:line addresses · blocks (figures/Conclusion/table/Decision) · start")
-    k = 0
+    report_no = 0
     for line in text.splitlines():
         try:
-            r = json.loads(line)
+            record = json.loads(line)
         except ValueError:
             continue
-        if r.get("type") != "assistant":
+        if record.get("type") != "assistant":
             continue
-        for c in (r.get("message") or {}).get("content", []) or []:
-            if not (isinstance(c, dict) and c.get("type") == "text"):
+        for block in (record.get("message") or {}).get("content", []) or []:
+            if not (isinstance(block, dict) and block.get("type") == "text"):
                 continue
-            t = c["text"]
-            ls = t.splitlines()
-            if len(ls) < 10:
+            block_text = block["text"]
+            lines = block_text.splitlines()
+            if len(lines) < 10:
                 continue
-            k += 1
+            report_no += 1
             blocks = "".join("+" if ok else "-" for ok in (
-                any(re.fullmatch(r"`[^`]+`", l.strip()) for l in ls[:3]),
-                any(f in t for f in CONCLUSION), any(TABLE_HEAD.match(l) for l in ls),
-                any(f in t for f in DECISION)))
-            _common.info(f"  {len(ls):4} · {len(t):5} · {len(FILE_LINE.findall(t)):3} · {blocks} · "
-                         f"{t[:70].replace(chr(10), ' | ')}")
-    _common.info(f"source: {path}; agent messages >= 10 lines: {k}")
-    _common.emit({"gate": "check-gate-report", "status": "pass", "mode": "transcript", "long_messages": k})
+                any(re.fullmatch(r"`[^`]+`", line.strip()) for line in lines[:3]),
+                any(form in block_text for form in CONCLUSION), any(TABLE_HEAD.match(line) for line in lines),
+                any(form in block_text for form in DECISION)))
+            _common.info(f"  {len(lines):4} · {len(block_text):5} · {len(FILE_LINE.findall(block_text)):3} · {blocks} · "
+                         f"{block_text[:70].replace(chr(10), ' | ')}")
+    _common.info(f"source: {path}; agent messages >= 10 lines: {report_no}")
+    _common.emit({"gate": "check-gate-report", "status": "pass", "mode": "transcript", "long_messages": report_no})
     return _common.EXIT_OK
 
 
 def main(argv: list[str]) -> int:
     _, argv = _common.split_config_arg(argv)      # no project paths needed; --config accepted for uniformity
-    p = _common.make_parser("check-gate-report.py", __doc__)
-    g = p.add_mutually_exclusive_group()
-    g.add_argument("--file", metavar="MD", help="check the reports in this markdown file")
-    g.add_argument("--transcript", metavar="JSONL", help="measure long agent messages in a transcript")
-    a = p.parse_args(argv)
-    if a.file:
-        return report([(Path(a.file).name, _common.read_text(a.file, "report file"))], a.file)
-    if a.transcript:
-        return transcript(a.transcript)
+    parser = _common.make_parser("check-gate-report.py", __doc__)
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--file", metavar="MD", help="check the reports in this markdown file")
+    mode.add_argument("--transcript", metavar="JSONL", help="measure long agent messages in a transcript")
+    args = parser.parse_args(argv)
+    if args.file:
+        return report([(Path(args.file).name, _common.read_text(args.file, "report file"))], args.file)
+    if args.transcript:
+        return transcript(args.transcript)
     return examples()
 
 

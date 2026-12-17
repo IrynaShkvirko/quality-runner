@@ -58,11 +58,11 @@ def check(cfg, path: Path) -> tuple[list[str], dict]:
 
     decisions: dict[str, str] = {}
     searched = not_searched = 0
-    for r in rows(sec.get("Duplicate search", "")):
-        if len(r) < 5:
-            probs.append(f"Duplicate search: row `{' | '.join(r)}` needs 5 cells")
+    for row in rows(sec.get("Duplicate search", "")):
+        if len(row) < 5:
+            probs.append(f"Duplicate search: row `{' | '.join(row)}` needs 5 cells")
             continue
-        fid, query, results, opened, decision = r[:5]
+        fid, query, results, opened, decision = row[:5]
         if not re.fullmatch(r"BUG-\d+", fid):
             probs.append(f"Duplicate search: finding `{fid}` is not a BUG-n id")
         if fid in decisions:
@@ -89,42 +89,42 @@ def check(cfg, path: Path) -> tuple[list[str], dict]:
 
     bugs: dict[str, str] = {}
     created: dict[str, str] = {}
-    for r in rows(sec.get("Bugs", "")):
-        if len(r) < 3:
-            probs.append(f"Bugs: row `{' | '.join(r)}` needs 3 cells")
+    for row in rows(sec.get("Bugs", "")):
+        if len(row) < 3:
+            probs.append(f"Bugs: row `{' | '.join(row)}` needs 3 cells")
             continue
-        fid, ticket = r[0], r[2]
+        fid, ticket = row[0], row[2]
         bugs[fid] = ticket
-        m = TICKET.match(ticket)
-        if not m:
+        match = TICKET.match(ticket)
+        if not match:
             probs.append(f"Bugs: {fid} ticket `{ticket}` is not KEY / human: KEY / not-filed: reason")
             continue
-        key = m.group(1) or m.group(2)
+        key = match.group(1) or match.group(2)
         if key:
             if key in created.values():
                 probs.append(f"Bugs: {key} is the ticket of two findings")
             created[fid] = key
         if decisions.get(fid) not in (None, "new-bug"):
             probs.append(f"Bugs: {fid} is filed, but its duplicate-search decision is `{decisions[fid]}`")
-    for fid, d in decisions.items():
-        if d == "new-bug" and fid not in bugs:
+    for fid, decided in decisions.items():
+        if decided == "new-bug" and fid not in bugs:
             probs.append(f"Bugs: {fid} is a new-bug with no row (a ticket, `human: KEY` or `not-filed: reason`)")
 
     bug_writes: dict[str, list[str]] = {}
     summary_comments = 0
-    for r in rows(sec.get("Writes", "")):
-        if len(r) < 5:
-            probs.append(f"Writes: row `{' | '.join(r)}` needs 5 cells")
+    for row in rows(sec.get("Writes", "")):
+        if len(row) < 5:
+            probs.append(f"Writes: row `{' | '.join(row)}` needs 5 cells")
             continue
-        kind, fid, result = r[1].lower(), r[3], r[4]
+        kind, fid, result = row[1].lower(), row[3], row[4]
         if kind not in KINDS:
-            probs.append(f"Writes: kind `{r[1]}` is not one of {', '.join(KINDS)}")
+            probs.append(f"Writes: kind `{row[1]}` is not one of {', '.join(KINDS)}")
         if kind == "bug":
             bug_writes.setdefault(fid, []).append(result)
         if kind == "comment" and fid.lower() == "summary" and not result.lower().startswith("failed:"):
             summary_comments += 1
     for fid, results in bug_writes.items():
-        ok = [x for x in results if not x.lower().startswith("failed:")]
+        ok = [write for write in results if not write.lower().startswith("failed:")]
         if len(ok) > 1:
             probs.append(f"Writes: {fid} was created twice ({', '.join(ok)}) — close the extra ticket and keep one row")
         ticket = bugs.get(fid, "")
@@ -133,39 +133,39 @@ def check(cfg, path: Path) -> tuple[list[str], dict]:
     for fid, key in created.items():
         if bugs[fid].startswith("human:"):
             continue
-        hits = [x for x in bug_writes.get(fid, []) if x == key]
+        hits = [write for write in bug_writes.get(fid, []) if write == key]
         if len(hits) != 1:
             probs.append(f"Writes: {fid} → {key} has no `bug` write with that result (record each write when it happens)")
     if summary_comments > 1:
         probs.append(f"Writes: the summary comment was posted {summary_comments} times")
-    for n, line in enumerate(text.splitlines(), 1):
+    for line_no, line in enumerate(text.splitlines(), 1):
         if TOKEN.search(line):
-            probs.append(f"line {n}: token-shaped text — remove it (the value is not printed here)")
+            probs.append(f"line {line_no}: token-shaped text — remove it (the value is not printed here)")
 
     summary = {"findings": len(decisions), "searched": searched, "not_searched": not_searched,
-               "new_bugs": sum(1 for d in decisions.values() if d == "new-bug"),
-               "filed": len([f for f in created if not bugs[f].startswith("human:")]),
-               "filed_by_human": len([f for f in created if bugs[f].startswith("human:")]),
-               "not_filed": len([b for b in bugs.values() if b.lower().startswith("not-filed:")]),
+               "new_bugs": sum(1 for decided in decisions.values() if decided == "new-bug"),
+               "filed": len([finding for finding in created if not bugs[finding].startswith("human:")]),
+               "filed_by_human": len([finding for finding in created if bugs[finding].startswith("human:")]),
+               "not_filed": len([bug for bug in bugs.values() if bug.lower().startswith("not-filed:")]),
                "summary_comment": summary_comments}
     return probs, summary
 
 
 def main(argv: list[str]) -> int:
     cfg_arg, argv = _common.split_config_arg(argv)
-    p = _common.make_parser("check-writes.py", __doc__, "check-writes.py (--feature KEY | --file PATH)")
-    p.add_argument("--feature", metavar="KEY")
-    p.add_argument("--file", metavar="PATH")
-    a = p.parse_args(argv)
-    if bool(a.feature) == bool(a.file):
+    parser = _common.make_parser("check-writes.py", __doc__, "check-writes.py (--feature KEY | --file PATH)")
+    parser.add_argument("--feature", metavar="KEY")
+    parser.add_argument("--file", metavar="PATH")
+    args = parser.parse_args(argv)
+    if bool(args.feature) == bool(args.file):
         raise _common.UsageError("give exactly one of --feature KEY or --file PATH")
     cfg = _config.load(cfg_arg)
-    path = Path(a.file) if a.file else cfg.path("tracker.write_log", feature=a.feature)
-    probs, s = check(cfg, path)
-    _common.info(f"writes: findings {s['findings']} · searched {s['searched']} · not searched {s['not_searched']} · "
-                 f"new bugs {s['new_bugs']} · filed {s['filed']} · by the human {s['filed_by_human']} · not filed "
-                 f"{s['not_filed']} · summary comment {s['summary_comment']} · problems {len(probs)}")
-    return _common.verdict(GATE, probs, file=cfg.rel(path), **s)
+    path = Path(args.file) if args.file else cfg.path("tracker.write_log", feature=args.feature)
+    probs, summary = check(cfg, path)
+    _common.info(f"writes: findings {summary['findings']} · searched {summary['searched']} · not searched {summary['not_searched']} · "
+                 f"new bugs {summary['new_bugs']} · filed {summary['filed']} · by the human {summary['filed_by_human']} · not filed "
+                 f"{summary['not_filed']} · summary comment {summary['summary_comment']} · problems {len(probs)}")
+    return _common.verdict(GATE, probs, file=cfg.rel(path), **summary)
 
 
 if __name__ == "__main__":

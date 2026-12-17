@@ -22,13 +22,13 @@ class App:
     def __init__(self):
         got = self.got = []
 
-        class H(http.server.BaseHTTPRequestHandler):
+        class Handler(http.server.BaseHTTPRequestHandler):
             def _send(self, code, obj):
-                b = json.dumps(obj).encode()
+                body = json.dumps(obj).encode()
                 self.send_response(code)
                 self.send_header("Content-Type", "application/json")
                 self.end_headers()
-                self.wfile.write(b)
+                self.wfile.write(body)
 
             def do_POST(self):
                 body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
@@ -50,10 +50,10 @@ class App:
                 else:
                     self._send(401, {"error": "no"})
 
-            def log_message(self, *a):
+            def log_message(self, *args):
                 pass
 
-        self.srv = http.server.HTTPServer(("127.0.0.1", 0), H)
+        self.srv = http.server.HTTPServer(("127.0.0.1", 0), Handler)
         self.url = f"http://127.0.0.1:{self.srv.server_port}"
         threading.Thread(target=self.srv.serve_forever, daemon=True).start()
 
@@ -68,7 +68,7 @@ class Base(unittest.TestCase):
         self.root = make_project(os.path.join(self.tmp.name), self.toml())
         write(self.root / "qa-work/.env.qa", "QA_ADMIN_EMAIL=admin@x.test\nQA_ADMIN_PASS=s3cret\n")
 
-    def toml(self, web='tool = "chrome-mcp"\nlogin = "session-reuse"', pw="QA_ADMIN_PASS"):
+    def toml(self, web='tool = "chrome-mcp"\nlogin = "session-reuse"', password_var="QA_ADMIN_PASS"):
         return f'''
 [envs]
 default = "local"
@@ -80,7 +80,7 @@ live_allowed = "yes"
 write_allowed = "yes"
 [[roles.list]]
 role = "admin"
-account = "$QA_ADMIN_EMAIL / ${pw}"
+account = "$QA_ADMIN_EMAIL / ${password_var}"
 [roles]
 secrets_file = "qa-work/.env.qa"
 [channels.web]
@@ -96,8 +96,8 @@ login_path = "/api/admin/login"
 
 class Prefixes(unittest.TestCase):
     def test_known_tools_map_to_their_real_prefix(self):
-        with tempfile.TemporaryDirectory() as d:
-            root = make_project(d, '\n[channels.web]\ntool = "chrome-mcp"\n[channels.mobile]\ntool = "maestro-mcp"\n')
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            root = make_project(tmp_dir, '\n[channels.web]\ntool = "chrome-mcp"\n[channels.mobile]\ntool = "maestro-mcp"\n')
             cfg = _config.load(str(root / "quality-runner.toml"))
             self.assertEqual(_config.channel_tool_prefixes(cfg), ["claude-in-chrome", "maestro"])
             (root / "quality-runner.toml").write_text(open(root / "quality-runner.toml").read().replace(
@@ -117,7 +117,7 @@ class Preflight(Base):
 
     def test_failures(self):
         (self.root / "quality-runner.toml").write_text(
-            self.toml(pw="QA_MISSING_PASS").replace(self.app.url, "http://127.0.0.1:9") +
+            self.toml(password_var="QA_MISSING_PASS").replace(self.app.url, "http://127.0.0.1:9") +
             '\n[channels.state]\ntool = "definitely-not-a-program query"\n')
         code, out, err = run_script("preflight.py", ["--env", "local", "--timeout", "1"], cwd=self.root, env=self.env())
         self.assertEqual(code, 2)
@@ -144,7 +144,7 @@ class ApiCall(Base):
         self.assertEqual(len(cache), 1)
         self.assertEqual(oct(cache[0].stat().st_mode)[-3:], "600")
         run_script("api-call.py", ["--role", "admin", "GET", "/api/me"], cwd=self.root, env=self.env())
-        self.assertEqual(sum(1 for m, *_ in self.app.got if m == "POST"), 1)        # cached
+        self.assertEqual(sum(1 for method, *_ in self.app.got if method == "POST"), 1)        # cached
         run_script("api-call.py", ["--role", "admin", "--forget"], cwd=self.root, env=self.env())
         self.assertEqual(list(Path(self.home, "tokens").glob("*admin*.json")), [])
 
@@ -166,34 +166,34 @@ class ApiCall(Base):
     def test_a_redirect_is_not_followed_with_the_token(self):
         other = App()                                # another host name: localhost, not 127.0.0.1
         self.addCleanup(other.srv.shutdown)
-        to = other.url.replace("127.0.0.1", "localhost") + "/steal"
-        code, out, err = run_script("api-call.py", ["--role", "admin", "GET", "/go?to=" + to], cwd=self.root, env=self.env())
+        target_url = other.url.replace("127.0.0.1", "localhost") + "/steal"
+        code, out, err = run_script("api-call.py", ["--role", "admin", "GET", "/go?to=" + target_url], cwd=self.root, env=self.env())
         self.assertEqual((code, out.splitlines()[0]), (0, "HTTP 302"), err)
         self.assertEqual(other.got, [])
 
 
 class CredentialGuard(Base):
-    def go(self, kind, name, inp, actor="main"):
-        ev = {"kind": "tool.before", "session_id": "s", "cwd": str(self.root), "actor": actor,
+    def guard(self, kind, name, inp, actor="main"):
+        event = {"kind": "tool.before", "session_id": "s", "cwd": str(self.root), "actor": actor,
               "tool": {"name": name, "kind": kind, "input": inp}}
-        return run_script("security-guard.py", ["hook"], stdin=ev, cwd=self.root, env=self.env())
+        return run_script("security-guard.py", ["hook"], stdin=event, cwd=self.root, env=self.env())
 
     def test_sub_agents_do_not_read_credentials(self):
-        code, _, err = self.go("read", "Read", {"path": str(self.root / "qa-work/.env.qa")}, actor="live-verifier")
+        code, _, err = self.guard("read", "Read", {"path": str(self.root / "qa-work/.env.qa")}, actor="live-verifier")
         self.assertEqual(code, 2)
         self.assertIn("api-call.py", err)
-        self.assertEqual(self.go("shell", "Bash", {"command": "cat qa-work/cards/X/.tokens/admin.txt"}, actor="live-verifier")[0], 2)
-        self.assertEqual(self.go("shell", "Bash", {"command": f"cat {self.home}/tokens/demo-local-admin.json"})[0], 2)  # main too
-        self.assertEqual(self.go("shell", "Bash", {"command": "python3 scripts/run/api-call.py --role admin GET /api/me"},
+        self.assertEqual(self.guard("shell", "Bash", {"command": "cat qa-work/cards/X/.tokens/admin.txt"}, actor="live-verifier")[0], 2)
+        self.assertEqual(self.guard("shell", "Bash", {"command": f"cat {self.home}/tokens/demo-local-admin.json"})[0], 2)  # main too
+        self.assertEqual(self.guard("shell", "Bash", {"command": "python3 scripts/run/api-call.py --role admin GET /api/me"},
                                  actor="live-verifier")[0], 0)
-        self.assertEqual(self.go("read", "Read", {"path": str(self.root / "qa-work/.env.qa")})[0], 0)            # main: setup
+        self.assertEqual(self.guard("read", "Read", {"path": str(self.root / "qa-work/.env.qa")})[0], 0)            # main: setup
 
     def test_ui_login_lets_the_executor_read_the_secrets_file(self):
         (self.root / "quality-runner.toml").write_text(self.toml(web='tool = "chrome-mcp"\nlogin = "ui-login"'))
-        self.assertEqual(self.go("read", "Read", {"path": str(self.root / "qa-work/.env.qa")}, actor="live-verifier")[0], 0)
+        self.assertEqual(self.guard("read", "Read", {"path": str(self.root / "qa-work/.env.qa")}, actor="live-verifier")[0], 0)
 
     def test_chrome_mcp_is_the_executors_device(self):
-        self.assertEqual(self.go("mcp", "mcp__claude-in-chrome__navigate", {"url": self.app.url}, actor="live-verifier")[0], 0)
+        self.assertEqual(self.guard("mcp", "mcp__claude-in-chrome__navigate", {"url": self.app.url}, actor="live-verifier")[0], 0)
 
 
 class ContextBudget(unittest.TestCase):
@@ -210,22 +210,22 @@ class ContextBudget(unittest.TestCase):
     ]
 
     def test_gate_line_flags_peak_context_and_relaunches(self):
-        def ph(ts):
+        def phase_of(ts):
             return "P4" if ts <= "2026-12-12T10:30:00Z" else "after P4"
-        U = _usage.collect(self.ROWS, ph)
-        line, _ = _usage.gate_line(U, _usage.Prices(None), "P5", context_budget=150000)
+        usage = _usage.collect(self.ROWS, phase_of)
+        line, _ = _usage.gate_line(usage, _usage.Prices(None), "P5", context_budget=150000)
         self.assertIn("⚠ peak context 342k > budget 150k", line)
         self.assertIn("re-launched sub-agents 5.00M", line)
-        U4 = _usage.collect(self.ROWS[:2], ph)            # the P4 gate: before anything of Phase 5 happened
-        line, _ = _usage.gate_line(U4, _usage.Prices(None), "P4", context_budget=150000)
+        usage_p4 = _usage.collect(self.ROWS[:2], phase_of)            # the P4 gate: before anything of Phase 5 happened
+        line, _ = _usage.gate_line(usage_p4, _usage.Prices(None), "P4", context_budget=150000)
         self.assertNotIn("peak context", line)
 
     def test_usage_top(self):
-        with tempfile.TemporaryDirectory() as d:
-            root = make_project(d)
-            j = write(root / "qa-work/quality-runner/runs/r.md", "# run\n")
-            write(root / "qa-work/quality-runner/runs/r.events.jsonl", "".join(json.dumps(r) + "\n" for r in self.ROWS))
-            code, out, err = run_script("run-events.py", ["usage", str(j), "--top", "3"], cwd=root)
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            root = make_project(tmp_dir)
+            journal = write(root / "qa-work/quality-runner/runs/r.md", "# run\n")
+            write(root / "qa-work/quality-runner/runs/r.events.jsonl", "".join(json.dumps(row) + "\n" for row in self.ROWS))
+            code, out, err = run_script("run-events.py", ["usage", str(journal), "--top", "3"], cwd=root)
             self.assertEqual(code, 0, err)
             self.assertIn("Heaviest main-session turns", out)
             self.assertIn("context 342k ⚠", out)
@@ -236,20 +236,20 @@ class ContextBudget(unittest.TestCase):
 class ContextMeter(unittest.TestCase):
     def test_transcript_context(self):
         import subprocess
-        with tempfile.TemporaryDirectory() as d:
-            t = Path(d) / "sess.jsonl"
-            rec = lambda rid, n: {"type": "assistant", "requestId": rid, "message": {"usage": {  # noqa: E731
-                "input_tokens": 10, "cache_creation_input_tokens": 0, "cache_read_input_tokens": n, "output_tokens": 5}}}
-            t.write_text("\n".join(json.dumps(x) for x in [rec("r1", 300000), {"type": "system", "subtype": "compact_boundary"},
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            transcript = Path(tmp_dir) / "sess.jsonl"
+            rec = lambda rid, tokens: {"type": "assistant", "requestId": rid, "message": {"usage": {  # noqa: E731
+                "input_tokens": 10, "cache_creation_input_tokens": 0, "cache_read_input_tokens": tokens, "output_tokens": 5}}}
+            transcript.write_text("\n".join(json.dumps(item) for item in [rec("r1", 300000), {"type": "system", "subtype": "compact_boundary"},
                                                            rec("r2", 90000)]) + "\n")
-            p = subprocess.run([sys.executable, str(REPO / "adapters/claude-code/transcript.py"), "context", str(t),
-                                "--budget", "150000"], capture_output=True, text=True, cwd=d)
-            self.assertEqual(p.returncode, 0, p.stderr)
-            r = json.loads(p.stdout)
-            self.assertEqual((r["context"], r["peak"], r["compactions"]), (90010, 90010, 1))
-            p = subprocess.run([sys.executable, str(REPO / "adapters/claude-code/transcript.py"), "context", str(t),
-                                "--budget", "50000"], capture_output=True, text=True, cwd=d)
-            self.assertEqual(p.returncode, 2)
+            completed = subprocess.run([sys.executable, str(REPO / "adapters/claude-code/transcript.py"), "context", str(transcript),
+                                "--budget", "150000"], capture_output=True, text=True, cwd=tmp_dir)
+            self.assertEqual(completed.returncode, 0, completed.stderr)
+            result = json.loads(completed.stdout)
+            self.assertEqual((result["context"], result["peak"], result["compactions"]), (90010, 90010, 1))
+            completed = subprocess.run([sys.executable, str(REPO / "adapters/claude-code/transcript.py"), "context", str(transcript),
+                                "--budget", "50000"], capture_output=True, text=True, cwd=tmp_dir)
+            self.assertEqual(completed.returncode, 2)
 
 
 if __name__ == "__main__":

@@ -82,31 +82,31 @@ NOT_CLAIM = re.compile(r"\bbutton\w*|disabled|gesture\w*|\brules?\s*:|\brule\b|\
                        r"lack of time|crowded out|we will (?:come back|return)", re.I)
 URL = re.compile(r"https?://\S+|\[[^\]]*\]\([^)]*\)")
 
-ST = re.compile(STATE_EN, re.I)
-CH = re.compile(CHANNEL_EN, re.I)
+STATE_RX = re.compile(STATE_EN, re.I)
+CHANNEL_RX = re.compile(CHANNEL_EN, re.I)
 
 
 INTERPRETERS = {"python", "python3", "node", "bash", "sh", "zsh", "env", "npx", "npm", "yarn", "pnpm", "ruby",
                 "perl", "uv", "uvx", "pipx", "deno", "bun", "sudo"}
 
 
-def tool_words(v: str) -> set[str]:
+def tool_words(text: str) -> set[str]:
     """Name words of one `channels.*.tool` value. A tool name (`mcp__playwright__`, `maestro`) gives its words; a shell
     command gives only its program or script name (`python3 tools/query.py …` -> `query`), never words of inline code:
     `split` from a `python3 -c "….split('=')"` sender once made "a split-second race cannot be clicked" a claim."""
-    v = v.strip()
-    if not re.search(r"\s", v):
-        return {w for w in re.split(r"[^\w-]+", v) if len(w) >= 4}
+    text = text.strip()
+    if not re.search(r"\s", text):
+        return {word for word in re.split(r"[^\w-]+", text) if len(word) >= 4}
     try:
-        toks = shlex.split(v)
+        toks = shlex.split(text)
     except ValueError:
-        toks = v.split()
-    for t in toks:
-        if t.startswith("-") or Path(t).name.lower() in INTERPRETERS:
+        toks = text.split()
+    for token in toks:
+        if token.startswith("-") or Path(token).name.lower() in INTERPRETERS:
             continue
-        if not re.fullmatch(r"[\w./~-]+", t):
+        if not re.fullmatch(r"[\w./~-]+", token):
             return set()                     # inline code or a quoted argument: no name to take
-        stem = Path(t).stem
+        stem = Path(token).stem
         return {stem} if len(stem) >= 4 else set()
     return set()
 
@@ -118,9 +118,9 @@ def extra_channel_regex(cfg: _config.Config | None):
     words: set[str] = set()
     for sect in (cfg.get("channels") or {}).values():
         if isinstance(sect, dict):
-            v = sect.get("tool")
-            if isinstance(v, str):
-                words.update(tool_words(v))
+            tool = sect.get("tool")
+            if isinstance(tool, str):
+                words.update(tool_words(tool))
     kind = cfg.get("tracker.kind")
     if isinstance(kind, str):
         words.add(kind)
@@ -128,7 +128,7 @@ def extra_channel_regex(cfg: _config.Config | None):
     if not words:
         return None
     # Whole words only: a hyphen joins a word ("split-second"), so it is not a boundary here.
-    return re.compile(r"(?<![\w-])(?:" + "|".join(re.escape(w) for w in sorted(words)) + r")(?![\w-])", re.I)
+    return re.compile(r"(?<![\w-])(?:" + "|".join(re.escape(word) for word in sorted(words)) + r")(?![\w-])", re.I)
 
 
 def claims(text: str, extra_ch: re.Pattern | None = None) -> list[str]:
@@ -136,17 +136,17 @@ def claims(text: str, extra_ch: re.Pattern | None = None) -> list[str]:
         return []
     clean = QUOTED.sub(" ", URL.sub(" ", re.sub(r"```.*?```", " ", text, flags=re.S)))
     out = []
-    for s in re.split(r"(?<=[.!?])\s+|\n+", clean):
-        s = s.strip()
-        if NOT_CLAIM.search(s):
+    for sentence in re.split(r"(?<=[.!?])\s+|\n+", clean):
+        sentence = sentence.strip()
+        if NOT_CLAIM.search(sentence):
             continue
-        if WAIT.search(s) or SELF.search(s) or (ST.search(s) and (CH.search(s) or (extra_ch and extra_ch.search(s)))):
-            out.append(s[:200])
+        if WAIT.search(sentence) or SELF.search(sentence) or (STATE_RX.search(sentence) and (CHANNEL_RX.search(sentence) or (extra_ch and extra_ch.search(sentence)))):
+            out.append(sentence[:200])
     return out
 
 
 def message(found: list[str]) -> str:
-    lst = "\n".join(f"  - {s}" for s in found[:3])
+    lst = "\n".join(f"  - {sentence}" for sentence in found[:3])
     return (
         "STOP: the turn ends with a claim that a channel / tool / environment is unavailable, and no attempt is named:\n"
         f"{lst}\n"
@@ -165,32 +165,32 @@ def journal_last_entry(path: str | Path) -> str:
     """The last entry of a run journal: text after the last `##`/`###` heading, else the last 40 lines."""
     text = _common.read_text(path, "journal")
     lines = text.splitlines()
-    idx = [i for i, l in enumerate(lines) if re.match(r"#{2,3}\s", l)]
+    idx = [i for i, line in enumerate(lines) if re.match(r"#{2,3}\s", line)]
     return "\n".join(lines[idx[-1] + 1:] if idx else lines[-40:])
 
 
 def newest_journal(cfg: _config.Config | None) -> Path:
     if cfg is None:
         raise _config.ConfigError("--journal auto needs quality-runner.toml (qa.runs) to find the journal")
-    import _journal as J
-    js = J.list_journals(cfg.path("qa.runs"))
-    if not js:
+    import _journal
+    journals = _journal.list_journals(cfg.path("qa.runs"))
+    if not journals:
         raise InputError(f"--journal auto: no run journal in {cfg.path('qa.runs')}")
-    return max(js, key=lambda p: p.stat().st_mtime)
+    return max(journals, key=lambda path: path.stat().st_mtime)
 
 
 def _claude_jsonl_final_text(path: str) -> str:
     """Optional source (Claude Code transcript format): the text of the last assistant message of the turn."""
     last = ""
-    for ln in Path(path).read_text(encoding="utf-8", errors="replace").splitlines():
+    for line in Path(path).read_text(encoding="utf-8", errors="replace").splitlines():
         try:
-            e = json.loads(ln)
+            record = json.loads(line)
         except ValueError:
             continue
-        if e.get("type") == "assistant":
-            parts = [c.get("text", "") for c in (e.get("message", {}).get("content") or [])
-                     if isinstance(c, dict) and c.get("type") == "text"]
-            if any(p.strip() for p in parts):
+        if record.get("type") == "assistant":
+            parts = [block.get("text", "") for block in (record.get("message", {}).get("content") or [])
+                     if isinstance(block, dict) and block.get("type") == "text"]
+            if any(part.strip() for part in parts):
                 last = "\n".join(parts)
     return last
 
@@ -199,22 +199,22 @@ def _claude_jsonl_turn_ends(path: str) -> list[tuple[int, str]]:
     """Calibration helper (Claude Code transcript format): [(line, text)] of the final texts of turns - the last
     assistant text before a human message or the end."""
     out, cur, cur_ln = [], "", 0
-    for i, ln in enumerate(Path(path).read_text(encoding="utf-8", errors="replace").splitlines()):
+    for i, line in enumerate(Path(path).read_text(encoding="utf-8", errors="replace").splitlines()):
         try:
-            e = json.loads(ln)
+            record = json.loads(line)
         except ValueError:
             continue
-        t = e.get("type")
-        if t == "assistant":
-            parts = [c.get("text", "") for c in (e.get("message", {}).get("content") or [])
-                     if isinstance(c, dict) and c.get("type") == "text"]
-            if any(p.strip() for p in parts):
+        record_type = record.get("type")
+        if record_type == "assistant":
+            parts = [content.get("text", "") for content in (record.get("message", {}).get("content") or [])
+                     if isinstance(content, dict) and content.get("type") == "text"]
+            if any(part.strip() for part in parts):
                 cur, cur_ln = "\n".join(parts), i + 1
-        elif t == "user":
-            c = e.get("message", {}).get("content")
-            human = isinstance(c, str) or (isinstance(c, list) and not any(
-                isinstance(x, dict) and x.get("type") == "tool_result" for x in c))
-            if human and cur and not e.get("isMeta"):
+        elif record_type == "user":
+            content = record.get("message", {}).get("content")
+            human = isinstance(content, str) or (isinstance(content, list) and not any(
+                isinstance(block, dict) and block.get("type") == "tool_result" for block in content))
+            if human and cur and not record.get("isMeta"):
                 out.append((cur_ln, cur))
                 cur = ""
     if cur:
@@ -236,10 +236,10 @@ def try_config(cfg_arg: str | None, cwd: str | None) -> _config.Config | None:
 
 def mode_fixtures(path: str, extra) -> int:
     bad, rows = 0, []
-    for ln in _common.read_text(path, "fixtures file").splitlines():
-        if not ln.strip() or ln.startswith("#"):
+    for line in _common.read_text(path, "fixtures file").splitlines():
+        if not line.strip() or line.startswith("#"):
             continue
-        kind, _, txt = ln.partition("|")
+        kind, _, txt = line.partition("|")
         got = bool(claims(txt.replace("\\n", "\n"), extra))
         ok = got == (kind.strip() == "P")
         bad += not ok
@@ -251,65 +251,65 @@ def mode_fixtures(path: str, extra) -> int:
 
 
 def mode_replay(files: list[str], extra) -> int:
-    files = [p for p in files if "/subagents/" not in p]
-    n = fired = 0
+    files = [path for path in files if "/subagents/" not in path]
+    turns = fired = 0
     hits = []
-    for p in files:
-        if not Path(p).is_file():
-            raise InputError(f"transcript {p} does not exist")
-        for ln, t in _claude_jsonl_turn_ends(p):
-            n += 1
-            f = claims(t, extra)
-            if f:
+    for path in files:
+        if not Path(path).is_file():
+            raise InputError(f"transcript {path} does not exist")
+        for line_no, text in _claude_jsonl_turn_ends(path):
+            turns += 1
+            found = claims(text, extra)
+            if found:
                 fired += 1
-                hits.append({"file": Path(p).name, "line": ln, "claim": f[0][:160]})
-                _common.info(f"- {Path(p).name[:8]}:{ln}  {f[0][:160]}")
-    _common.emit({"gate": GATE, "mode": "replay", "transcripts": len(files), "turn_ends": n, "fired": fired,
-                  "rate_percent": round(100 * fired / max(n, 1), 1), "hits": hits})
+                hits.append({"file": Path(path).name, "line": line_no, "claim": found[0][:160]})
+                _common.info(f"- {Path(path).name[:8]}:{line_no}  {found[0][:160]}")
+    _common.emit({"gate": GATE, "mode": "replay", "transcripts": len(files), "turn_ends": turns, "fired": fired,
+                  "rate_percent": round(100 * fired / max(turns, 1), 1), "hits": hits})
     return EXIT_OK
 
 
 def main(argv: list[str]) -> int:
     cfg_arg, argv = _common.split_config_arg(argv)
-    ap = _common.make_parser("blocked-claim-gate.py", __doc__,
+    parser = _common.make_parser("blocked-claim-gate.py", __doc__,
                              usage="blocked-claim-gate.py [--config FILE] [--journal FILE|auto] < turn.end-event.json\n"
                                    "       blocked-claim-gate.py --check-last-message FILE | --text TEXT... | --fixtures FILE | --replay FILE...")
-    ap.add_argument("--text", nargs="+", metavar="TEXT", help="check one text (calibration)")
-    ap.add_argument("--fixtures", metavar="FILE", help="P|text must be caught, N|text must pass")
-    ap.add_argument("--replay", nargs="+", metavar="FILE", help="Claude Code JSONL transcripts (calibration helper)")
-    ap.add_argument("--check-last-message", metavar="FILE", help="L1 form (no hook): check the text of your last "
+    parser.add_argument("--text", nargs="+", metavar="TEXT", help="check one text (calibration)")
+    parser.add_argument("--fixtures", metavar="FILE", help="P|text must be caught, N|text must pass")
+    parser.add_argument("--replay", nargs="+", metavar="FILE", help="Claude Code JSONL transcripts (calibration helper)")
+    parser.add_argument("--check-last-message", metavar="FILE", help="L1 form (no hook): check the text of your last "
                     "message saved in FILE; exit 2 when it claims unavailability without an attempt line")
-    ap.add_argument("--journal", metavar="FILE", help="hook mode: take the text from the last entry of this run "
+    parser.add_argument("--journal", metavar="FILE", help="hook mode: take the text from the last entry of this run "
                     "journal when the event has none ('auto' = newest journal in qa.runs)")
-    a = ap.parse_args(argv)
+    args = parser.parse_args(argv)
 
-    if a.text is not None:
-        f = claims(" ".join(a.text), extra_channel_regex(try_config(cfg_arg, None)))
-        _common.emit({"gate": GATE, "mode": "text", "caught": bool(f), "claims": f})
+    if args.text is not None:
+        text_claims = claims(" ".join(args.text), extra_channel_regex(try_config(cfg_arg, None)))
+        _common.emit({"gate": GATE, "mode": "text", "caught": bool(text_claims), "claims": text_claims})
         return EXIT_OK
-    if a.check_last_message:
-        text = _common.read_text(a.check_last_message, "last-message file")
+    if args.check_last_message:
+        text = _common.read_text(args.check_last_message, "last-message file")
         found = claims(text, extra_channel_regex(try_config(cfg_arg, None)))
         if not found:
-            return _common.verdict(GATE, [], source=a.check_last_message)
-        return _common.verdict(GATE, [message(found)], source=a.check_last_message, claims=found)
-    if a.fixtures:
-        return mode_fixtures(a.fixtures, extra_channel_regex(try_config(cfg_arg, None)))
-    if a.replay:
-        return mode_replay(a.replay, extra_channel_regex(try_config(cfg_arg, None)))
+            return _common.verdict(GATE, [], source=args.check_last_message)
+        return _common.verdict(GATE, [message(found)], source=args.check_last_message, claims=found)
+    if args.fixtures:
+        return mode_fixtures(args.fixtures, extra_channel_regex(try_config(cfg_arg, None)))
+    if args.replay:
+        return mode_replay(args.replay, extra_channel_regex(try_config(cfg_arg, None)))
 
-    ev = _common.read_event(want=("turn.end",))
-    if ev.in_followup_stop:
+    event = _common.read_event(want=("turn.end",))
+    if event.in_followup_stop:
         return _guard.answer(GATE, _guard.Verdict.allow(note="continuation stop; passed to avoid a loop"))
-    cfg = try_config(cfg_arg, ev.cwd)
-    text, source = ev.text.strip(), "event.text"
-    if not text and a.journal:
-        jp = newest_journal(cfg) if a.journal == "auto" else Path(a.journal)
-        text, source = journal_last_entry(jp), f"journal {jp}"
-    if not text and ev.transcript_path:
-        if not Path(ev.transcript_path).is_file():
-            raise InputError(f"transcript_path {ev.transcript_path} does not exist")
-        text, source = _claude_jsonl_final_text(ev.transcript_path), f"transcript {ev.transcript_path}"
+    cfg = try_config(cfg_arg, event.cwd)
+    text, source = event.text.strip(), "event.text"
+    if not text and args.journal:
+        journal_path = newest_journal(cfg) if args.journal == "auto" else Path(args.journal)
+        text, source = journal_last_entry(journal_path), f"journal {journal_path}"
+    if not text and event.transcript_path:
+        if not Path(event.transcript_path).is_file():
+            raise InputError(f"transcript_path {event.transcript_path} does not exist")
+        text, source = _claude_jsonl_final_text(event.transcript_path), f"transcript {event.transcript_path}"
     if not text.strip():
         raise InputError("no text to check: event.text is empty and neither --journal nor a readable "
                          "transcript_path gave any. The gate does not pass on an empty input.")

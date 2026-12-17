@@ -13,8 +13,8 @@ SID = "sess-aaaa-1111"
 PLAN = f"<!-- P5-PLAN session={SID} cards=3 -->"
 
 
-def card(n, sid=SID):
-    return f"<!-- P5-CARD session={sid} n={n} -->"
+def card(number, sid=SID):
+    return f"<!-- P5-CARD session={sid} n={number} -->"
 
 
 def journal(markers, status="in-progress", phases="[P1, P5]"):
@@ -24,17 +24,17 @@ def journal(markers, status="in-progress", phases="[P1, P5]"):
 class LiveStopGate(unittest.TestCase):
     def setUp(self):
         self.proj = TempProject()
-        self.p = self.proj.__enter__()
+        self.temp_project = self.proj.__enter__()
         self.addCleanup(self.proj.__exit__)
         self.state = tempfile.mkdtemp()
-        self.j = self.p.root / "qa-work/quality-runner/runs/2026-11-01-demo-web.md"
+        self.journal = self.temp_project.root / "qa-work/quality-runner/runs/2026-11-01-demo-web.md"
 
     def put(self, text):
-        write(self.j, text)
+        write(self.journal, text)
 
     def stop(self, cont=False, sid=SID):
-        ev = {"kind": "turn.end", "session_id": sid, "cwd": str(self.p.root), "text": "done", "continuation": cont}
-        return run_script(SCRIPT, stdin=ev, cwd=self.p.root, env={"QA_STOP_GATE_STATE": self.state})
+        event = {"kind": "turn.end", "session_id": sid, "cwd": str(self.temp_project.root), "text": "done", "continuation": cont}
+        return run_script(SCRIPT, stdin=event, cwd=self.temp_project.root, env={"QA_STOP_GATE_STATE": self.state})
 
     def test_help(self):
         code, out, _ = run_script(SCRIPT, ["--help"])
@@ -56,9 +56,9 @@ class LiveStopGate(unittest.TestCase):
         self.assertEqual(self.stop(True)[0], 2)
         code, out, err = self.stop(True)
         self.assertEqual(code, 0)
-        d = json.loads(out)
-        self.assertEqual(d["status"], "released")
-        self.assertIn("not finished", d["reason"])
+        result = json.loads(out)
+        self.assertEqual(result["status"], "released")
+        self.assertIn("not finished", result["reason"])
         self.assertIn("not finished", err)
         self.assertEqual(self.stop()[0], 2)          # a new turn starts a new chain
 
@@ -66,12 +66,12 @@ class LiveStopGate(unittest.TestCase):
         self.put(journal([PLAN, card(1)]))
         code, out, _ = self.stop()
         self.assertEqual(code, 2)
-        self.assertEqual(json.loads(out)["journals"], [str(self.j)])
+        self.assertEqual(json.loads(out)["journals"], [str(self.journal)])
         self.stop(True)
         self.stop(True)
         code, out, _ = self.stop(True)
         self.assertEqual(code, 0)
-        self.assertEqual(json.loads(out)["journals"], [str(self.j)])
+        self.assertEqual(json.loads(out)["journals"], [str(self.journal)])
         self.assertNotIn("object at 0x", out)
 
     def test_reminder_states_the_closed_vs_aborted_rule(self):
@@ -139,15 +139,15 @@ class StopGateZones(unittest.TestCase):
 
     def setUp(self):
         self.proj = TempProject(ZONES)
-        self.p = self.proj.__enter__()
+        self.temp_project = self.proj.__enter__()
         self.addCleanup(self.proj.__exit__)
         self.state = tempfile.mkdtemp()
-        self.reg = self.p.root / "qa-work/regression/runs/2026-11-01-matrix.md"
-        self.ver = self.p.root / "qa-work/verification-flow/verify-run-2026-11-02.md"
+        self.reg = self.temp_project.root / "qa-work/regression/runs/2026-11-01-matrix.md"
+        self.ver = self.temp_project.root / "qa-work/verification-flow/verify-run-2026-11-02.md"
 
     def stop(self, cont=False, sid=SID):
-        ev = {"kind": "turn.end", "session_id": sid, "cwd": str(self.p.root), "text": "done", "continuation": cont}
-        return run_script(SCRIPT, stdin=ev, cwd=self.p.root, env={"QA_STOP_GATE_STATE": self.state})
+        event = {"kind": "turn.end", "session_id": sid, "cwd": str(self.temp_project.root), "text": "done", "continuation": cont}
+        return run_script(SCRIPT, stdin=event, cwd=self.temp_project.root, env={"QA_STOP_GATE_STATE": self.state})
 
     @staticmethod
     def run_md(prefix, markers, status="in-progress", body=""):
@@ -175,7 +175,7 @@ class StopGateZones(unittest.TestCase):
         write(self.ver, self.run_md("VER", [plan]))                       # a live run owned by this session blocks
         self.assertEqual(self.stop()[0], 2)
         write(self.reg.parent / "other.txt", "x")                         # glob `*.md` only
-        write(self.p.root / "qa-work/verification-flow/notes.md", self.run_md("VER", [plan]))
+        write(self.temp_project.root / "qa-work/verification-flow/notes.md", self.run_md("VER", [plan]))
         write(self.ver, self.run_md("VER", [], status="closed"))
         self.assertEqual(self.stop()[0], 0)                               # `notes.md` does not match verify-run-*.md
 
@@ -196,23 +196,23 @@ class StopGateZones(unittest.TestCase):
 
     def test_bad_zone_config_is_exit_3(self):
         bad = TempProject('[[guards.stop_gate_zones]]\ndir = "x"\n')            # no prefix
-        with bad as b:
-            ev = {"kind": "turn.end", "session_id": SID, "cwd": str(b.root)}
-            code, _, err = run_script(SCRIPT, stdin=ev, cwd=b.root, env={"QA_STOP_GATE_STATE": self.state})
+        with bad as bad_project:
+            event = {"kind": "turn.end", "session_id": SID, "cwd": str(bad_project.root)}
+            code, _, err = run_script(SCRIPT, stdin=event, cwd=bad_project.root, env={"QA_STOP_GATE_STATE": self.state})
         self.assertEqual(code, 3)
         self.assertIn("stop_gate_zones[1]", err)
 
 
 class LiveStopGateInputErrors(unittest.TestCase):
     def test_missing_config_is_exit_3(self):
-        with tempfile.TemporaryDirectory() as d:
-            ev = {"kind": "turn.end", "session_id": SID, "cwd": os.path.realpath(d)}
-            self.assertEqual(run_script(SCRIPT, stdin=ev, cwd=d)[0], 3)
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            event = {"kind": "turn.end", "session_id": SID, "cwd": os.path.realpath(tmp_dir)}
+            self.assertEqual(run_script(SCRIPT, stdin=event, cwd=tmp_dir)[0], 3)
 
     def test_bad_events_are_exit_4(self):
-        with TempProject() as p:
-            for stdin in ("", "nope", {"kind": "turn.end", "cwd": str(p.root)}, {"kind": "prompt", "session_id": "x"}):
-                self.assertEqual(run_script(SCRIPT, stdin=stdin, cwd=p.root)[0], 4, stdin)
+        with TempProject() as project:
+            for stdin in ("", "nope", {"kind": "turn.end", "cwd": str(project.root)}, {"kind": "prompt", "session_id": "x"}):
+                self.assertEqual(run_script(SCRIPT, stdin=stdin, cwd=project.root)[0], 4, stdin)
 
     def test_usage_error_is_64(self):
         self.assertEqual(run_script(SCRIPT, ["--bogus"])[0], 64)

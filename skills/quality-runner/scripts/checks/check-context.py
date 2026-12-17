@@ -69,47 +69,47 @@ from _context import GATE, check_file, check_secrets, digest_text, fresh  # the 
 
 def main(argv: list[str]) -> int:
     cfg_arg, argv = _common.split_config_arg(argv)
-    p = _common.make_parser("check-context.py", __doc__, "check-context.py check|fresh (--feature KEY | --file PATH) "
+    parser = _common.make_parser("check-context.py", __doc__, "check-context.py check|fresh (--feature KEY | --file PATH) "
                             "[--current JSON] [--note NOTE] | check-context.py digest --file PATH ... | "
                             "check-context.py secrets [--file PATH ...]")
-    p.add_argument("mode", choices=["check", "fresh", "digest", "secrets"])
-    p.add_argument("--current", metavar="JSON", help="fresh: the current observations")
-    p.add_argument("--note", metavar="NOTE", help="fresh: the feature note, to name the rules that cite a changed item")
-    p.add_argument("--feature", metavar="KEY", help="check: the feature (ticket key) whose context.file to check")
-    p.add_argument("--file", metavar="PATH", action="append", default=[],
+    parser.add_argument("mode", choices=["check", "fresh", "digest", "secrets"])
+    parser.add_argument("--current", metavar="JSON", help="fresh: the current observations")
+    parser.add_argument("--note", metavar="NOTE", help="fresh: the feature note, to name the rules that cite a changed item")
+    parser.add_argument("--feature", metavar="KEY", help="check: the feature (ticket key) whose context.file to check")
+    parser.add_argument("--file", metavar="PATH", action="append", default=[],
                    help="check: the context file; secrets: an extra file to scan (repeatable)")
-    a = p.parse_args(argv)
+    args = parser.parse_args(argv)
     cfg = _config.load(cfg_arg)
-    if a.mode == "secrets":
-        probs, extra = check_secrets(cfg, a.file)
+    if args.mode == "secrets":
+        probs, extra = check_secrets(cfg, args.file)
         _common.info(f"secrets: {extra['files_scanned']} file(s) scanned · env names {len(extra['env_names'])}, "
                      f"missing {len(extra['env_missing'])} · problems {len(probs)}")
         return _common.verdict(GATE, probs, mode="secrets", **extra)
-    if a.mode == "digest":
-        if not a.file:
+    if args.mode == "digest":
+        if not args.file:
             raise _common.UsageError("digest needs --file PATH (one per field, in the order of context.jira.fields)")
-        d = digest_text([_common.read_text(f, "field text") for f in a.file])
-        _common.info(f"digest: {d}")
-        _common.emit({"digest": d, "files": len(a.file)})
+        digest = digest_text([_common.read_text(field_file, "field text") for field_file in args.file])
+        _common.info(f"digest: {digest}")
+        _common.emit({"digest": digest, "files": len(args.file)})
         return _common.EXIT_OK
-    if bool(a.feature) == bool(a.file):
-        raise _common.UsageError(f"{a.mode} needs exactly one of --feature KEY or --file PATH")
-    path = Path(a.file[0]) if a.file else cfg.path("context.file", feature=a.feature)
-    if a.mode == "fresh":
-        if not a.current:
+    if bool(args.feature) == bool(args.file):
+        raise _common.UsageError(f"{args.mode} needs exactly one of --feature KEY or --file PATH")
+    path = Path(args.file[0]) if args.file else cfg.path("context.file", feature=args.feature)
+    if args.mode == "fresh":
+        if not args.current:
             raise _common.UsageError("fresh needs --current JSON")
-        probs, out = fresh(cfg, path, a.current, a.note)
+        probs, out = fresh(cfg, path, args.current, args.note)
         _common.info(out["freshness_line"])
         status = "violation" if probs else ("changed" if out["changes"] else "pass")
         _common.emit({"gate": GATE, "mode": "fresh", "status": status, "violations": probs, **out})
-        for v in probs:
-            _common.info(v)
+        for violation in probs:
+            _common.info(violation)
         if out["changes"]:
             _common.info("changed: stop and ask the human — continue on the snapshot · refresh and re-check the "
                          "affected rules or cases · go back to an earlier phase")
         return _common.EXIT_VIOLATION if (probs or out["changes"]) else _common.EXIT_OK
     probs, summary = check_file(cfg, path)
-    conn = ", ".join(f"{k} {v}" for k, v in summary["connections"].items()) or "none"
+    conn = ", ".join(f"{source} {status}" for source, status in summary["connections"].items()) or "none"
     _common.info(f"context: {summary['items']} items · complete {summary['complete']} · truncated "
                  f"{summary['truncated']} · not accessible {summary['not_accessible']} · skipped {summary['skipped']} "
                  f"· connections: {conn} · problems {len(probs)}")

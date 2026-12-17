@@ -5,7 +5,7 @@ import unittest
 
 from helpers import make_project, run_script
 
-S = "check-context.py"
+SCRIPT = "check-context.py"
 CTX = '''
 [tracker]
 read = "mcp:atlassian"
@@ -90,15 +90,15 @@ class Base(unittest.TestCase):
 
     def check(self, text, *extra):
         self.ctx.write_text(text, encoding="utf-8")
-        return run_script(S, ["check", "--feature", "PROJ-12", *extra], cwd=self.root)
+        return run_script(SCRIPT, ["check", "--feature", "PROJ-12", *extra], cwd=self.root)
 
 
 class Check(Base):
     def test_good_file_passes_and_counts(self):
         code, out, err = self.check(GOOD)
         self.assertEqual(code, 0, err)
-        r = json.loads(out)
-        self.assertEqual((r["items"], r["complete"], r["truncated"], r["not_accessible"]), (3, 2, 1, 0))
+        result = json.loads(out)
+        self.assertEqual((result["items"], result["complete"], result["truncated"], result["not_accessible"]), (3, 2, 1, 0))
         self.assertIn("truncated 1", err)
 
     def test_gaps_line_names_every_gap(self):
@@ -177,9 +177,9 @@ class Check(Base):
         self.assertNotIn("ghp_", err)
 
     def test_missing_file_and_usage(self):
-        code, _, _ = run_script(S, ["check", "--feature", "NOPE-1"], cwd=self.root)
+        code, _, _ = run_script(SCRIPT, ["check", "--feature", "NOPE-1"], cwd=self.root)
         self.assertEqual(code, 4)
-        code, _, _ = run_script(S, ["check"], cwd=self.root)
+        code, _, _ = run_script(SCRIPT, ["check"], cwd=self.root)
         self.assertEqual(code, 64)
 
 
@@ -238,7 +238,7 @@ class Freshness(Base):
         cur.write_text(json.dumps(current), encoding="utf-8")
         note = self.root / "note.md"
         note.write_text(self.NOTE, encoding="utf-8")
-        return run_script(S, ["fresh", "--feature", "PROJ-12", "--current", str(cur), "--note", str(note), *extra],
+        return run_script(SCRIPT, ["fresh", "--feature", "PROJ-12", "--current", str(cur), "--note", str(note), *extra],
                           cwd=self.root)
 
     def same(self, **over):
@@ -248,13 +248,13 @@ class Freshness(Base):
         return {"checked": "2026-12-12T09:00Z", "phase": "P3", "items": items}
 
     def test_digest_ignores_whitespace_not_content(self):
-        a, b, c = (self.root / n for n in ("a.txt", "b.txt", "c.txt"))
-        a.write_text("Rename  an order.\n\nUnique per org. "); b.write_text("Rename an order. Unique per org.")
-        c.write_text("Rename an order. Unique per shop.")
-        d = lambda *fs: json.loads(run_script(S, ["digest", *sum([["--file", str(x)] for x in fs], [])], cwd=self.root)[1])["digest"]
-        self.assertEqual(d(a), d(b))
-        self.assertNotEqual(d(a), d(c))
-        self.assertTrue(d(a).startswith("sha256:"))
+        first, second, third = (self.root / name for name in ("a.txt", "b.txt", "c.txt"))
+        first.write_text("Rename  an order.\n\nUnique per org. "); second.write_text("Rename an order. Unique per org.")
+        third.write_text("Rename an order. Unique per shop.")
+        result = lambda *files: json.loads(run_script(SCRIPT, ["digest", *sum([["--file", str(item)] for item in files], [])], cwd=self.root)[1])["digest"]
+        self.assertEqual(result(first), result(second))
+        self.assertNotEqual(result(first), result(third))
+        self.assertTrue(result(first).startswith("sha256:"))
 
     def test_read_issue_item_needs_a_digest(self):
         code, _, err = self.check(GOOD.replace("- **Digest:** sha256:0123456789abcdef\n", ""))
@@ -297,29 +297,29 @@ class Freshness(Base):
         import subprocess
         repo = self.root / "orders"
         repo.mkdir()
-        g = lambda *a: subprocess.run(["git", "-C", str(repo), "-c", "user.email=t@t", "-c", "user.name=t", *a],
+        git = lambda *git_args: subprocess.run(["git", "-C", str(repo), "-c", "user.email=t@t", "-c", "user.name=t", *git_args],
                                       check=True, capture_output=True, text=True).stdout.strip()
-        g("init", "-q"); g("remote", "add", "origin", "https://github.com/acme/orders.git")
-        (repo / "a.py").write_text("1"); g("add", "-A"); g("commit", "-q", "-m", "one"); old = g("rev-parse", "HEAD")
-        (repo / "a.py").write_text("2"); (repo / "b.py").write_text("x"); g("add", "-A"); g("commit", "-q", "-m", "two")
-        new = g("rev-parse", "HEAD")
+        git("init", "-q"); git("remote", "add", "origin", "https://github.com/acme/orders.git")
+        (repo / "a.py").write_text("1"); git("add", "-A"); git("commit", "-q", "-m", "one"); old = git("rev-parse", "HEAD")
+        (repo / "a.py").write_text("2"); (repo / "b.py").write_text("x"); git("add", "-A"); git("commit", "-q", "-m", "two")
+        new = git("rev-parse", "HEAD")
         cfg = self.root / "quality-runner.toml"
         cfg.write_text(cfg.read_text() + '\n[[repos.list]]\nname = "orders"\npath = "./orders"\nrole = "backend"\n')
         text = GOOD.replace("head 1a2b3c4", f"head {old}")
         code, out, err = self.fresh(self.same(**{"CTX-3": {"head": new}}), text=text)
         self.assertEqual(code, 2)
-        r = json.loads(out)
-        self.assertIn(f"CTX-3 new commits {old[:7]} → {new[:7]} (2 files)", r["freshness_line"])
-        self.assertEqual(sorted(r["files"]["CTX-3"]), ["a.py", "b.py"])
+        result = json.loads(out)
+        self.assertIn(f"CTX-3 new commits {old[:7]} → {new[:7]} (2 files)", result["freshness_line"])
+        self.assertEqual(sorted(result["files"]["CTX-3"]), ["a.py", "b.py"])
 
     def test_pr_head_that_is_not_a_commit_id_never_reaches_git(self):
         import subprocess
         repo = self.root / "orders"
         repo.mkdir()
-        g = lambda *a: subprocess.run(["git", "-C", str(repo), "-c", "user.email=t@t", "-c", "user.name=t", *a],
+        git = lambda *git_args: subprocess.run(["git", "-C", str(repo), "-c", "user.email=t@t", "-c", "user.name=t", *git_args],
                                       check=True, capture_output=True, text=True).stdout.strip()
-        g("init", "-q"); g("remote", "add", "origin", "https://github.com/acme/orders.git")
-        g("commit", "-q", "--allow-empty", "-m", "one"); old = g("rev-parse", "HEAD")
+        git("init", "-q"); git("remote", "add", "origin", "https://github.com/acme/orders.git")
+        git("commit", "-q", "--allow-empty", "-m", "one"); old = git("rev-parse", "HEAD")
         cfg = self.root / "quality-runner.toml"
         cfg.write_text(cfg.read_text() + '\n[[repos.list]]\nname = "orders"\npath = "./orders"\nrole = "backend"\n')
         victim = self.root / "victim.txt"
@@ -382,7 +382,7 @@ class Designs(Base):
         cur.write_text(json.dumps({"items": {"CTX-1": {"digest": "sha256:0123456789abcdef", "links": 3},
                                              "CTX-2": {"digest": "sha256:fedcba9876543210"}, "CTX-3": {"head": "1a2b3c4"},
                                              "CTX-4": {"digest": "sha256:ffffffffffffffff"}}}), encoding="utf-8")
-        code, out, err = run_script(S, ["fresh", "--feature", "PROJ-12", "--current", str(cur)], cwd=self.root)
+        code, out, err = run_script(SCRIPT, ["fresh", "--feature", "PROJ-12", "--current", str(cur)], cwd=self.root)
         self.assertEqual(code, 2)
         self.assertIn("CTX-4 content changed", json.loads(out)["freshness_line"])
 
@@ -424,7 +424,7 @@ class Secrets(unittest.TestCase):
         self.root = make_project(self.tmp.name, '\n[context]\nsecret_env = ["QR_TEST_PAT"]\n')
 
     def secrets(self, env=None):
-        return run_script(S, ["secrets"], cwd=self.root, env=env or {})
+        return run_script(SCRIPT, ["secrets"], cwd=self.root, env=env or {})
 
     def test_missing_env_var_is_named(self):
         code, _, err = self.secrets()

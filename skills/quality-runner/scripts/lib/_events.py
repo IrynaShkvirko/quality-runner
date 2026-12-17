@@ -47,22 +47,22 @@ PHASE = re.compile(r"(?<![\w-])(" + _PH + r"(?:\s*[→+–-]\s*" + _PH + r")?)(?
 
 def event_file(journal_or_events: str) -> str:
     """`<run>.md` or `<run>.events.jsonl` -> the event file path."""
-    p = journal_or_events
-    return p[:-3] + ".events.jsonl" if p.endswith(".md") else p
+    path = journal_or_events
+    return path[:-3] + ".events.jsonl" if path.endswith(".md") else path
 
 
 def phase_commits(evs: list[EventRow]) -> list[tuple[str, str]]:
-    return [(e["ts"], m.group(1)) for e in evs if e.get("ev") == "commit"
-            for m in [PHASE.search((e.get("subject") or "")[:80])] if m]
+    return [(event["ts"], match.group(1)) for event in evs if event.get("ev") == "commit"
+            for match in [PHASE.search((event.get("subject") or "")[:80])] if match]
 
 
 def phase_labeller(evs: list[EventRow]):
     phases = phase_commits(evs)
 
     def phase_of(ts):
-        for t, ph in phases:
-            if (ts or "") <= t:
-                return ph
+        for commit_ts, phase in phases:
+            if (ts or "") <= commit_ts:
+                return phase
         return f"after {phases[-1][1]}" if phases else "-"
     return phase_of
 
@@ -73,18 +73,18 @@ is_tail = _usage.is_tail
 
 def read_events(path: str) -> list[EventRow]:
     evs = []
-    with open(path, encoding="utf-8") as f:
-        for line in f:
+    with open(path, encoding="utf-8") as handle:
+        for line in handle:
             try:
                 evs.append(json.loads(line))
             except Exception:  # noqa: BLE001
                 pass
     seen, out = set(), []
-    for e in evs:                           # a union merge from two machines can duplicate a row
-        k = json.dumps(e, sort_keys=True, ensure_ascii=False)
-        if k not in seen:
-            seen.add(k)
-            out.append(e)
+    for event in evs:                           # a union merge from two machines can duplicate a row
+        key = json.dumps(event, sort_keys=True, ensure_ascii=False)
+        if key not in seen:
+            seen.add(key)
+            out.append(event)
     # A session replayed from its transcript (adapters/claude-code/transcript.py extract --into) has, up to the moment
     # of the replay, its rows replaced by the replayed ones: the replay sees failed calls, every message, the tail after
     # the last commit. What the hook recorded and the replay cannot restore stays: a commit the replay did not find
@@ -92,25 +92,25 @@ def read_events(path: str) -> list[EventRow]:
     # them) and everything the hook wrote AFTER the replay moment (a replay of a live session must not hide its
     # later commits). A replay without `replayed_at` replaces nothing.
     upto = {}                               # the replay moment: what the hook wrote before it, the transcript already had
-    for e in out:
-        if e.get("src") == "transcript" and e.get("replayed_at"):
-            upto[e.get("sid")] = max(upto.get(e.get("sid"), ""), e["replayed_at"])
-    shas = {e.get("sha") for e in out if e.get("src") == "transcript" and e.get("ev") == "commit"}
-    branch = {e.get("sha"): e.get("branch") for e in out if e.get("ev") == "commit" and e.get("branch")}
+    for event in out:
+        if event.get("src") == "transcript" and event.get("replayed_at"):
+            upto[event.get("sid")] = max(upto.get(event.get("sid"), ""), event["replayed_at"])
+    shas = {event.get("sha") for event in out if event.get("src") == "transcript" and event.get("ev") == "commit"}
+    branch = {event.get("sha"): event.get("branch") for event in out if event.get("ev") == "commit" and event.get("branch")}
     keep = []
-    for e in out:
-        sid = e.get("sid")
-        if sid not in upto or e.get("src") == "transcript" or (e.get("ts") or "") > upto[sid]:
-            keep.append(e)
-        elif e.get("ev") == "commit" and e.get("sha") not in shas:
-            keep.append(e)
-        elif e.get("ev") in ("session", "end"):
-            keep.append({k: v for k, v in e.items() if k != "tools"})
+    for event in out:
+        sid = event.get("sid")
+        if sid not in upto or event.get("src") == "transcript" or (event.get("ts") or "") > upto[sid]:
+            keep.append(event)
+        elif event.get("ev") == "commit" and event.get("sha") not in shas:
+            keep.append(event)
+        elif event.get("ev") in ("session", "end"):
+            keep.append({key: value for key, value in event.items() if key != "tools"})
     out = keep
-    for e in out:
-        if e.get("ev") == "commit" and not e.get("branch") and branch.get(e.get("sha")):
-            e["branch"] = branch[e["sha"]]
-    out.sort(key=lambda e: e.get("ts") or "")
+    for event in out:
+        if event.get("ev") == "commit" and not event.get("branch") and branch.get(event.get("sha")):
+            event["branch"] = branch[event["sha"]]
+    out.sort(key=lambda event: event.get("ts") or "")
     return out
 
 
@@ -119,100 +119,100 @@ def summarize(evs: list[dict], journal_text: str = "") -> dict:
     phase_of = phase_labeller(evs)
 
     sessions = {}
-    for e in evs:
-        s = sessions.setdefault(e["sid"], {"sid": e["sid"], "first": e["ts"], "last": e["ts"]})
-        s["last"] = e["ts"]
-        if e["ev"] == "session" and "host" not in s:
-            s.update({k: e.get(k) for k in ("host", "branch", "source")})
-        if e["ev"] == "end":
-            s["end"] = e.get("reason")
+    for event in evs:
+        session = sessions.setdefault(event["sid"], {"sid": event["sid"], "first": event["ts"], "last": event["ts"]})
+        session["last"] = event["ts"]
+        if event["ev"] == "session" and "host" not in session:
+            session.update({key: event.get(key) for key in ("host", "branch", "source")})
+        if event["ev"] == "end":
+            session["end"] = event.get("reason")
     agents, order = {}, []
-    for e in evs:
-        if e["ev"] in ("agent", "agent-start", "agent-end", "agent-done") and e.get("id"):
-            a = agents.get(e["id"])
-            if a is None:
-                a = agents[e["id"]] = {"id": e["id"], "ts": e["ts"], "phase": phase_of(e["ts"]), "nested": e["ev"] != "agent"}
-                order.append(e["id"])
-            if e["ev"] == "agent":
-                a["nested"] = False
-            for k in ("type", "model", "effort", "desc", "tokens", "usage_sum", "calls", "ms", "bg"):
-                if e.get(k) not in (None, "", {}) and (k not in a or e["ev"] == "agent-end"):
-                    a[k] = e[k]
+    for event in evs:
+        if event["ev"] in ("agent", "agent-start", "agent-end", "agent-done") and event.get("id"):
+            agent = agents.get(event["id"])
+            if agent is None:
+                agent = agents[event["id"]] = {"id": event["id"], "ts": event["ts"], "phase": phase_of(event["ts"]), "nested": event["ev"] != "agent"}
+                order.append(event["id"])
+            if event["ev"] == "agent":
+                agent["nested"] = False
+            for key in ("type", "model", "effort", "desc", "tokens", "usage_sum", "calls", "ms", "bg"):
+                if event.get(key) not in (None, "", {}) and (key not in agent or event["ev"] == "agent-end"):
+                    agent[key] = event[key]
             # A sub-agent resumed several times ends several times, and each `agent-end` carries only its own
             # segment of channel counts (the counter is reset on the previous end): sum them, do not keep the last.
-            if e["ev"] == "agent-end":
-                t = a.setdefault("tools", {})
-                for k, v in (e.get("tools") or {}).items():
-                    t[k] = t.get(k, 0) + v
+            if event["ev"] == "agent-end":
+                commit_ts = agent.setdefault("tools", {})
+                for key, count in (event.get("tools") or {}).items():
+                    commit_ts[key] = commit_ts.get(key, 0) + count
     ch_main, ch_sub = {}, {}
-    for e in evs:
-        if e["ev"] in ("turn", "end"):
-            for k, v in (e.get("tools") or {}).items():
-                ch_main[k] = ch_main.get(k, 0) + v
-    for a in agents.values():
-        for k, v in (a.get("tools") or {}).items():
-            ch_sub[k] = ch_sub.get(k, 0) + v
+    for event in evs:
+        if event["ev"] in ("turn", "end"):
+            for key, count in (event.get("tools") or {}).items():
+                ch_main[key] = ch_main.get(key, 0) + count
+    for agent in agents.values():
+        for key, count in (agent.get("tools") or {}).items():
+            ch_sub[key] = ch_sub.get(key, 0) + count
     gates, pend = [], None
-    for e in evs:
-        if e["ev"] == "gate":
-            pend = {"ts": e["ts"], "phase": phase_of(e["ts"]), "via": e.get("via"), "ask": e.get("ask"),
-                    "options": e.get("options"), "answer": e.get("answer")}
-            if e.get("via") == "ask":
+    for event in evs:
+        if event["ev"] == "gate":
+            pend = {"ts": event["ts"], "phase": phase_of(event["ts"]), "via": event.get("via"), "ask": event.get("ask"),
+                    "options": event.get("options"), "answer": event.get("answer")}
+            if event.get("via") == "ask":
                 gates.append(pend)
                 pend = None
-        elif e["ev"] == "turn" and e.get("q") and not e.get("gate") and not (e.get("cont") and pend):
-            pend = {"ts": e["ts"], "phase": phase_of(e["ts"]), "via": "text",
-                    "ask": e.get("ask") or e.get("tail", "")[-160:]}
-        elif e["ev"] == "turn" and not e.get("gate") and not e.get("cont"):
+        elif event["ev"] == "turn" and event.get("q") and not event.get("gate") and not (event.get("cont") and pend):
+            pend = {"ts": event["ts"], "phase": phase_of(event["ts"]), "via": "text",
+                    "ask": event.get("ask") or event.get("tail", "")[-160:]}
+        elif event["ev"] == "turn" and not event.get("gate") and not event.get("cont"):
             pend = None             # a continuation (a stop hook sent the turn back) keeps the gate it follows
-        elif e["ev"] == "prompt" and e.get("kind") in ("human", "click", "relayed") and pend:
-            pend["answer"] = e.get("label") if e["kind"] == "click" else e.get("text")
-            pend["kind"] = e["kind"]
-            pend["answer_ts"] = e["ts"]
+        elif event["ev"] == "prompt" and event.get("kind") in ("human", "click", "relayed") and pend:
+            pend["answer"] = event.get("label") if event["kind"] == "click" else event.get("text")
+            pend["kind"] = event["kind"]
+            pend["answer_ts"] = event["ts"]
             gates.append(pend)
             pend = None
-    compacts = [{"ts": e["ts"], "trigger": e.get("trigger"), "pre": e.get("pre"), "post": e.get("post")}
-                for e in evs if e["ev"] == "compact"]
+    compacts = [{"ts": event["ts"], "trigger": event.get("trigger"), "pre": event.get("pre"), "post": event.get("post")}
+                for event in evs if event["ev"] == "compact"]
     peak = {}
-    for e in evs:
-        if e["ev"] == "turn" and e.get("ctx"):
-            peak[e["sid"]] = max(peak.get(e["sid"], 0), e["ctx"])
-    for sid, v in peak.items():
-        sessions[sid]["peak_ctx"] = v
+    for event in evs:
+        if event["ev"] == "turn" and event.get("ctx"):
+            peak[event["sid"]] = max(peak.get(event["sid"], 0), event["ctx"])
+    for sid, count in peak.items():
+        sessions[sid]["peak_ctx"] = count
     # A journal names its sessions in several forms: `session=<id>` in markers, `> session: <uuid>` in a header, prose.
     # Without the word session next to it an id is not taken - it may be an org or a record.
-    mentioned = {m[:8] for m in re.findall(r"session[\s:=`*]{1,4}([0-9a-f]{8})(?:-[0-9a-f-]{27})?\b",
+    mentioned = {mention[:8] for mention in re.findall(r"session[\s:=`*]{1,4}([0-9a-f]{8})(?:-[0-9a-f-]{27})?\b",
                                             journal_text)}
     known = set(sessions)
-    missing = sorted(m for m in mentioned if not any(k.startswith(m) or m.startswith(k) for k in known))
+    missing = sorted(mention for mention in mentioned if not any(key.startswith(mention) or mention.startswith(key) for key in known))
     checks, guards = {}, {}
-    for e in evs:
-        if e["ev"] == "check":
-            c = checks.setdefault(e.get("script") or "?", {"runs": 0, "failed": 0, "last": None})
-            c["runs"] += 1
-            if e.get("status") not in (None, "pass", "released", "ok"):
-                c["failed"] += 1
-            if e.get("status"):
-                c["last"] = e["status"]
-        elif e["ev"] == "guard":
-            for g in e.get("gates") or ["?"]:
-                guards[g] = guards.get(g, 0) + 1
-    U = _usage.collect(evs, phase_of)
-    usage = {"run": U["run"], "phases": U["phases"], "sessions": U["sessions"], "peak": U["peak"],
-             "relaunch": U["relaunch"], "top_turns": U["top_turns"][:20], "top_agents": U["top_agents"][:20]}
-    for sid, acc in U["sessions"].items():
+    for event in evs:
+        if event["ev"] == "check":
+            check = checks.setdefault(event.get("script") or "?", {"runs": 0, "failed": 0, "last": None})
+            check["runs"] += 1
+            if event.get("status") not in (None, "pass", "released", "ok"):
+                check["failed"] += 1
+            if event.get("status"):
+                check["last"] = event["status"]
+        elif event["ev"] == "guard":
+            for gate in event.get("gates") or ["?"]:
+                guards[gate] = guards.get(gate, 0) + 1
+    usage_all = _usage.collect(evs, phase_of)
+    usage = {"run": usage_all["run"], "phases": usage_all["phases"], "sessions": usage_all["sessions"], "peak": usage_all["peak"],
+             "relaunch": usage_all["relaunch"], "top_turns": usage_all["top_turns"][:20], "top_agents": usage_all["top_agents"][:20]}
+    for sid, acc in usage_all["sessions"].items():
         if sid in sessions:
             sessions[sid]["tokens"] = _usage.total(acc)
-    for aid, acc in U["agents"].items():
+    for aid, acc in usage_all["agents"].items():
         if aid in agents:
             agents[aid]["usage_total"] = _usage.total(acc)
     return {"events": len(evs), "sessions": list(sessions.values()),
-            "phases": [{"ts": t, "phase": ph} for t, ph in phases],
+            "phases": [{"ts": commit_ts, "phase": phase} for commit_ts, phase in phases],
             "agents": [agents[i] for i in order], "channels": {"main": ch_main, "subagents": ch_sub},
             "gates": gates, "compacts": compacts, "tools": _tools.collect(evs, phase_of),
-            "prompts": {k: sum(1 for e in evs if e["ev"] == "prompt" and e.get("kind") == k)
-                        for k in ("human", "click", "relayed", "command", "session-msg", "agent-msg", "system")},
-            "markers": [{k: e.get(k) for k in ("ts", "phase", "kind", "n")} for e in evs if e["ev"] == "marker"],
+            "prompts": {key: sum(1 for event in evs if event["ev"] == "prompt" and event.get("kind") == key)
+                        for key in ("human", "click", "relayed", "command", "session-msg", "agent-msg", "system")},
+            "markers": [{key: event.get(key) for key in ("ts", "phase", "kind", "n")} for event in evs if event["ev"] == "marker"],
             "journal_sessions_without_events": missing,
-            "replayed": sorted({e["sid"] for e in evs if e.get("replayed_at")}), "usage": usage,
+            "replayed": sorted({event["sid"] for event in evs if event.get("replayed_at")}), "usage": usage,
             "checks": checks, "guards": guards}

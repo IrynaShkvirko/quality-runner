@@ -34,23 +34,23 @@ from _prref import parse, tickets
 
 def main(argv: list[str]) -> int:
     cfg_arg, argv = _common.split_config_arg(argv)
-    p = _common.make_parser("pr-ref.py", __doc__, "pr-ref.py parse ARG | pr-ref.py ticket --text TEXT [--text TEXT ...]")
-    p.add_argument("mode", choices=["parse", "ticket"])
-    p.add_argument("arg", nargs="?", help="parse: the run's {feature} argument")
-    p.add_argument("--text", action="append", default=[], help="ticket: a text to search (repeatable)")
-    a = p.parse_args(argv)
+    parser = _common.make_parser("pr-ref.py", __doc__, "pr-ref.py parse ARG | pr-ref.py ticket --text TEXT [--text TEXT ...]")
+    parser.add_argument("mode", choices=["parse", "ticket"])
+    parser.add_argument("arg", nargs="?", help="parse: the run's {feature} argument")
+    parser.add_argument("--text", action="append", default=[], help="ticket: a text to search (repeatable)")
+    args = parser.parse_args(argv)
     cfg = _config.load(cfg_arg)
-    if a.mode == "parse":
-        if not a.arg:
+    if args.mode == "parse":
+        if not args.arg:
             raise _common.UsageError("parse needs ARG")
-        out = parse(cfg, a.arg)
-        _common.info(f"pr-ref: {a.arg} -> {out['kind']}" + (f" {out['ref']}, local repos: "
+        out = parse(cfg, args.arg)
+        _common.info(f"pr-ref: {args.arg} -> {out['kind']}" + (f" {out['ref']}, local repos: "
                      f"{', '.join(out['local_repos']) or 'none matched'}" if out["kind"] == "pr" else ""))
         _common.emit(out)
         return _common.EXIT_OK
-    if not a.text:
+    if not args.text:
         raise _common.UsageError("ticket needs at least one --text")
-    found = tickets(cfg, a.text)
+    found = tickets(cfg, args.text)
     _common.info(f"pr-ref: ticket keys found: {', '.join(found) or 'none — ask the human for the ticket'}")
     _common.emit({"tickets": found})
     return _common.EXIT_OK

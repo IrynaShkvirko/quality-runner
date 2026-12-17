@@ -21,14 +21,14 @@ UNSET = ("", "none", "human")
 
 
 def env_row(cfg, name: str) -> dict | None:
-    for e in cfg.get("envs.list") or []:
-        if isinstance(e, dict) and str(e.get("name")) == name:
-            return e
+    for env in cfg.get("envs.list") or []:
+        if isinstance(env, dict) and str(env.get("name")) == name:
+            return env
     return None
 
 
 def env_names(cfg) -> list[str]:
-    return [str(e.get("name")) for e in (cfg.get("envs.list") or []) if isinstance(e, dict) and e.get("name")]
+    return [str(env.get("name")) for env in (cfg.get("envs.list") or []) if isinstance(env, dict) and env.get("name")]
 
 
 def default_env(cfg) -> str:
@@ -36,40 +36,40 @@ def default_env(cfg) -> str:
 
 
 def role_vars(cfg, role: str) -> list[str] | None:
-    for r in cfg.get("roles.list") or []:
-        if isinstance(r, dict) and str(r.get("role")) == role:
-            return VAR.findall(str(r.get("account") or ""))
+    for role_row in cfg.get("roles.list") or []:
+        if isinstance(role_row, dict) and str(role_row.get("role")) == role:
+            return VAR.findall(str(role_row.get("account") or ""))
     return None
 
 
 def all_role_vars(cfg) -> list[str]:
     out = []
-    for r in cfg.get("roles.list") or []:
-        if isinstance(r, dict):
-            out += VAR.findall(str(r.get("account") or ""))
+    for role_row in cfg.get("roles.list") or []:
+        if isinstance(role_row, dict):
+            out += VAR.findall(str(role_row.get("account") or ""))
     return list(dict.fromkeys(out))
 
 
 def secrets_files(cfg) -> list[Path]:
     raw = str(cfg.get("roles.secrets_file") or "")
-    return [cfg.abs(x.strip()) for x in raw.split(",")
-            if x.strip() and x.strip().lower() not in UNSET and not x.strip().startswith("{")]
+    return [cfg.abs(item.strip()) for item in raw.split(",")
+            if item.strip() and item.strip().lower() not in UNSET and not item.strip().startswith("{")]
 
 
 def _assignments(paths: list[Path]):
-    for p in paths:
+    for path in paths:
         try:
-            text = p.read_text(encoding="utf-8", errors="ignore")
+            text = path.read_text(encoding="utf-8", errors="ignore")
         except OSError:
             continue
-        for ln in text.splitlines():
-            m = ASSIGN.match(ln)
-            if m and m.group(2).strip():
-                yield m.group(1), m.group(2).strip().strip('"').strip("'")
+        for line in text.splitlines():
+            match = ASSIGN.match(line)
+            if match and match.group(2).strip():
+                yield match.group(1), match.group(2).strip().strip('"').strip("'")
 
 
 def declared(paths: list[Path]) -> set[str]:
-    return {k for k, _ in _assignments(paths)}
+    return {name for name, _ in _assignments(paths)}
 
 
 def read_secrets(cfg) -> dict:

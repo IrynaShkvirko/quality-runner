@@ -16,13 +16,13 @@ RUNS = "qa-work/quality-runner/runs"
 
 
 class CheckAndGuardRows(Base):
-    def shell(self, cmd, failed=False, stdout="", stderr="", error=None, **kw):
+    def shell(self, cmd, failed=False, stdout="", stderr="", error=None, **kwargs):
         tool = {"name": "Bash", "kind": "shell", "input": {"command": cmd}}
         if failed:
             tool["error"] = error or "Exit code 2"
-            return self.send("tool.failed", tool=tool, **kw)
+            return self.send("tool.failed", tool=tool, **kwargs)
         tool["output"] = {"stdout": stdout, "stderr": stderr}
-        return self.send("tool.after", tool=tool, **kw)
+        return self.send("tool.after", tool=tool, **kwargs)
 
     def test_a_failed_check_is_recorded_with_exit_status_and_reason(self):
         self.write_journal()
@@ -33,23 +33,23 @@ class CheckAndGuardRows(Base):
         self.shell("python3 scripts/checks/check-context.py check --feature X", actor="context-collector", actor_id="a1",
                    failed=True, error="Exit code 1\nTraceback (most recent call last):\nKeyError: 'items'")
         self.send("turn.end", text="ok")
-        rows = [r for r in self.rows() if r["ev"] == "check"]
-        self.assertEqual([(r["script"], r.get("exit"), r.get("status")) for r in rows],
+        rows = [row for row in self.rows() if row["ev"] == "check"]
+        self.assertEqual([(row["script"], row.get("exit"), row.get("status")) for row in rows],
                          [("check-gate-report.py", 2, "violation"), ("check-gate-report.py", 0, "pass"),
                           ("check-context.py", 1, "error")])
         self.assertEqual(rows[0]["reason"], "main part 17 lines > 15")
         self.assertEqual((rows[2]["sub"], rows[2]["by"], rows[2]["reason"]), ("check", "context-collector", "KeyError: 'items'"))
         code, out, _ = run_script(SCRIPT, ["show", str(self.journal), "--json"], cwd=self.root,
                                   env={"QA_RUN_EVENTS_DIR": self.buf})
-        S = json.loads(out)
-        self.assertEqual(S["checks"]["check-gate-report.py"], {"runs": 2, "failed": 1, "last": "pass"})
-        self.assertEqual(S["checks"]["check-context.py"]["failed"], 1)
+        summary = json.loads(out)
+        self.assertEqual(summary["checks"]["check-gate-report.py"], {"runs": 2, "failed": 1, "last": "pass"})
+        self.assertEqual(summary["checks"]["check-context.py"]["failed"], 1)
 
     def test_other_shell_calls_make_no_check_row(self):
         self.write_journal()
         self.shell("ls scripts/ && cat notes.py")
         self.send("turn.end", text="ok")
-        self.assertFalse([r for r in self.rows() if r["ev"] == "check"])
+        self.assertFalse([row for row in self.rows() if row["ev"] == "check"])
 
     def test_guard_block_row(self):
         self.write_journal()
@@ -57,9 +57,9 @@ class CheckAndGuardRows(Base):
                                                      "reason": "the browser belongs to the card executor; password=hunter2"})
         self.assertEqual(code, 0, err)
         self.send("turn.end", text="ok")
-        g = next(r for r in self.rows() if r["ev"] == "guard")
-        self.assertEqual((g["gates"], g["tool"]), (["live-executor-guard.py"], "mcp__playwright__browser_click"))
-        self.assertNotIn("hunter2", g["reason"])
+        guard_row = next(row for row in self.rows() if row["ev"] == "guard")
+        self.assertEqual((guard_row["gates"], guard_row["tool"]), (["live-executor-guard.py"], "mcp__playwright__browser_click"))
+        self.assertNotIn("hunter2", guard_row["reason"])
         code, out, _ = run_script(SCRIPT, ["show", str(self.journal)], cwd=self.root, env={"QA_RUN_EVENTS_DIR": self.buf})
         self.assertIn("live-executor-guard.py: 1", out)
 
@@ -70,7 +70,7 @@ class AdapterRecordsGuards(unittest.TestCase):
         import normalize
         sent = []
         orig = normalize.run_script
-        normalize.run_script = lambda script, args, ev: sent.append((script, ev)) or (0, "", "")
+        normalize.run_script = lambda script, args, event: sent.append((script, event)) or (0, "", "")
         try:
             normalize.record_guard({"schema": 1, "session_id": "s", "cwd": "/x", "ts": "t", "actor": "main",
                                     "tool": {"name": "Write"}}, ["gate-wait-hook.py"], "a gate is open", "Write")
@@ -78,10 +78,10 @@ class AdapterRecordsGuards(unittest.TestCase):
         finally:
             normalize.run_script = orig
         self.assertEqual(len(sent), 1)
-        script, ev = sent[0]
-        self.assertEqual((script, ev["kind"], ev["data"]["gates"], ev["data"]["tool"]),
+        script, event = sent[0]
+        self.assertEqual((script, event["kind"], event["data"]["gates"], event["data"]["tool"]),
                          ("run-events.py", "guard.block", ["gate-wait-hook.py"], "Write"))
-        self.assertNotIn("tool", {k for k in ev if k != "data"})
+        self.assertNotIn("tool", {key for key in event if key != "data"})
 
 
 ROWS = [
@@ -108,7 +108,7 @@ class Receiver:
     def __init__(self):
         got = self.got = []
 
-        class H(http.server.BaseHTTPRequestHandler):
+        class Handler(http.server.BaseHTTPRequestHandler):
             def do_POST(self):
                 body = self.rfile.read(int(self.headers["Content-Length"]))
                 got.append((self.path, json.loads(body), self.headers.get("Authorization")))
@@ -116,10 +116,10 @@ class Receiver:
                 self.end_headers()
                 self.wfile.write(b"{}")
 
-            def log_message(self, *a):
+            def log_message(self, *args):
                 pass
 
-        self.srv = http.server.HTTPServer(("127.0.0.1", 0), H)
+        self.srv = http.server.HTTPServer(("127.0.0.1", 0), Handler)
         self.url = f"http://127.0.0.1:{self.srv.server_port}"
         threading.Thread(target=self.srv.serve_forever, daemon=True).start()
 
@@ -132,86 +132,86 @@ class Export(unittest.TestCase):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
         self.home = os.path.join(self.tmp.name, "home")
-        self.rx = Receiver()
-        self.addCleanup(self.rx.close)
+        self.receiver = Receiver()
+        self.addCleanup(self.receiver.close)
 
     def project(self, enabled="yes", endpoint=None):
         root = make_project(os.path.join(self.tmp.name, "p"),
-                            f'\n[observability]\nenabled = "{enabled}"\nendpoint = "{endpoint or self.rx.url}"\n'
+                            f'\n[observability]\nenabled = "{enabled}"\nendpoint = "{endpoint or self.receiver.url}"\n'
                             'headers_env = "QR_OTLP_HEADERS"\ntimeout_s = 2\n[pricing]\nas_of = "2026-12-01"\n'
                             '[pricing.models.opus]\ninput = 5\noutput = 25\ncache_write = 6.25\ncache_read = 0.5\n')
-        j = write(root / RUNS / "2026-12-11-orders-web.md", "# run\n")
-        write(root / RUNS / "2026-12-11-orders-web.events.jsonl", "".join(json.dumps(r) + "\n" for r in ROWS))
-        return root, j
+        journal = write(root / RUNS / "2026-12-11-orders-web.md", "# run\n")
+        write(root / RUNS / "2026-12-11-orders-web.events.jsonl", "".join(json.dumps(row) + "\n" for row in ROWS))
+        return root, journal
 
-    def otel(self, root, j, *extra):
-        return run_script(SCRIPT, ["otel", str(j), *extra], cwd=root,
+    def otel(self, root, journal, *extra):
+        return run_script(SCRIPT, ["otel", str(journal), *extra], cwd=root,
                           env={"QUALITY_RUNNER_HOME": self.home, "QR_OTLP_HEADERS": "Authorization=Bearer%20t0k"})
 
     def test_dry_run_builds_the_span_tree_and_metrics(self):
         os.makedirs(os.path.join(self.tmp.name, "p"))
-        root, j = self.project(enabled="no")
-        code, out, err = self.otel(root, j, "--phase", "P2", "--dry-run")
+        root, journal = self.project(enabled="no")
+        code, out, err = self.otel(root, journal, "--phase", "P2", "--dry-run")
         self.assertEqual(code, 0, err)
-        d = json.loads(out)
-        rs = d["traces"]["resourceSpans"][0]
-        self.assertIn({"key": "service.name", "value": {"stringValue": "quality-runner"}}, rs["resource"]["attributes"])
-        spans = rs["scopeSpans"][0]["spans"]
-        names = sorted(s["name"] for s in spans)
+        result = json.loads(out)
+        resource_spans = result["traces"]["resourceSpans"][0]
+        self.assertIn({"key": "service.name", "value": {"stringValue": "quality-runner"}}, resource_spans["resource"]["attributes"])
+        spans = resource_spans["scopeSpans"][0]["spans"]
+        names = sorted(span["name"] for span in spans)
         self.assertEqual(names, sorted(["phase P1", "sub-agent code-mapper", "check check-gate-report.py",
                                         "turn", "turn", "commit", "guard block", "gate"]))
-        by = {s["name"]: s for s in spans}
-        p1 = by["phase P1"]
-        self.assertEqual(by["sub-agent code-mapper"]["parentSpanId"], p1["spanId"])
-        final = json.loads(self.otel(root, j, "--phase", "P2", "--dry-run", "--final")[1])
-        p2 = [s for s in final["traces"]["resourceSpans"][0]["scopeSpans"][0]["spans"] if s["name"] == "phase P2"]
-        self.assertEqual(by["guard block"]["parentSpanId"], p2[0]["spanId"])    # the open phase is sent with --final
-        self.assertEqual(by["check check-gate-report.py"]["status"]["code"], 2)
-        self.assertEqual(len({s["traceId"] for s in spans}), 1)
-        gate = by["gate"]
+        by_name = {span["name"]: span for span in spans}
+        phase1_span = by_name["phase P1"]
+        self.assertEqual(by_name["sub-agent code-mapper"]["parentSpanId"], phase1_span["spanId"])
+        final = json.loads(self.otel(root, journal, "--phase", "P2", "--dry-run", "--final")[1])
+        phase2_spans = [span for span in final["traces"]["resourceSpans"][0]["scopeSpans"][0]["spans"] if span["name"] == "phase P2"]
+        self.assertEqual(by_name["guard block"]["parentSpanId"], phase2_spans[0]["spanId"])    # the open phase is sent with --final
+        self.assertEqual(by_name["check check-gate-report.py"]["status"]["code"], 2)
+        self.assertEqual(len({span["traceId"] for span in spans}), 1)
+        gate = by_name["gate"]
         self.assertEqual(int(gate["endTimeUnixNano"]) - int(gate["startTimeUnixNano"]), 5 * 60 * 10**9)  # waited 5 min
         self.assertNotIn("run 2026-12-11-orders-web", names)                                           # only --final
-        mets = {m["name"]: m for m in d["metrics"]["resourceMetrics"][0]["scopeMetrics"][0]["metrics"]}
+        mets = {metric["name"]: metric for metric in result["metrics"]["resourceMetrics"][0]["scopeMetrics"][0]["metrics"]}
         for name in ("qr.tokens", "qr.cost.api_equivalent", "qr.phase.duration", "qr.gates", "qr.agents",
                      "qr.checks", "qr.check.failures", "qr.guard.blocks", "qr.compactions"):
             self.assertIn(name, mets)
-        phases = {a["value"]["stringValue"] for dp in mets["qr.tokens"]["gauge"]["dataPoints"]
-                  for a in dp["attributes"] if a["key"] == "qr.phase"}
+        phases = {attr["value"]["stringValue"] for data_point in mets["qr.tokens"]["gauge"]["dataPoints"]
+                  for attr in data_point["attributes"] if attr["key"] == "qr.phase"}
         self.assertEqual(phases, {"P1", "P2"})
         self.assertNotIn("/quality-runner X web", out)                              # no prompt text
 
     def test_send_then_only_new_spans_and_never_fail(self):
         os.makedirs(os.path.join(self.tmp.name, "p"))
-        root, j = self.project()
-        code, out, err = self.otel(root, j, "--phase", "P2")
+        root, journal = self.project()
+        code, out, err = self.otel(root, journal, "--phase", "P2")
         self.assertEqual(code, 0, err)
-        r = json.loads(out)
-        self.assertEqual((r["status"], r["spans"]), ("sent", 8))          # not the open phase P2
-        paths = [p for p, _, _ in self.rx.got]
+        result = json.loads(out)
+        self.assertEqual((result["status"], result["spans"]), ("sent", 8))          # not the open phase P2
+        paths = [path for path, _, _ in self.receiver.got]
         self.assertEqual(paths, ["/v1/traces", "/v1/metrics"])
-        self.assertEqual(self.rx.got[0][2], "Bearer t0k")
-        code, out, _ = self.otel(root, j, "--phase", "P2", "--final")
-        r = json.loads(out)
-        self.assertEqual(r["spans"], 2)                                   # the closed phase P2 and the run span
-        root_span = self.rx.got[2][1]["resourceSpans"][0]["scopeSpans"][0]["spans"][-1]
+        self.assertEqual(self.receiver.got[0][2], "Bearer t0k")
+        code, out, _ = self.otel(root, journal, "--phase", "P2", "--final")
+        result = json.loads(out)
+        self.assertEqual(result["spans"], 2)                                   # the closed phase P2 and the run span
+        root_span = self.receiver.got[2][1]["resourceSpans"][0]["scopeSpans"][0]["spans"][-1]
         self.assertTrue(root_span["name"].startswith("run "))
         self.assertNotIn("parentSpanId", root_span)
 
     def test_disabled_and_unreachable_are_statuses(self):
         os.makedirs(os.path.join(self.tmp.name, "p"))
-        root, j = self.project(enabled="no")
-        code, out, _ = self.otel(root, j, "--phase", "P1")
+        root, journal = self.project(enabled="no")
+        code, out, _ = self.otel(root, journal, "--phase", "P1")
         self.assertEqual((code, json.loads(out)["status"]), (0, "disabled"))
-        self.assertEqual(self.rx.got, [])
+        self.assertEqual(self.receiver.got, [])
         os.makedirs(os.path.join(self.tmp.name, "q"))
         root2 = make_project(os.path.join(self.tmp.name, "q"), '\n[observability]\nenabled = "yes"\n'
                              'endpoint = "http://127.0.0.1:9"\ntimeout_s = 1\n')
-        j2 = write(root2 / RUNS / "r.md", "# run\n")
-        write(root2 / RUNS / "r.events.jsonl", "".join(json.dumps(r) + "\n" for r in ROWS))
-        code, out, err = self.otel(root2, j2, "--phase", "P1")
+        journal2 = write(root2 / RUNS / "r.md", "# run\n")
+        write(root2 / RUNS / "r.events.jsonl", "".join(json.dumps(row) + "\n" for row in ROWS))
+        code, out, err = self.otel(root2, journal2, "--phase", "P1")
         self.assertEqual((code, json.loads(out)["status"]), (0, "failed"))
         self.assertIn("the run goes on", err)
-        code, out, _ = self.otel(root2, j2, "--phase", "P1")              # nothing was remembered as sent
+        code, out, _ = self.otel(root2, journal2, "--phase", "P1")              # nothing was remembered as sent
         self.assertEqual(json.loads(out)["status"], "failed")
 
 
@@ -221,43 +221,43 @@ if __name__ == "__main__":
 
 class Dashboard(unittest.TestCase):
     """observability/grafana/quality-runner.json against what run-events.py otel actually sends."""
-    D = json.loads((REPO / "observability" / "grafana" / "quality-runner.json").read_text(encoding="utf-8"))
-    PANELS = [p for p in D["panels"] if p.get("type") != "row"]
+    DASHBOARD = json.loads((REPO / "observability" / "grafana" / "quality-runner.json").read_text(encoding="utf-8"))
+    PANELS = [panel for panel in DASHBOARD["panels"] if panel.get("type") != "row"]
 
-    def exprs(self, p):
-        return [t.get("expr") or "" for t in p.get("targets", [])]
+    def exprs(self, panel):
+        return [target.get("expr") or "" for target in panel.get("targets", [])]
 
     def test_every_qr_metric_queried_is_exported(self):
         import re
         src = (REPO / "skills" / "quality-runner" / "scripts" / "lib" / "_otel.py").read_text(encoding="utf-8")
-        sent = {n.replace(".", "_") for n in re.findall(r'point\("([\w.]+)"', src)}
-        for p in self.PANELS:
-            for e in self.exprs(p):
-                for m in re.findall(r"\b(qr_[a-z_]+)\{", e):
-                    self.assertIn(m, sent, f"{p['title']}: {m} is not exported by _otel.py")
+        sent = {name.replace(".", "_") for name in re.findall(r'point\("([\w.]+)"', src)}
+        for panel in self.PANELS:
+            for expr in self.exprs(panel):
+                for metric in re.findall(r"\b(qr_[a-z_]+)\{", expr):
+                    self.assertIn(metric, sent, f"{panel['title']}: {metric} is not exported by _otel.py")
 
     def test_tables_name_their_columns(self):
-        for p in self.PANELS:
-            if p["type"] != "table" or p["datasource"]["type"] != "prometheus":
+        for panel in self.PANELS:
+            if panel["type"] != "table" or panel["datasource"]["type"] != "prometheus":
                 continue
-            with self.subTest(panel=p["title"]):
-                org = [t for t in p.get("transformations", []) if t["id"] == "organize"]
+            with self.subTest(panel=panel["title"]):
+                org = [step for step in panel.get("transformations", []) if step["id"] == "organize"]
                 self.assertTrue(org, "a table without an organize step shows Grafana's raw `Value` column")
                 ren = org[0]["options"]["renameByName"]
-                self.assertTrue(any(k.startswith("Value") for k in ren), "the value column needs a name")
+                self.assertTrue(any(column.startswith("Value") for column in ren), "the value column needs a name")
                 self.assertTrue(org[0]["options"]["excludeByName"].get("Time"))
-                self.assertTrue(p.get("description"))
+                self.assertTrue(panel.get("description"))
 
     def test_empty_panels_say_why(self):
-        for p in self.PANELS:
-            if any("qr_cost_api_equivalent" in e or "claude_code_" in e for e in self.exprs(p)):
-                with self.subTest(panel=p["title"]):
-                    self.assertTrue(p["fieldConfig"]["defaults"].get("noValue"))
+        for panel in self.PANELS:
+            if any("qr_cost_api_equivalent" in expr or "claude_code_" in expr for expr in self.exprs(panel)):
+                with self.subTest(panel=panel["title"]):
+                    self.assertTrue(panel["fieldConfig"]["defaults"].get("noValue"))
 
     def test_claude_code_counters_use_rate_interval_and_cumulative_setup(self):
-        for p in self.PANELS:
-            for e in self.exprs(p):
-                if "claude_code_" in e:
-                    self.assertNotIn("$__interval]", e, p["title"])
+        for panel in self.PANELS:
+            for expr in self.exprs(panel):
+                if "claude_code_" in expr:
+                    self.assertNotIn("$__interval]", expr, panel["title"])
         readme = (REPO / "observability" / "README.md").read_text(encoding="utf-8")
         self.assertIn('"OTEL_EXPORTER_OTLP_METRICS_TEMPORALITY_PREFERENCE": "cumulative"', readme)

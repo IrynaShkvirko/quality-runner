@@ -53,10 +53,10 @@ class UsageError(Exception):
 class Parser(argparse.ArgumentParser):
     """argparse with exit code 64 on usage errors (2 is reserved for gate violations)."""
 
-    def __init__(self, *a, **kw):
-        kw.setdefault("formatter_class", argparse.RawDescriptionHelpFormatter)
-        kw["epilog"] = (kw.get("epilog") or "") + ("\n" if kw.get("epilog") else "") + EXIT_EPILOG
-        super().__init__(*a, **kw)
+    def __init__(self, *args, **kwargs):
+        kwargs.setdefault("formatter_class", argparse.RawDescriptionHelpFormatter)
+        kwargs["epilog"] = (kwargs.get("epilog") or "") + ("\n" if kwargs.get("epilog") else "") + EXIT_EPILOG
+        super().__init__(*args, **kwargs)
 
     def error(self, message):
         self.print_usage(sys.stderr)
@@ -67,24 +67,24 @@ class Parser(argparse.ArgumentParser):
 def make_parser(prog: str, doc: str, usage: str | None = None) -> "Parser":
     """Parser whose description is the docstring's first paragraph and whose epilog is the rest + config help."""
     first, _, rest = (doc or "").strip().partition("\n\n")
-    ap = Parser(prog=prog, description=first, usage=usage, epilog=(rest + "\n\n" if rest else "") + CONFIG_HELP)
-    return ap
+    parser = Parser(prog=prog, description=first, usage=usage, epilog=(rest + "\n\n" if rest else "") + CONFIG_HELP)
+    return parser
 
 
 def split_config_arg(argv: list[str]) -> tuple[str | None, list[str]]:
     """Remove ``--config <file>`` / ``--config=<file>`` from argv (it can appear anywhere) and return it."""
     cfg, rest, i = None, [], 0
     while i < len(argv):
-        a = argv[i]
-        if a == "--config":
+        arg = argv[i]
+        if arg == "--config":
             if i + 1 >= len(argv):
                 raise UsageError("--config needs a file argument")
             cfg, i = argv[i + 1], i + 2
             continue
-        if a.startswith("--config="):
-            cfg, i = a.split("=", 1)[1], i + 1
+        if arg.startswith("--config="):
+            cfg, i = arg.split("=", 1)[1], i + 1
             continue
-        rest.append(a)
+        rest.append(arg)
         i += 1
     return cfg, rest
 
@@ -98,9 +98,9 @@ def utc_now() -> str:
     return time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
 
 
-def slug(s: str, empty: str = "none", unicode: bool = False) -> str:
+def slug(text: str, empty: str = "none", unicode: bool = False) -> str:
     """A path- and key-safe form of a name: runs of other characters become `-`. `unicode` keeps non-ASCII letters."""
-    return re.sub(r"[^\w.-]+" if unicode else r"[^A-Za-z0-9._-]+", "-", s.strip()).strip("-") or empty
+    return re.sub(r"[^\w.-]+" if unicode else r"[^A-Za-z0-9._-]+", "-", text.strip()).strip("-") or empty
 
 
 def emit(obj) -> None:
@@ -116,8 +116,8 @@ def verdict(gate: str, violations: list[str] | None = None, **extra) -> int:
     """Print the standard JSON result; stderr gets the reasons. Returns the exit code."""
     violations = violations or []
     emit({"gate": gate, "status": "violation" if violations else "pass", "violations": violations, **extra})
-    for v in violations:
-        info(v)
+    for violation in violations:
+        info(violation)
     return EXIT_VIOLATION if violations else EXIT_OK
 
 
@@ -125,14 +125,14 @@ def run(main, argv: list[str] | None = None) -> None:
     """Entry-point wrapper: map the exception classes to exit codes."""
     try:
         code = main(sys.argv[1:] if argv is None else argv)
-    except _config.ConfigError as e:
-        info(f"{Path(sys.argv[0]).name}: config error: {e}")
+    except _config.ConfigError as error:
+        info(f"{Path(sys.argv[0]).name}: config error: {error}")
         code = EXIT_CONFIG
-    except InputError as e:
-        info(f"{Path(sys.argv[0]).name}: input error: {e}")
+    except InputError as error:
+        info(f"{Path(sys.argv[0]).name}: input error: {error}")
         code = EXIT_INPUT
-    except UsageError as e:
-        info(f"{Path(sys.argv[0]).name}: usage error: {e}")
+    except UsageError as error:
+        info(f"{Path(sys.argv[0]).name}: usage error: {error}")
         code = EXIT_USAGE
     except BrokenPipeError:
         code = EXIT_OK
@@ -145,13 +145,13 @@ def run(main, argv: list[str] | None = None) -> None:
 
 
 def read_text(path: str | os.PathLike, what: str = "file") -> str:
-    p = Path(path)
-    if not p.is_file():
-        raise InputError(f"{what} {p} does not exist")
+    file_path = Path(path)
+    if not file_path.is_file():
+        raise InputError(f"{what} {file_path} does not exist")
     try:
-        return p.read_text(encoding="utf-8")
-    except (OSError, UnicodeDecodeError) as e:
-        raise InputError(f"{what} {p} is unreadable ({e})") from e
+        return file_path.read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError) as error:
+        raise InputError(f"{what} {file_path} is unreadable ({error})") from error
 
 
 # ---------------------------------------------------------------------------------------------------
@@ -176,23 +176,23 @@ TOOL_KINDS = ("read", "write", "edit", "shell", "search", "spawn", "ask_human", 
 
 
 class Event:
-    def __init__(self, d: dict):
-        self.d = d
-        self.kind = d.get("kind")
-        self.session_id = str(d.get("session_id") or "").strip()
-        self.cwd = d.get("cwd") or None
-        self.actor = (d.get("actor") or "main").strip() or "main"
-        self.actor_id = d.get("actor_id")
-        self.ts = d.get("ts")
-        self.text = d.get("text") or ""
-        self.transcript_path = d.get("transcript_path") or None
-        self.in_followup_stop = bool(d.get("continuation"))   # a Stop that follows a gate's own reminder
-        t = d.get("tool") or {}
-        self.tool_name = t.get("name") or ""
-        self.tool_kind = t.get("kind") or "other"
-        self.tool_input = t.get("input") or {}
-        self.tool_output = t.get("output")
-        self.tool_error = t.get("error")
+    def __init__(self, data: dict):
+        self.raw = data
+        self.kind = data.get("kind")
+        self.session_id = str(data.get("session_id") or "").strip()
+        self.cwd = data.get("cwd") or None
+        self.actor = (data.get("actor") or "main").strip() or "main"
+        self.actor_id = data.get("actor_id")
+        self.ts = data.get("ts")
+        self.text = data.get("text") or ""
+        self.transcript_path = data.get("transcript_path") or None
+        self.in_followup_stop = bool(data.get("continuation"))   # a Stop that follows a gate's own reminder
+        tool = data.get("tool") or {}
+        self.tool_name = tool.get("name") or ""
+        self.tool_kind = tool.get("kind") or "other"
+        self.tool_input = tool.get("input") or {}
+        self.tool_output = tool.get("output")
+        self.tool_error = tool.get("error")
 
     @property
     def is_main(self) -> bool:
@@ -210,24 +210,24 @@ class Event:
 
 def parse_event(raw: str) -> Event:
     try:
-        d = json.loads(raw)
-    except (ValueError, TypeError) as e:
-        raise InputError(f"stdin is not a JSON normalized event ({e}); see docs/event-schema.md") from e
-    if not isinstance(d, dict):
+        data = json.loads(raw)
+    except (ValueError, TypeError) as error:
+        raise InputError(f"stdin is not a JSON normalized event ({error}); see docs/event-schema.md") from error
+    if not isinstance(data, dict):
         raise InputError("normalized event must be a JSON object; see docs/event-schema.md")
-    if d.get("kind") not in EVENT_KINDS:
-        raise InputError(f"event.kind {d.get('kind')!r} is not one of {', '.join(EVENT_KINDS)}")
-    return Event(d)
+    if data.get("kind") not in EVENT_KINDS:
+        raise InputError(f"event.kind {data.get('kind')!r} is not one of {', '.join(EVENT_KINDS)}")
+    return Event(data)
 
 
 def read_event(stream=None, *, want: tuple[str, ...] | None = None) -> Event:
     raw = (stream or sys.stdin).read()
     if not raw.strip():
         raise InputError("stdin is empty: expected one normalized event (JSON); see docs/event-schema.md")
-    ev = parse_event(raw)
-    if want and ev.kind not in want:
-        raise InputError(f"event.kind {ev.kind!r}: this gate handles {', '.join(want)}")
-    return ev
+    event = parse_event(raw)
+    if want and event.kind not in want:
+        raise InputError(f"event.kind {event.kind!r}: this gate handles {', '.join(want)}")
+    return event
 
 
 def git_toplevel(path: str | os.PathLike | None) -> Path | None:

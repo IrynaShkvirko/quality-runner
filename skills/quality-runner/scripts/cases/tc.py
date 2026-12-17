@@ -48,165 +48,165 @@ def blocks(sec):
     """Verdict blocks of a section: {prefix: (start, end)} — from a `**… verdict:**` line to the blank line."""
     out = {}
     for i, line in enumerate(sec):
-        m = VERDICT_LINE.match(line)
-        if m:
-            e = i + 1
-            while e < len(sec) and sec[e].strip() and not VERDICT_LINE.match(sec[e]) and sec[e].strip() != "---":
-                e += 1
-            out[m.group(0)] = (i, e)
+        match = VERDICT_LINE.match(line)
+        if match:
+            end = i + 1
+            while end < len(sec) and sec[end].strip() and not VERDICT_LINE.match(sec[end]) and sec[end].strip() != "---":
+                end += 1
+            out[match.group(0)] = (i, end)
     return out
 
 
 def mark(sec, prefix):
-    b = blocks(sec).get(prefix)
-    if not b:
+    block = blocks(sec).get(prefix)
+    if not block:
         return "-"
-    rest = sec[b[0]][len(prefix):].strip()
+    rest = sec[block[0]][len(prefix):].strip()
     return rest.split()[0] if rest else "?"
 
 
 def open_ids(text):
     """Cases without a closing — by THE SAME formula as the Phase 5 close-out gate (`check-tc-verdicts.py`): the
     section up to the next `### TC-`; a closing is `**Live verdict:` / `Deferred reason` / `**Static verdict:** ✅`."""
-    b = re.split(r"\n#{3,4} (TC-[0-9A-Z]+\.[0-9]+[a-z]?)\b", text)
-    sec = {b[i]: b[i + 1] for i in range(1, len(b), 2)}
-    return {t for t, s in sec.items() if not (re.search(r"\*\*Live verdict:", s) or "Deferred reason" in s
-                                               or "**Static verdict:** ✅" in s)}
+    parts = re.split(r"\n#{3,4} (TC-[0-9A-Z]+\.[0-9]+[a-z]?)\b", text)
+    sec = {parts[i]: parts[i + 1] for i in range(1, len(parts), 2)}
+    return {case_id for case_id, body in sec.items() if not (re.search(r"\*\*Live verdict:", body) or "Deferred reason" in body
+                                               or "**Static verdict:** ✅" in body)}
 
 
 def load(path):
     return _common.read_text(path, "test-case file").split("\n")
 
 
-def select(cs, keys):
-    ids = [c[0] for c in cs]
+def select(all_cases, keys):
+    ids = [case[0] for case in all_cases]
     want, missing = [], []
-    for k in keys:
-        k = k.strip()
-        if re.fullmatch(r"\d+", k):
-            k = f"TC-{k}.*"
-        if k.endswith(".*"):
-            hit = [i for i in ids if i.startswith(k[:-1])]
+    for key in keys:
+        key = key.strip()
+        if re.fullmatch(r"\d+", key):
+            key = f"TC-{key}.*"
+        if key.endswith(".*"):
+            hit = [i for i in ids if i.startswith(key[:-1])]
         else:
-            hit = [i for i in ids if i == k]
+            hit = [i for i in ids if i == key]
         if not hit:
-            missing.append(k)
-        want += [h for h in hit if h not in want]
+            missing.append(key)
+        want += [found for found in hit if found not in want]
     return want, missing
 
 
-def cmd_toc(a):
-    lines = load(a.file)
-    cs = cases(lines)
-    left = open_ids("\n".join(lines)) if a.open else None
+def cmd_toc(args):
+    lines = load(args.file)
+    all_cases = cases(lines)
+    left = open_ids("\n".join(lines)) if args.open else None
     shown = 0
-    for tid, title, s, e in cs:
-        sec = lines[s:e]
-        if a.open and tid not in left:
+    for tid, title, start, end in all_cases:
+        sec = lines[start:end]
+        if args.open and tid not in left:
             continue
         shown += 1
-        t = title if len(title) <= 70 else title[:69] + "…"
-        print(f"{tid} · {s + 1}-{e} · S {mark(sec, KINDS['--static'])} · L {mark(sec, KINDS['--live'])} · {t}")
-    scope = "without a closing" if a.open else "total"
-    print(f"— cases {scope}: {shown} of {len(cs)} · {a.file}")
-    if not cs:
-        _common.info(f"{a.file}: no `### TC-…` cases found")
+        short_title = title if len(title) <= 70 else title[:69] + "…"
+        print(f"{tid} · {start + 1}-{end} · S {mark(sec, KINDS['--static'])} · L {mark(sec, KINDS['--live'])} · {short_title}")
+    scope = "without a closing" if args.open else "total"
+    print(f"— cases {scope}: {shown} of {len(all_cases)} · {args.file}")
+    if not all_cases:
+        _common.info(f"{args.file}: no `### TC-…` cases found")
         return _common.EXIT_VIOLATION
     return 0
 
 
-def cmd_show(a):
-    lines = load(a.file)
-    cs = {c[0]: c for c in cases(lines)}
-    want, missing = select(list(cs.values()), a.keys)
+def cmd_show(args):
+    lines = load(args.file)
+    by_id = {case[0]: case for case in cases(lines)}
+    want, missing = select(list(by_id.values()), args.keys)
     used, cut = 0, []
     for tid in want:
-        _, _, s, e = cs[tid]
-        sec = lines[s:e]
-        if a.no_verdicts:
+        _, _, start, end = by_id[tid]
+        sec = lines[start:end]
+        if args.no_verdicts:
             drop = set()
-            for b0, b1 in blocks(sec).values():
-                drop.update(range(b0, b1))
-            sec = [l for i, l in enumerate(sec) if i not in drop]
+            for block_start, block_end in blocks(sec).values():
+                drop.update(range(block_start, block_end))
+            sec = [line for i, line in enumerate(sec) if i not in drop]
         while sec and not sec[-1].strip():
             sec.pop()
         body = "\n".join(sec)
-        if used and used + len(body) > a.max:
+        if used and used + len(body) > args.max:
             cut.append(tid)
             continue
         used += len(body)
-        print(f"[{a.file}:{s + 1}-{e}]")
+        print(f"[{args.file}:{start + 1}-{end}]")
         print(body)
         print()
     if cut:
-        print(f"WARNING not shown (over --max {a.max} characters): {', '.join(cut)} — request them in a separate call")
+        print(f"WARNING not shown (over --max {args.max} characters): {', '.join(cut)} — request them in a separate call")
     if missing:
         print(f"ERROR not in the file: {', '.join(missing)}")
     return _common.EXIT_VIOLATION if missing and not want else 0
 
 
-def cmd_verdict(a):
-    chosen = [k for k in KINDS if getattr(a, k[2:])]
+def cmd_verdict(args):
+    chosen = [kind_flag for kind_flag in KINDS if getattr(args, kind_flag[2:])]
     if len(chosen) != 1:
         raise _common.UsageError("exactly one of --live | --static | --ios")
     kind = chosen[0]
     prefix = KINDS[kind]
-    text = a.text if a.text is not None else sys.stdin.read()
-    vl = [l.rstrip() for l in text.strip("\n").split("\n")]
-    while vl and not vl[-1].strip():
-        vl.pop()
-    if not vl or not vl[0].strip():
+    text = args.text if args.text is not None else sys.stdin.read()
+    verdict_lines = [line.rstrip() for line in text.strip("\n").split("\n")]
+    while verdict_lines and not verdict_lines[-1].strip():
+        verdict_lines.pop()
+    if not verdict_lines or not verdict_lines[0].strip():
         raise Reject("empty verdict")
-    if any(ANY_HEAD.match(l) or l.strip() == "---" for l in vl):
+    if any(ANY_HEAD.match(line) or line.strip() == "---" for line in verdict_lines):
         raise Reject("the verdict contains a heading or `---`: it is no longer a block of one case")
-    if not vl[0].startswith(prefix):
-        if VERDICT_LINE.match(vl[0]):
-            raise Reject(f"a block of another kind ({VERDICT_LINE.match(vl[0]).group(0)}), but the flag is {kind}")
-        vl[0] = f"{prefix} {vl[0].strip()}"
-    vl = [vl[0]] + [l if l.startswith(" ") else "  " + l for l in vl[1:] if l.strip()]
-    lines = load(a.file)
-    cs = {c[0]: c for c in cases(lines)}
-    tid = a.id
-    if tid not in cs:
-        raise Reject(f"{tid}: no such case in {a.file}")
-    _, _, s, e = cs[tid]
-    sec = lines[s:e]
-    bs = blocks(sec)
-    if prefix in bs and not a.replace:
-        raise Reject(f"{tid}: {prefix.strip('*:')} already exists (line {s + bs[prefix][0] + 1}) — replace only with "
+    if not verdict_lines[0].startswith(prefix):
+        if VERDICT_LINE.match(verdict_lines[0]):
+            raise Reject(f"a block of another kind ({VERDICT_LINE.match(verdict_lines[0]).group(0)}), but the flag is {kind}")
+        verdict_lines[0] = f"{prefix} {verdict_lines[0].strip()}"
+    verdict_lines = [verdict_lines[0]] + [line if line.startswith(" ") else "  " + line for line in verdict_lines[1:] if line.strip()]
+    lines = load(args.file)
+    by_id = {case[0]: case for case in cases(lines)}
+    tid = args.id
+    if tid not in by_id:
+        raise Reject(f"{tid}: no such case in {args.file}")
+    _, _, start, end = by_id[tid]
+    sec = lines[start:end]
+    verdict_blocks = blocks(sec)
+    if prefix in verdict_blocks and not args.replace:
+        raise Reject(f"{tid}: {prefix.strip('*:')} already exists (line {start + verdict_blocks[prefix][0] + 1}) — replace only with "
                      "--replace (the iOS delta is a separate --ios, not a replacement)")
-    if prefix in bs:
-        b0, b1 = bs[prefix]
-        new = sec[:b0] + vl + sec[b1:]
-        at, what = s + b0, "replaced"
+    if prefix in verdict_blocks:
+        block_start, block_end = verdict_blocks[prefix]
+        new = sec[:block_start] + verdict_lines + sec[block_end:]
+        insert_at, what = start + block_start, "replaced"
     else:
-        if bs:
-            pos = max(b1 for _, b1 in bs.values())
-            new = sec[:pos] + ["", ""] + vl + sec[pos:]
-            at = s + pos + 2
+        if verdict_blocks:
+            pos = max(block_end for _, block_end in verdict_blocks.values())
+            new = sec[:pos] + ["", ""] + verdict_lines + sec[pos:]
+            insert_at = start + pos + 2
         else:
-            j = len(sec)
-            while j > 1 and not sec[j - 1].strip():
-                j -= 1
-            if j > 1 and sec[j - 1].strip() == "---":
-                k = j - 1
-                while k > 1 and not sec[k - 1].strip():
-                    k -= 1
-                new = sec[:k] + ["", ""] + vl + [""] + sec[j - 1:]
-                at = s + k + 2
+            stop = len(sec)
+            while stop > 1 and not sec[stop - 1].strip():
+                stop -= 1
+            if stop > 1 and sec[stop - 1].strip() == "---":
+                kind_flag = stop - 1
+                while kind_flag > 1 and not sec[kind_flag - 1].strip():
+                    kind_flag -= 1
+                new = sec[:kind_flag] + ["", ""] + verdict_lines + [""] + sec[stop - 1:]
+                insert_at = start + kind_flag + 2
             else:
-                new = sec[:j] + ["", ""] + vl + [""] + sec[j:]
-                at = s + j + 2
+                new = sec[:stop] + ["", ""] + verdict_lines + [""] + sec[stop:]
+                insert_at = start + stop + 2
         what = "inserted"
-    out = lines[:s] + new + lines[e:]
-    d = os.path.dirname(os.path.abspath(a.file))
-    fd, tmp = tempfile.mkstemp(dir=d, prefix=".tc-", suffix=".md")
-    with os.fdopen(fd, "w", encoding="utf-8") as f:
-        f.write("\n".join(out))
-    os.chmod(tmp, os.stat(a.file).st_mode & 0o777)        # mkstemp gives 0600 — the file keeps its mode
-    os.replace(tmp, a.file)
+    out = lines[:start] + new + lines[end:]
+    folder = os.path.dirname(os.path.abspath(args.file))
+    descriptor, tmp = tempfile.mkstemp(dir=folder, prefix=".tc-", suffix=".md")
+    with os.fdopen(descriptor, "w", encoding="utf-8") as handle:
+        handle.write("\n".join(out))
+    os.chmod(tmp, os.stat(args.file).st_mode & 0o777)        # mkstemp gives 0600 — the file keeps its mode
+    os.replace(tmp, args.file)
     _common.emit({"tool": "tc", "status": what, "case": tid, "verdict": prefix.strip("*:"),
-                  "lines": [at + 1, at + len(vl)], "file": a.file})
+                  "lines": [insert_at + 1, insert_at + len(verdict_lines)], "file": args.file})
     return 0
 
 
@@ -253,12 +253,12 @@ FIX = """# Test cases
 def fixtures():
     import contextlib
     import io
-    d = tempfile.mkdtemp()
-    f = os.path.join(d, "t.md")
+    folder = tempfile.mkdtemp()
+    tc_file = os.path.join(folder, "t.md")
 
-    def run(*a, stdin=None, keep=False):
+    def run(*run_args, stdin=None, keep=False):
         if not keep:
-            Path(f).write_text(FIX, encoding="utf-8")
+            Path(tc_file).write_text(FIX, encoding="utf-8")
         out = io.StringIO()
         old = sys.stdin
         if stdin is not None:
@@ -266,107 +266,107 @@ def fixtures():
         try:
             with contextlib.redirect_stdout(out), contextlib.redirect_stderr(io.StringIO()):
                 try:
-                    rc = dispatch([a[0], f] + list(a[1:]))
+                    code = dispatch([run_args[0], tc_file] + list(run_args[1:]))
                 except (Reject, _common.UsageError, _common.InputError):
-                    rc = 2
+                    code = 2
         finally:
             sys.stdin = old
-        return rc, out.getvalue(), Path(f).read_text(encoding="utf-8")
+        return code, out.getvalue(), Path(tc_file).read_text(encoding="utf-8")
 
     def sec(text, tid):
-        ls = text.split("\n")
-        for t, _, s, e in cases(ls):
-            if t == tid:
-                return "\n".join(ls[s:e])
+        lines = text.split("\n")
+        for case_id, _, start, end in cases(lines):
+            if case_id == tid:
+                return "\n".join(lines[start:end])
         return ""
 
     checks = []
-    rc, out, _ = run("toc")
-    checks.append(("toc: 5 cases, TC-9.9 in code is not one", rc == 0 and "cases total: 5 of 5" in out and "TC-9.9" not in out))
-    rc, out, _ = run("toc", "--open")
-    checks.append(("toc --open: TC-1.1, 1.2, 2.1", rc == 0 and "1.1 ·" in out and "1.2 ·" in out and "2.1 ·" in out
+    code, out, _ = run("toc")
+    checks.append(("toc: 5 cases, TC-9.9 in code is not one", code == 0 and "cases total: 5 of 5" in out and "TC-9.9" not in out))
+    code, out, _ = run("toc", "--open")
+    checks.append(("toc --open: TC-1.1, 1.2, 2.1", code == 0 and "1.1 ·" in out and "1.2 ·" in out and "2.1 ·" in out
                    and "1.3 ·" not in out and "2.2 ·" not in out))
-    rc, out, _ = run("show", "TC-1.2")
-    checks.append(("show one: only its section", rc == 0 and "With static" in out and "No verdicts" not in out))
-    rc, out, _ = run("show", "1")
+    code, out, _ = run("show", "TC-1.2")
+    checks.append(("show one: only its section", code == 0 and "With static" in out and "No verdicts" not in out))
+    code, out, _ = run("show", "1")
     checks.append(("show group 1: three cases", out.count("[") == 3 and "TC-2.1" not in out))
-    rc, out, _ = run("show", "TC-2.1")
-    checks.append(("show a ####-case: boundary at the next ####", rc == 0 and "Mobile case" in out and "Second" not in out))
-    rc, out, _ = run("show", "1", "--max", "10")
+    code, out, _ = run("show", "TC-2.1")
+    checks.append(("show a ####-case: boundary at the next ####", code == 0 and "Mobile case" in out and "Second" not in out))
+    code, out, _ = run("show", "1", "--max", "10")
     checks.append(("show --max: the rest by name", "not shown" in out and "TC-1.2" in out.split("not shown")[1]))
-    rc, out, _ = run("show", "TC-1.3", "--no-verdicts")
-    checks.append(("show --no-verdicts drops verdict blocks", rc == 0 and "verdict" not in out))
-    rc, out, _ = run("show", "TC-7.7")
-    checks.append(("show of a missing case -> exit 2", rc == 2 and "not in the file" in out))
-    rc, out, t = run("verdict", "TC-1.1", "--live", "--text", "🔴 Not confirmed\n• Evidence: a")
-    s = sec(t, "TC-1.1")
-    checks.append(("verdict into a case without verdicts — before ---", rc == 0 and '"inserted"' in out
-                   and s.rstrip().endswith("---") and "**Live verdict:** 🔴 Not confirmed\n  • Evidence: a" in s))
-    rc, out, t = run("verdict", "TC-1.2", "--live", "--text", "✅ Yes")
-    s = sec(t, "TC-1.2")
-    checks.append(("verdict after static", rc == 0 and s.index("**Static verdict:**") < s.index("**Live verdict:** ✅ Yes")))
-    rc0, _, t0 = run("verdict", "TC-1.3", "--live", "--text", "🟣 New")
-    checks.append(("existing live without --replace -> exit 2, file intact", rc0 == 2 and t0 == FIX))
-    rc, out, t = run("verdict", "TC-1.3", "--live", "--replace", "--text", "🟣 New\n  • Evidence: new")
-    s = sec(t, "TC-1.3")
-    checks.append(("verdict replaces the existing live", rc == 0 and '"replaced"' in out and "old" not in s and "New" in s
-                   and s.count("**Live verdict:**") == 1 and "**Static verdict:** 🟡" in s))
-    checks.append(("rest of the file unchanged", t.replace(s, "") == FIX.replace(sec(FIX, "TC-1.3"), "")))
-    rc, out, t = run("verdict", "TC-1.3", "--ios", stdin="✅ iOS too\n")
-    s = sec(t, "TC-1.3")
-    checks.append(("verdict --ios from stdin next to live", rc == 0 and "**Live verdict (iOS):** ✅ iOS too" in s
-                   and "**Live verdict:** ✅" in s))
-    rc, _, t = run("verdict", "TC-1.1", "--live", "--text", "  ")
-    checks.append(("empty verdict -> exit 2, file intact", rc == 2 and t == FIX))
-    rc, _, t = run("verdict", "TC-1.1", "--live", "--text", "✅ x\n### TC-1.9 foreign")
-    checks.append(("heading in the verdict -> exit 2", rc == 2 and t == FIX))
-    rc, _, t = run("verdict", "TC-1.1", "--live", "--text", "**Static verdict:** ✅ x")
-    checks.append(("block of another kind -> exit 2", rc == 2 and t == FIX))
-    rc, _, t = run("verdict", "TC-7.7", "--live", "--text", "✅ x")
-    checks.append(("verdict for a missing case -> exit 2", rc == 2 and t == FIX))
-    ok = sum(bool(g) for _, g in checks)
+    code, out, _ = run("show", "TC-1.3", "--no-verdicts")
+    checks.append(("show --no-verdicts drops verdict blocks", code == 0 and "verdict" not in out))
+    code, out, _ = run("show", "TC-7.7")
+    checks.append(("show of a missing case -> exit 2", code == 2 and "not in the file" in out))
+    code, out, file_text = run("verdict", "TC-1.1", "--live", "--text", "🔴 Not confirmed\n• Evidence: a")
+    section = sec(file_text, "TC-1.1")
+    checks.append(("verdict into a case without verdicts — before ---", code == 0 and '"inserted"' in out
+                   and section.rstrip().endswith("---") and "**Live verdict:** 🔴 Not confirmed\n  • Evidence: a" in section))
+    code, out, file_text = run("verdict", "TC-1.2", "--live", "--text", "✅ Yes")
+    section = sec(file_text, "TC-1.2")
+    checks.append(("verdict after static", code == 0 and section.index("**Static verdict:**") < section.index("**Live verdict:** ✅ Yes")))
+    rc0, _, text_before = run("verdict", "TC-1.3", "--live", "--text", "🟣 New")
+    checks.append(("existing live without --replace -> exit 2, file intact", rc0 == 2 and text_before == FIX))
+    code, out, file_text = run("verdict", "TC-1.3", "--live", "--replace", "--text", "🟣 New\n  • Evidence: new")
+    section = sec(file_text, "TC-1.3")
+    checks.append(("verdict replaces the existing live", code == 0 and '"replaced"' in out and "old" not in section and "New" in section
+                   and section.count("**Live verdict:**") == 1 and "**Static verdict:** 🟡" in section))
+    checks.append(("rest of the file unchanged", file_text.replace(section, "") == FIX.replace(sec(FIX, "TC-1.3"), "")))
+    code, out, file_text = run("verdict", "TC-1.3", "--ios", stdin="✅ iOS too\n")
+    section = sec(file_text, "TC-1.3")
+    checks.append(("verdict --ios from stdin next to live", code == 0 and "**Live verdict (iOS):** ✅ iOS too" in section
+                   and "**Live verdict:** ✅" in section))
+    code, _, file_text = run("verdict", "TC-1.1", "--live", "--text", "  ")
+    checks.append(("empty verdict -> exit 2, file intact", code == 2 and file_text == FIX))
+    code, _, file_text = run("verdict", "TC-1.1", "--live", "--text", "✅ x\n### TC-1.9 foreign")
+    checks.append(("heading in the verdict -> exit 2", code == 2 and file_text == FIX))
+    code, _, file_text = run("verdict", "TC-1.1", "--live", "--text", "**Static verdict:** ✅ x")
+    checks.append(("block of another kind -> exit 2", code == 2 and file_text == FIX))
+    code, _, file_text = run("verdict", "TC-7.7", "--live", "--text", "✅ x")
+    checks.append(("verdict for a missing case -> exit 2", code == 2 and file_text == FIX))
+    ok = sum(bool(passed) for _, passed in checks)
     for name, good in checks:
         _common.info(f"{'PASS' if good else 'FAIL'} {name}")
-    bad = [n for n, g in checks if not g]
+    bad = [name for name, passed in checks if not passed]
     _common.emit({"tool": "tc", "mode": "fixtures", "checks": len(checks), "passed": ok, "failed": bad})
     return 0 if ok == len(checks) else _common.EXIT_VIOLATION
 
 
 def build_parser():
-    ap = _common.make_parser("tc.py", __doc__, "tc.py {toc,show,verdict,fixtures} ... [--config FILE]")
-    sub = ap.add_subparsers(dest="cmd", required=True, parser_class=_common.Parser)
-    t = sub.add_parser("toc", help="list cases")
-    t.add_argument("file")
-    t.add_argument("--open", action="store_true")
-    s = sub.add_parser("show", help="print case sections")
-    s.add_argument("file")
-    s.add_argument("keys", nargs="+", metavar="ID|GROUP")
-    s.add_argument("--no-verdicts", action="store_true")
-    s.add_argument("--max", type=int, default=20000)
-    v = sub.add_parser("verdict", help="insert or replace a verdict block")
-    v.add_argument("file")
-    v.add_argument("id")
-    for k in KINDS:
-        v.add_argument(k, action="store_true")
-    v.add_argument("--replace", action="store_true")
-    v.add_argument("--text")
+    parser = _common.make_parser("tc.py", __doc__, "tc.py {toc,show,verdict,fixtures} ... [--config FILE]")
+    sub = parser.add_subparsers(dest="cmd", required=True, parser_class=_common.Parser)
+    toc_cmd = sub.add_parser("toc", help="list cases")
+    toc_cmd.add_argument("file")
+    toc_cmd.add_argument("--open", action="store_true")
+    show_cmd = sub.add_parser("show", help="print case sections")
+    show_cmd.add_argument("file")
+    show_cmd.add_argument("keys", nargs="+", metavar="ID|GROUP")
+    show_cmd.add_argument("--no-verdicts", action="store_true")
+    show_cmd.add_argument("--max", type=int, default=20000)
+    verdict_cmd = sub.add_parser("verdict", help="insert or replace a verdict block")
+    verdict_cmd.add_argument("file")
+    verdict_cmd.add_argument("id")
+    for kind in KINDS:
+        verdict_cmd.add_argument(kind, action="store_true")
+    verdict_cmd.add_argument("--replace", action="store_true")
+    verdict_cmd.add_argument("--text")
     sub.add_parser("fixtures", help="positive and negative control on a temp file")
-    return ap
+    return parser
 
 
 def dispatch(argv):
-    a = build_parser().parse_args(argv)
-    if a.cmd == "fixtures":
+    args = build_parser().parse_args(argv)
+    if args.cmd == "fixtures":
         return fixtures()
-    return {"toc": cmd_toc, "show": cmd_show, "verdict": cmd_verdict}[a.cmd](a)
+    return {"toc": cmd_toc, "show": cmd_show, "verdict": cmd_verdict}[args.cmd](args)
 
 
 def main(argv):
     _, argv = _common.split_config_arg(argv)
     try:
         return dispatch(argv)
-    except Reject as e:
-        _common.info(f"tc.py: {e}")
+    except Reject as error:
+        _common.info(f"tc.py: {error}")
         return _common.EXIT_VIOLATION
 
 

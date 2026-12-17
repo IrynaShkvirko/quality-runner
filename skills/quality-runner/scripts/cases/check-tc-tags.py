@@ -42,13 +42,13 @@ CREATED_RE = re.compile(r"Created:\s*(\d{4}-\d{2}-\d{2})")
 def load_dictionary(tags_file: Path) -> dict:
     tags, cat = {}, None
     for line in _common.read_text(tags_file, "tag dictionary (qa.tags)").splitlines():
-        m = re.match(r"^## (\d+)\.", line)
-        if m:
-            cat = CATEGORY.get(m.group(1))
+        match = re.match(r"^## (\d+)\.", line)
+        if match:
+            cat = CATEGORY.get(match.group(1))
             continue
-        m = re.match(r"^- `([a-z0-9][a-z0-9-]*)`", line)
-        if m and cat:
-            tags.setdefault(m.group(1), cat)
+        match = re.match(r"^- `([a-z0-9][a-z0-9-]*)`", line)
+        if match and cat:
+            tags.setdefault(match.group(1), cat)
     if not tags:
         raise _common.InputError(f"tag dictionary {tags_file} has no `- `tag`` entries under numbered `## N.` sections")
     return tags
@@ -56,15 +56,15 @@ def load_dictionary(tags_file: Path) -> dict:
 
 def field(block: str, *names: str):
     for name in names:
-        m = re.search(rf"^\*\*{re.escape(name)}:\*\*\s*(.+)$", block, re.M)
-        if m:
-            return m.group(1).strip()
+        match = re.search(rf"^\*\*{re.escape(name)}:\*\*\s*(.+)$", block, re.M)
+        if match:
+            return match.group(1).strip()
     return None
 
 
 def norm(value: str) -> str:
-    v = value.strip().strip("`").lower()
-    return ROLE_ALIASES.get(v, v.replace(" ", "-"))
+    normalized = value.strip().strip("`").lower()
+    return ROLE_ALIASES.get(normalized, normalized.replace(" ", "-"))
 
 
 def check_file(path: Path, dictionary: dict) -> list[str]:
@@ -72,69 +72,69 @@ def check_file(path: Path, dictionary: dict) -> list[str]:
     blocks = re.split(r"^(?=### TC-)", text, flags=re.M)[1:]
     problems, untagged = [], 0
     for block in blocks:
-        tc = block.split("\n", 1)[0].split()[1]
+        case_id = block.split("\n", 1)[0].split()[1]
         raw = field(block, "Tags")
         if raw is None:
             untagged += 1
-            problems.append(f"{tc}: no **Tags:**")
+            problems.append(f"{case_id}: no **Tags:**")
             continue
-        tags = [t.strip().strip("`") for t in re.split(r",|`\s+`", raw) if t.strip().strip("`")]
-        for t in tags:
-            for rx, cat in PATTERN_TAGS:
-                if t not in dictionary and rx.match(t):
-                    dictionary = {**dictionary, t: cat}
-        unknown = [t for t in tags if t not in dictionary]
+        tags = [tag.strip().strip("`") for tag in re.split(r",|`\s+`", raw) if tag.strip().strip("`")]
+        for tag in tags:
+            for pattern, cat in PATTERN_TAGS:
+                if tag not in dictionary and pattern.match(tag):
+                    dictionary = {**dictionary, tag: cat}
+        unknown = [tag for tag in tags if tag not in dictionary]
         if unknown:
-            problems.append(f"{tc}: tags missing from the dictionary — {', '.join(unknown)}")
+            problems.append(f"{case_id}: tags missing from the dictionary — {', '.join(unknown)}")
         by_cat: dict = {}
-        for t in tags:
-            by_cat.setdefault(dictionary.get(t), []).append(t)
+        for tag in tags:
+            by_cat.setdefault(dictionary.get(tag), []).append(tag)
         for cat in ("type", "behavior", "role"):
             got = by_cat.get(cat, [])
             if len(got) != 1:
-                problems.append(f"{tc}: {cat} — exactly one required, found {got or 'none'}")
+                problems.append(f"{case_id}: {cat} — exactly one required, found {got or 'none'}")
         if not by_cat.get("module"):
-            problems.append(f"{tc}: no module tag")
+            problems.append(f"{case_id}: no module tag")
         for canon, compat in HEADER_FIELDS:
             value = field(block, canon, compat)
             if value is None:
-                problems.append(f"{tc}: no **{canon}:** field")
+                problems.append(f"{case_id}: no **{canon}:** field")
             elif norm(value) not in tags:
-                problems.append(f"{tc}: **{canon}:** `{value}` is not among Tags")
+                problems.append(f"{case_id}: **{canon}:** `{value}` is not among Tags")
     _common.info(f"{path}: cases {len(blocks)}, without Tags {untagged}, violations {len(problems)}")
     return problems
 
 
 def main(argv: list[str]) -> int:
     cfg_arg, argv = _common.split_config_arg(argv)
-    p = _common.make_parser("check-tc-tags.py", __doc__)
-    p.add_argument("--all", action="store_true", help="every test-case file under the ratchet")
-    p.add_argument("files", nargs="*", metavar="FILE", help="test-case files")
-    a = p.parse_args(argv)
-    if not a.all and not a.files:
-        p.error("give FILE(s) or --all")
+    parser = _common.make_parser("check-tc-tags.py", __doc__)
+    parser.add_argument("--all", action="store_true", help="every test-case file under the ratchet")
+    parser.add_argument("files", nargs="*", metavar="FILE", help="test-case files")
+    args = parser.parse_args(argv)
+    if not args.all and not args.files:
+        parser.error("give FILE(s) or --all")
     cfg = _config.load(cfg_arg)
     dictionary = load_dictionary(cfg.path("qa.tags"))
-    paths = [Path(f) for f in a.files]
+    paths = [Path(path) for path in args.files]
     ratchet = cfg.date_floor("guards.ratchet_since")
-    if a.all:
+    if args.all:
         base = cfg.base_dir("qa.test_cases")
         if not base.is_dir():
             raise _common.InputError(f"test-case directory {base} (qa.test_cases) does not exist")
         paths = []
-        for f in sorted(base.rglob("*.md")):
-            if f.name.startswith("_") or f.name == "coverage-matrix.md":
+        for path in sorted(base.rglob("*.md")):
+            if path.name.startswith("_") or path.name == "coverage-matrix.md":
                 continue
-            m = CREATED_RE.search(f.read_text(encoding="utf-8"))
-            if m and m.group(1) >= ratchet:
-                paths.append(f)
+            match = CREATED_RE.search(path.read_text(encoding="utf-8"))
+            if match and match.group(1) >= ratchet:
+                paths.append(path)
         _common.info(f"test-case files under the ratchet (from {ratchet}): {len(paths)}")
     violations = []
-    for f in paths:
-        violations += [f"{f}: {x}" for x in check_file(f, dictionary)]
+    for path in paths:
+        violations += [f"{path}: {problem}" for problem in check_file(path, dictionary)]
     if not violations:
         _common.info("✅ tags, categories and header <-> Tags — clean")
-    return _common.verdict("check-tc-tags", violations, files=[str(f) for f in paths])
+    return _common.verdict("check-tc-tags", violations, files=[str(path) for path in paths])
 
 
 if __name__ == "__main__":

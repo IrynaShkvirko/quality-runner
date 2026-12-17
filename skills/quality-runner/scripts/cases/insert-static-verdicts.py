@@ -41,68 +41,68 @@ END = re.compile(r"^#{2,3} ")
 
 def verdicts(paths):
     out, cur = {}, None
-    for p in paths:
-        for line in _common.read_text(p, "verdicts file").split("\n"):
-            m = HEAD.match(line)
-            if m:
-                cur = m.group(1).rstrip(".")
+    for path in paths:
+        for line in _common.read_text(path, "verdicts file").split("\n"):
+            match = HEAD.match(line)
+            if match:
+                cur = match.group(1).rstrip(".")
                 out[cur] = []
             elif END.match(line):
                 cur = None
             elif cur:
                 out[cur].append(line)
     # The `---` the verdict writer put between blocks already exists between cases in the TC file — do not duplicate.
-    clean = lambda v: re.sub(r"(?:\n\s*---\s*)+$", "", "\n".join(v).strip()).strip()
-    return {k: clean(v) for k, v in out.items() if clean(v)}
+    clean = lambda block: re.sub(r"(?:\n\s*---\s*)+$", "", "\n".join(block).strip()).strip()
+    return {case_id: clean(block) for case_id, block in out.items() if clean(block)}
 
 
 def main(argv):
     _, argv = _common.split_config_arg(argv)
-    ap = _common.make_parser("insert-static-verdicts.py", __doc__,
+    parser = _common.make_parser("insert-static-verdicts.py", __doc__,
                              "insert-static-verdicts.py TC_FILE VERDICTS_FILE [VERDICTS_FILE ...] [--dry-run]")
-    ap.add_argument("tc_file", metavar="TC_FILE")
-    ap.add_argument("verdict_files", nargs="+", metavar="VERDICTS_FILE")
-    ap.add_argument("--dry-run", action="store_true", help="report only; do not modify the file")
-    a = ap.parse_args(argv)
-    tc, vfiles = a.tc_file, a.verdict_files
-    V = verdicts(vfiles)
-    bad_form = [k for k, v in V.items() if not v.startswith("**Static verdict:**")]
-    lines = _common.read_text(tc, "test-case file").split("\n")
-    starts = [(i, HEAD.match(l).group(1).rstrip(".")) for i, l in enumerate(lines) if HEAD.match(l)]
+    parser.add_argument("tc_file", metavar="TC_FILE")
+    parser.add_argument("verdict_files", nargs="+", metavar="VERDICTS_FILE")
+    parser.add_argument("--dry-run", action="store_true", help="report only; do not modify the file")
+    args = parser.parse_args(argv)
+    tc_path, vfiles = args.tc_file, args.verdict_files
+    found = verdicts(vfiles)
+    bad_form = [last for last, block in found.items() if not block.startswith("**Static verdict:**")]
+    lines = _common.read_text(tc_path, "test-case file").split("\n")
+    starts = [(i, HEAD.match(line).group(1).rstrip(".")) for i, line in enumerate(lines) if HEAD.match(line)]
     out, pos, done, had, without, deferred = [], 0, [], [], [], []
-    for _n, (s, tid) in enumerate(starts):
-        e = s + 1
-        while e < len(lines) and not END.match(lines[e]):
-            e += 1
-        out += lines[pos:s]
-        sec = lines[s:e]
-        has = any("**Static verdict:**" in l for l in sec)
-        if not has and any("Deferred reason:" in l for l in sec) and tid not in V:
+    for _index, (start, tid) in enumerate(starts):
+        end = start + 1
+        while end < len(lines) and not END.match(lines[end]):
+            end += 1
+        out += lines[pos:start]
+        sec = lines[start:end]
+        has = any("**Static verdict:**" in line for line in sec)
+        if not has and any("Deferred reason:" in line for line in sec) and tid not in found:
             deferred.append(tid)
             out += sec
-            pos = e
+            pos = end
             continue
-        if tid in V and not has and tid not in bad_form:
-            j = len(sec)
-            while j > 1 and not sec[j - 1].strip():
-                j -= 1
-            if j > 1 and sec[j - 1].strip() == "---":
-                k = j - 1
-                while k > 1 and not sec[k - 1].strip():
-                    k -= 1
-                sec = sec[:k] + ["", "", V[tid], ""] + sec[j - 1:]
+        if tid in found and not has and tid not in bad_form:
+            stop = len(sec)
+            while stop > 1 and not sec[stop - 1].strip():
+                stop -= 1
+            if stop > 1 and sec[stop - 1].strip() == "---":
+                last = stop - 1
+                while last > 1 and not sec[last - 1].strip():
+                    last -= 1
+                sec = sec[:last] + ["", "", found[tid], ""] + sec[stop - 1:]
             else:
-                sec = sec[:j] + ["", "", V[tid], ""] + sec[j:]
+                sec = sec[:stop] + ["", "", found[tid], ""] + sec[stop:]
             done.append(tid)
         elif has:
             had.append(tid)
         else:
             without.append(tid)
         out += sec
-        pos = e
+        pos = end
     out += lines[pos:]
-    names = {t for _, t in starts}
-    orphan = sorted(set(V) - names)
+    names = {case_id for _, case_id in starts}
+    orphan = sorted(set(found) - names)
     violations = []
     if bad_form:
         violations.append(f"block does not start with `**Static verdict:**` (not inserted): {', '.join(sorted(bad_form))}")
@@ -110,15 +110,15 @@ def main(argv):
         violations.append(f"verdict without a case in the file: {', '.join(orphan)}")
     if without:
         violations.append(f"cases without a verdict: {', '.join(without)}")
-    _common.info(f"source: `### TC-…` sections in {tc}; verdicts — `### TC-…` in {', '.join(vfiles)}")
+    _common.info(f"source: `### TC-…` sections in {tc_path}; verdicts — `### TC-…` in {', '.join(vfiles)}")
     _common.info(f"inserted: {len(done)} · already had: {len(had)} · deferred (Deferred reason): {len(deferred)} "
                  f"· cases in file: {len(starts)}")
-    if not a.dry_run and done:
-        Path(tc).write_text("\n".join(out), encoding="utf-8")
-    elif a.dry_run:
+    if not args.dry_run and done:
+        Path(tc_path).write_text("\n".join(out), encoding="utf-8")
+    elif args.dry_run:
         _common.info("(--dry-run: the file was not changed)")
     return _common.verdict("insert-static-verdicts", violations, inserted=done, already_had=had, deferred=deferred,
-                           cases=len(starts), dry_run=a.dry_run, file=tc)
+                           cases=len(starts), dry_run=args.dry_run, file=tc_path)
 
 
 if __name__ == "__main__":

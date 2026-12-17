@@ -26,19 +26,19 @@ def tokens() -> Path:
 
 
 def quarantine(cfg) -> Path:
-    v = cfg.value("security.quarantine_dir") if cfg is not None else None
-    return Path(os.path.expanduser(str(v))) if v else state("quarantine")
+    folder = cfg.value("security.quarantine_dir") if cfg is not None else None
+    return Path(os.path.expanduser(str(folder))) if folder else state("quarantine")
 
 
 def mentions(text: str, place: Path) -> bool:
     """True when `text` (a path, a command, a search pattern) names `place`, written out, with `~` or `$HOME`."""
     if not text:
         return False
-    p = str(place)
-    forms = {p}
-    h = os.path.expanduser("~")
-    if p.startswith(h + os.sep):
-        forms.add("~" + p[len(h):])
-        forms.add("$HOME" + p[len(h):])
+    place_text = str(place)
+    forms = {place_text}
+    home_dir = os.path.expanduser("~")
+    if place_text.startswith(home_dir + os.sep):
+        forms.add("~" + place_text[len(home_dir):])
+        forms.add("$HOME" + place_text[len(home_dir):])
     expanded = os.path.expandvars(os.path.expanduser(text))
-    return any(f in text or f in expanded for f in forms)
+    return any(form in text or form in expanded for form in forms)

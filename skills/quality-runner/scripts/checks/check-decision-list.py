@@ -55,7 +55,7 @@ ITEM = re.compile(r"^\d+\.\s+\*\*", re.M)
 
 
 def has_any(text: str, forms: tuple[str, ...]) -> bool:
-    return any(f in text for f in forms)
+    return any(form in text for form in forms)
 
 
 def date_cfg(cfg, key: str) -> str:
@@ -64,47 +64,47 @@ def date_cfg(cfg, key: str) -> str:
 
 def main(argv: list[str]) -> int:
     cfg_arg, argv = _common.split_config_arg(argv)
-    p = _common.make_parser("check-decision-list.py", __doc__)
-    p.add_argument("--path", metavar="DIR", help="check notes under DIR (calibration on fixtures)")
-    p.add_argument("--all-dates", action="store_true", help="switch both date ratchets off")
-    a = p.parse_args(argv)
+    parser = _common.make_parser("check-decision-list.py", __doc__)
+    parser.add_argument("--path", metavar="DIR", help="check notes under DIR (calibration on fixtures)")
+    parser.add_argument("--all-dates", action="store_true", help="switch both date ratchets off")
+    args = parser.parse_args(argv)
     cfg = _config.load(cfg_arg)
 
     since = date_cfg(cfg, "guards.decision_list_since")
     since_content = date_cfg(cfg, "guards.decision_list_content_since")
-    if a.all_dates:
+    if args.all_dates:
         since = since_content = "0000-00-00"
     non_oracle = cfg.get("guards.decision_list_non_oracle_paths") or []
     mobile_sub = cfg.get("qa.mobile_notes_subdir") or "mobile"
 
-    notes = Path(a.path).resolve() if a.path else cfg.base_dir("qa.feature_notes")
+    notes = Path(args.path).resolve() if args.path else cfg.base_dir("qa.feature_notes")
     if not notes.is_dir():
         raise _common.InputError(f"notes directory {notes} does not exist "
-                                 f"({'--path' if a.path else 'qa.feature_notes'})")
+                                 f"({'--path' if args.path else 'qa.feature_notes'})")
 
     problems, unparsed, checked = [], [], 0
-    for f in sorted(notes.rglob("*.md")):
-        if f.name.startswith("_"):
+    for note_file in sorted(notes.rglob("*.md")):
+        if note_file.name.startswith("_"):
             continue
-        t = f.read_text(encoding="utf-8", errors="replace")
-        rel = str(f.relative_to(notes))
-        m = CREATED.search(t)
-        if not m or m.group(1) < since:
+        text = note_file.read_text(encoding="utf-8", errors="replace")
+        rel = str(note_file.relative_to(notes))
+        match = CREATED.search(text)
+        if not match or match.group(1) < since:
             continue
-        content = m.group(1) >= since_content
-        rs = RED_START.search(t)
-        if not rs:
-            if OTHER_RED.search(t):
+        content = match.group(1) >= since_content
+        red_start = RED_START.search(text)
+        if not red_start:
+            if OTHER_RED.search(text):
                 unparsed.append(rel)
             continue
-        tail = t[rs.end():]
-        nb = NEXT_BLOCK.search(tail)
-        block = tail[: nb.start()] if nb else tail
+        tail = text[red_start.end():]
+        next_block = NEXT_BLOCK.search(tail)
+        block = tail[: next_block.start()] if next_block else tail
         checked += 1
         is_mobile = f"/{mobile_sub}/" in "/" + rel
         starts = [i.start() for i in ITEM.finditer(block)] + [len(block)]
-        for lo, hi in zip(starts, starts[1:], strict=False):
-            chunk = block[lo:hi]
+        for start, end in zip(starts, starts[1:], strict=False):
+            chunk = block[start:end]
             title = chunk.strip().split("\n", 1)[0][:70]
             says, silent = has_any(chunk, LEGACY_SAYS), has_any(chunk, LEGACY_SILENT)
             if not (says or silent):
@@ -115,7 +115,7 @@ def main(argv: list[str]) -> int:
                 cites = CITE.findall(chunk)
                 if not cites:
                     problems.append(f"{rel}: 'legacy says' without a citation of predecessor code -> {title}")
-                elif non_oracle and not is_mobile and all(any(n in c for n in non_oracle) for c in cites):
+                elif non_oracle and not is_mobile and all(any(source in cite for source in non_oracle) for cite in cites):
                     problems.append(f"{rel}: 'legacy says' cites only non-oracle paths "
                                     f"({', '.join(non_oracle)}) -> {title}")
             elif content and silent and "no-legacy" not in chunk and not QUERY.search(chunk) and not CITE.search(chunk):

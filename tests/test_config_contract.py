@@ -16,19 +16,19 @@ class ConfigContract(unittest.TestCase):
     def test_every_key_the_scripts_read_is_documented(self):
         sys.path.insert(0, str(LIB))
         import _config
-        keys = {f"{s}.{k}" for s, t in _config.DEFAULTS.items() for k in t}
-        for f in glob.glob(str(SCRIPTS / "*" / "*.py")):
-            text = open(f, encoding="utf-8").read()
+        keys = {f"{section}.{key}" for section, table in _config.DEFAULTS.items() for key in table}
+        for path in glob.glob(str(SCRIPTS / "*" / "*.py")):
+            text = open(path, encoding="utf-8").read()
             keys |= set(re.findall(r'"((?:' + SECTIONS + r')\.[a-z_.]+)"', text))
         doc = (SKILL / "references" / "config.md").read_text(encoding="utf-8")
-        keys = {k for k in keys if not k.endswith(".py")}         # a script's own name (models.py) is not a key
-        self.assertEqual(sorted(k for k in keys if f"`{k}`" not in doc), [])
+        keys = {key for key in keys if not key.endswith(".py")}         # a script's own name (models.py) is not a key
+        self.assertEqual(sorted(key for key in keys if f"`{key}`" not in doc), [])
 
     def test_local_run_default_matches_template(self):
         sys.path.insert(0, str(LIB))
         import _config
-        t = tomllib.loads((SKILL / "assets" / "quality-runner.toml.template").read_text(encoding="utf-8"))
-        self.assertEqual(t["repos"]["local_run"], _config.DEFAULTS["repos"]["local_run"])
+        template = tomllib.loads((SKILL / "assets" / "quality-runner.toml.template").read_text(encoding="utf-8"))
+        self.assertEqual(template["repos"]["local_run"], _config.DEFAULTS["repos"]["local_run"])
 
 
 if __name__ == "__main__":

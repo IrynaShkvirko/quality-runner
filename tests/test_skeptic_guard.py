@@ -77,7 +77,7 @@ TREE = ["app/web/src/components/orders/report/Modal.tsx", "app/web/src/component
         "docs/api/llms.txt", "app/mobile/src/a.tsx"]
 
 
-def ev(kind, inp, cwd, name=None, actor="rules-skeptic"):
+def tool_event(kind, inp, cwd, name=None, actor="rules-skeptic"):
     return {"kind": "tool.before", "session_id": "s", "cwd": str(cwd), "actor": actor,
             "tool": {"name": name or kind, "kind": kind, "input": inp}}
 
@@ -88,8 +88,8 @@ class Skeptic(unittest.TestCase):
         self.root = make_project(Path(self._td.name).resolve(), EXTRA)
         self.state = Path(self._td.name).resolve() / "state"
         self.env = {"QA_SKEPTIC_DIR": str(self.state)}
-        for t in TREE:
-            write(self.root / t, "x\n")
+        for rel_path in TREE:
+            write(self.root / rel_path, "x\n")
         self.note = write(self.root / "qa-work/feature-notes/orders/x.md", NOTE)
         write(self.root / "qa-work/feature-notes/orders/y.md", "# y\n")
         write(self.root / "qa-work/feature-notes/customers/c.md", "# c\n")
@@ -104,14 +104,14 @@ class Skeptic(unittest.TestCase):
         return run_script("skeptic-guard.py", ["arm", "qa-work/feature-notes/orders/x.md", *args], cwd=self.root,
                           env=self.env)
 
-    def hook(self, kind, inp, **kw):
-        c, out, err = run_script("skeptic-guard.py", ["hook"], stdin=ev(kind, inp, self.root, **kw), cwd=self.root,
+    def hook(self, kind, inp, **kwargs):
+        code, out, err = run_script("skeptic-guard.py", ["hook"], stdin=tool_event(kind, inp, self.root, **kwargs), cwd=self.root,
                                  env=self.env)
-        return "deny" if c == 2 else "allow" if c == 0 else f"exit{c}"
+        return "deny" if code == 2 else "allow" if code == 0 else f"exit{code}"
 
     def test_arm_packet_keeps_only_audit_material(self):
-        c, out, err = self.arm()
-        self.assertEqual(c, 0, err)
+        code, out, err = self.arm()
+        self.assertEqual(code, 0, err)
         info = json.loads(out)
         self.assertEqual(info["rules"], 2)
         packet = Path(info["packet"]).read_text()
@@ -127,7 +127,7 @@ class Skeptic(unittest.TestCase):
 
     def test_decisions_after_arm(self):
         self.arm()
-        W = "app/web/src/"
+        WEB = "app/web/src/"
         cases = [
             ("read", {"path": "qa-work/feature-notes/orders/x.md"}, "deny"),
             ("read", {"path": "qa-work/feature-notes/orders/../orders/x.md"}, "deny"),
@@ -136,14 +136,14 @@ class Skeptic(unittest.TestCase):
             ("read", {"path": "qa-work/feature-notes/customers/c.md"}, "allow"),
             ("read", {"path": "qa-work/quality-runner/runs/2026-10-26-x-web.md"}, "deny"),
             ("read", {"path": "qa-work/quality-runner/runs/README.md"}, "allow"),
-            ("read", {"path": W + "components/orders/report/Modal.tsx"}, "deny"),
-            ("read", {"path": W + "components/orders/report/Other.tsx"}, "deny"),     # whole component dir
-            ("read", {"path": W + "components/orders/other/Confirm.tsx"}, "deny"),
-            ("read", {"path": W + "components/orders/sibling/S.tsx"}, "allow"),
-            ("read", {"path": W + "components/orders/conv/Conv.tsx"}, "allow"),       # oracle citation
-            ("read", {"path": W + "legacy/old/index.js"}, "allow"),
-            ("read", {"path": W + "ui/x/index.tsx"}, "allow"),
-            ("read", {"path": W + "a/index.tsx"}, "allow"),                            # generic name, not a marker
+            ("read", {"path": WEB + "components/orders/report/Modal.tsx"}, "deny"),
+            ("read", {"path": WEB + "components/orders/report/Other.tsx"}, "deny"),     # whole component dir
+            ("read", {"path": WEB + "components/orders/other/Confirm.tsx"}, "deny"),
+            ("read", {"path": WEB + "components/orders/sibling/S.tsx"}, "allow"),
+            ("read", {"path": WEB + "components/orders/conv/Conv.tsx"}, "allow"),       # oracle citation
+            ("read", {"path": WEB + "legacy/old/index.js"}, "allow"),
+            ("read", {"path": WEB + "ui/x/index.tsx"}, "allow"),
+            ("read", {"path": WEB + "a/index.tsx"}, "allow"),                            # generic name, not a marker
             ("read", {"path": "packages/api/src/OrdersApi.ts"}, "deny"),
             ("read", {"path": "packages/api/src/PartsApi.ts"}, "allow"),
             ("read", {"path": "server/src/helpers/orderReport.js"}, "deny"),
@@ -157,8 +157,8 @@ class Skeptic(unittest.TestCase):
             ("search", {"pattern": "x", "path": "qa-work/feature-notes"}, "deny"),
             ("search", {"pattern": "x"}, "deny"),
             ("search", {"pattern": "x", "path": "qa-work/feature-notes/customers"}, "allow"),
-            ("search", {"pattern": "x", "path": W + "components/orders"}, "deny"),
-            ("search", {"pattern": "x", "path": W + "components/orders/sibling"}, "allow"),
+            ("search", {"pattern": "x", "path": WEB + "components/orders"}, "deny"),
+            ("search", {"pattern": "x", "path": WEB + "components/orders/sibling"}, "allow"),
             ("search", {"pattern": "x", "path": "server/src/routes"}, "allow"),
             ("search", {"pattern": "**/*.md", "content": False}, "allow"),
             ("shell", {"command": "cat qa-work/feature-notes/orders/x.md"}, "deny"),
@@ -184,34 +184,34 @@ class Skeptic(unittest.TestCase):
         self.assertEqual(self.hook("read", {"path": "docs/api/llms.txt"}), "deny")
 
     def test_canary_and_check(self):
-        c, out, err = run_script("skeptic-guard.py", ["check"], cwd=self.root, env=self.env)
-        self.assertEqual(c, 2)                      # never armed
+        code, out, err = run_script("skeptic-guard.py", ["check"], cwd=self.root, env=self.env)
+        self.assertEqual(code, 2)                      # never armed
         packet = json.loads(self.arm()[1])["packet"]
-        c, out, err = run_script("skeptic-guard.py", ["check"], cwd=self.root, env=self.env)
-        self.assertEqual(c, 2)                      # armed, but the guard never acted
+        code, out, err = run_script("skeptic-guard.py", ["check"], cwd=self.root, env=self.env)
+        self.assertEqual(code, 2)                      # armed, but the guard never acted
         canary = packet.replace("-input.md", "-canary.txt")
         self.assertEqual(self.hook("read", {"path": canary}), "deny")
         self.assertEqual(self.hook("read", {"path": packet}), "allow")
-        c, out, err = run_script("skeptic-guard.py", ["check"], cwd=self.root, env=self.env)
-        self.assertEqual((c, json.loads(out)["canary"]), (0, "denied"))
+        code, out, err = run_script("skeptic-guard.py", ["check"], cwd=self.root, env=self.env)
+        self.assertEqual((code, json.loads(out)["canary"]), (0, "denied"))
         log = next(self.state.glob("*-log.jsonl"))          # a let-through canary makes check fail
-        with open(log, "a") as f:
+        with open(log, "a") as handle:
             import time
-            f.write(json.dumps({"ts": time.time() + 1, "tool": "read", "decision": "allow", "path": canary}) + "\n")
-        c, out, err = run_script("skeptic-guard.py", ["check"], cwd=self.root, env=self.env)
-        self.assertEqual(c, 2)
+            handle.write(json.dumps({"ts": time.time() + 1, "tool": "read", "decision": "allow", "path": canary}) + "\n")
+        code, out, err = run_script("skeptic-guard.py", ["check"], cwd=self.root, env=self.env)
+        self.assertEqual(code, 2)
 
     def test_allow_opens_code_only(self):
-        W = "app/web/src/"
-        self.arm("--allow", W + "components/orders/other", "--allow", "qa-work/feature-notes/orders")
-        self.assertEqual(self.hook("read", {"path": W + "components/orders/other/Confirm.tsx"}), "allow")
-        self.assertEqual(self.hook("read", {"path": W + "components/orders/report/Modal.tsx"}), "deny")
+        WEB = "app/web/src/"
+        self.arm("--allow", WEB + "components/orders/other", "--allow", "qa-work/feature-notes/orders")
+        self.assertEqual(self.hook("read", {"path": WEB + "components/orders/other/Confirm.tsx"}), "allow")
+        self.assertEqual(self.hook("read", {"path": WEB + "components/orders/report/Modal.tsx"}), "deny")
         self.assertEqual(self.hook("read", {"path": "qa-work/feature-notes/orders/x.md"}), "deny")
 
     def test_deny_extra_and_rules_draft(self):
         write(self.root / "draft-rules.md", NOTE.replace("R-X-01", "R-D-01"))
-        c, out, err = self.arm("--rules", "draft-rules.md", "--deny", "server/migrations/1_init/up.sql")
-        self.assertEqual(c, 0, err)
+        code, out, err = self.arm("--rules", "draft-rules.md", "--deny", "server/migrations/1_init/up.sql")
+        self.assertEqual(code, 0, err)
         self.assertIn("R-D-01", Path(json.loads(out)["packet"]).read_text())
         self.assertEqual(self.hook("read", {"path": "draft-rules.md"}), "deny")
         self.assertEqual(self.hook("read", {"path": "server/migrations/1_init/up.sql"}), "deny")
@@ -219,8 +219,8 @@ class Skeptic(unittest.TestCase):
     def test_empty_zones_arm_open_and_exit_2(self):
         """Nothing of the code closed (no zones, no --deny) is not 'armed': exit 2, status armed-open."""
         make_project(self.root, "")                                   # config without guards.skeptic_zones_*
-        c, out, err = self.arm()
-        self.assertEqual(c, 2, err)
+        code, out, err = self.arm()
+        self.assertEqual(code, 2, err)
         info = json.loads(out)
         self.assertEqual(info["status"], "armed-open")
         self.assertEqual(info["denied_paths"], [])
@@ -231,8 +231,8 @@ class Skeptic(unittest.TestCase):
 
     def test_empty_zones_with_deny_is_armed_and_echoes_the_paths(self):
         make_project(self.root, "")
-        c, out, err = self.arm("--deny", "server/src/handler.ts", "--deny", "server/migrations/")
-        self.assertEqual(c, 0, err)
+        code, out, err = self.arm("--deny", "server/src/handler.ts", "--deny", "server/migrations/")
+        self.assertEqual(code, 0, err)
         info = json.loads(out)
         self.assertEqual(info["status"], "armed")
         self.assertEqual(info["denied_paths"], ["server/migrations", "server/src/handler.ts"])
@@ -240,8 +240,8 @@ class Skeptic(unittest.TestCase):
         self.assertEqual(self.hook("read", {"path": "server/src/handler.ts"}), "deny")
 
     def test_arm_echoes_closed_paths(self):
-        c, out, err = self.arm("--deny", "server/src/routes/a.ts")
-        self.assertEqual(c, 0, err)
+        code, out, err = self.arm("--deny", "server/src/routes/a.ts")
+        self.assertEqual(code, 0, err)
         info = json.loads(out)
         self.assertEqual(info["status"], "armed")
         self.assertIn("server/src/routes/a.ts", info["denied_paths"])
@@ -249,9 +249,9 @@ class Skeptic(unittest.TestCase):
         self.assertEqual(info["zones_closed"], [])                    # files are closed, not whole zones
         # a note without citations closes the zones entirely and says which
         write(self.root / "qa-work/feature-notes/orders/bare.md", "## 3. Rules\n#### R-B-01 x\n- statement: y\n")
-        c, out, _ = run_script("skeptic-guard.py", ["arm", "qa-work/feature-notes/orders/bare.md"], cwd=self.root,
+        code, out, _ = run_script("skeptic-guard.py", ["arm", "qa-work/feature-notes/orders/bare.md"], cwd=self.root,
                                env=self.env)
-        self.assertEqual(c, 0)
+        self.assertEqual(code, 0)
         self.assertIn("server/src", json.loads(out)["zones_closed"])
 
     def test_ambiguous_names_close_the_feature_not_its_neighbours(self):
@@ -259,34 +259,34 @@ class Skeptic(unittest.TestCase):
         neighbours must stay open (the old base-name match did the opposite)."""
         make_project(self.root, '[guards]\nskeptic_zones_web = ["src/features"]\n')
         feats = ("laborRates", "categories", "locations")
-        for f in feats:
+        for feature in feats:
             for rel in ("Table/index.tsx", "Table/columns.tsx", "Header/index.tsx", "Modal.tsx"):
-                write(self.root / f"src/features/{f}/{rel}", "x\n")
+                write(self.root / f"src/features/{feature}/{rel}", "x\n")
         write(self.root / "qa-work/feature-notes/orders/lr.md",
                      "## 2. Code map\n- Modal: `src/features/laborRates/Modal.tsx:10`\n"
                      "- Table: `Table/index.tsx:5`, `columns.tsx:3`, `Header/index.tsx:1`\n\n"
                      "## 3. Rules\n#### R-L-01 Rate\n- statement: x\n")
-        c, out, err = run_script("skeptic-guard.py", ["arm", "qa-work/feature-notes/orders/lr.md"], cwd=self.root,
+        code, out, err = run_script("skeptic-guard.py", ["arm", "qa-work/feature-notes/orders/lr.md"], cwd=self.root,
                                  env=self.env)
-        self.assertEqual(c, 0, err)
+        self.assertEqual(code, 0, err)
         info = json.loads(out)
         want = ["src/features/laborRates/Header/index.tsx", "src/features/laborRates/Modal.tsx",
                 "src/features/laborRates/Table/columns.tsx", "src/features/laborRates/Table/index.tsx"]
         self.assertEqual(info["feature_files_closed"], want)
         self.assertEqual(self.hook("read", {"path": "src/features/laborRates/Table/index.tsx"}), "deny")
         self.assertEqual(self.hook("read", {"path": "src/features/laborRates/Header/index.tsx"}), "deny")
-        for f in feats[1:]:
+        for feature in feats[1:]:
             for rel in ("Table/index.tsx", "Header/index.tsx", "Table/columns.tsx"):
-                self.assertEqual(self.hook("read", {"path": f"src/features/{f}/{rel}"}), "allow", f"{f}/{rel}")
+                self.assertEqual(self.hook("read", {"path": f"src/features/{feature}/{rel}"}), "allow", f"{feature}/{rel}")
 
     def test_unresolvable_name_is_reported_not_guessed(self):
         make_project(self.root, '[guards]\nskeptic_zones_web = ["src/features"]\n')
-        for f in ("a", "b"):
-            write(self.root / f"src/features/{f}/columns.tsx", "x\n")
+        for feature in ("a", "b"):
+            write(self.root / f"src/features/{feature}/columns.tsx", "x\n")
         write(self.root / "src/features/a/Modal.tsx", "x\n")
         write(self.root / "qa-work/feature-notes/orders/n.md",
               "- `columns.tsx:3`\n\n#### R-N-01 x\n- statement: y\n")
-        c, out, err = run_script("skeptic-guard.py", ["arm", "qa-work/feature-notes/orders/n.md"], cwd=self.root,
+        code, out, err = run_script("skeptic-guard.py", ["arm", "qa-work/feature-notes/orders/n.md"], cwd=self.root,
                                  env=self.env)
         info = json.loads(out)
         self.assertEqual(info["feature_files_closed"], [])           # no anchor: nothing is guessed from the name
@@ -295,35 +295,35 @@ class Skeptic(unittest.TestCase):
 
     def test_draft_instead_of_note_is_usage_error(self):
         write(self.root / "draft.md", NOTE)
-        c, _, err = run_script("skeptic-guard.py", ["arm", "draft.md"], cwd=self.root, env=self.env)
-        self.assertEqual(c, 64)
+        code, _, err = run_script("skeptic-guard.py", ["arm", "draft.md"], cwd=self.root, env=self.env)
+        self.assertEqual(code, 64)
         self.assertIn("not a feature note", err)
 
     def test_note_without_citations_closes_zones(self):
         write(self.root / "qa-work/feature-notes/orders/bare.md",
                      "## 3. Rules\n#### R-B-01 x\n- statement: y\n")
-        c, out, err = run_script("skeptic-guard.py", ["arm", "qa-work/feature-notes/orders/bare.md"], cwd=self.root,
+        code, out, err = run_script("skeptic-guard.py", ["arm", "qa-work/feature-notes/orders/bare.md"], cwd=self.root,
                                  env=self.env)
-        self.assertEqual(c, 0)
+        self.assertEqual(code, 0)
         self.assertTrue(json.loads(out)["zone_wide"])
         self.assertEqual(self.hook("read", {"path": "server/src/routes/a.ts"}), "deny")
         self.assertEqual(self.hook("read", {"path": "app/web/src/legacy/old/index.js"}), "allow")
         self.assertEqual(self.hook("read", {"path": "server/migrations/1_init/up.sql"}), "allow")
-        c, out, err = run_script("skeptic-guard.py", ["arm", "qa-work/feature-notes/orders/bare.md", "--allow",
+        code, out, err = run_script("skeptic-guard.py", ["arm", "qa-work/feature-notes/orders/bare.md", "--allow",
                                                       "server/src/routes"], cwd=self.root, env=self.env)
         self.assertEqual(self.hook("read", {"path": "server/src/routes/a.ts"}), "allow")
         self.assertEqual(self.hook("read", {"path": "server/src/helpers/orderReport.js"}), "deny")
 
     def test_missing_inputs(self):
-        c, _, err = run_script("skeptic-guard.py", ["arm", "qa-work/feature-notes/orders/none.md"], cwd=self.root,
+        code, _, err = run_script("skeptic-guard.py", ["arm", "qa-work/feature-notes/orders/none.md"], cwd=self.root,
                                env=self.env)
-        self.assertEqual(c, 4)
-        with tempfile.TemporaryDirectory() as d:
-            c, _, err = run_script("skeptic-guard.py", ["check"], cwd=d, env=self.env)
-            self.assertEqual(c, 3)
+        self.assertEqual(code, 4)
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            code, _, err = run_script("skeptic-guard.py", ["check"], cwd=tmp_dir, env=self.env)
+            self.assertEqual(code, 3)
         self.assertEqual(run_script("skeptic-guard.py", ["hook"], stdin="", cwd=self.root, env=self.env)[0], 4)
-        c, out, _ = run_script("skeptic-guard.py", ["--help"])
-        self.assertEqual(c, 0)
+        code, out, _ = run_script("skeptic-guard.py", ["--help"])
+        self.assertEqual(code, 0)
         self.assertIn("exit codes", out)
         self.assertEqual(run_script("skeptic-guard.py", ["bogus"])[0], 64)
 

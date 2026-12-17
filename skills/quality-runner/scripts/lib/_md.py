@@ -17,9 +17,9 @@ SEPARATOR = re.compile(r"\|[\s:|-]+\|")
 
 def sections(text: str) -> dict[str, str]:
     out, heads = {}, list(SECTION.finditer(text))
-    for i, h in enumerate(heads):
+    for i, head in enumerate(heads):
         end = heads[i + 1].start() if i + 1 < len(heads) else len(text)
-        out[h.group(1).strip()] = text[h.end():end]
+        out[head.group(1).strip()] = text[head.end():end]
     return out
 
 
@@ -29,13 +29,13 @@ def section(text: str, name: str) -> str:
 
 def cells(line: str) -> list[str]:
     """The stripped cells of one table row (`| a | b |` -> ["a", "b"])."""
-    return [c.strip() for c in line.strip().strip("|").split("|")]
+    return [cell.strip() for cell in line.strip().strip("|").split("|")]
 
 
 def is_row(line: str) -> bool:
     """A table row that is not a separator (`|---|:-:|`)."""
-    s = line.strip()
-    return s.startswith("|") and not SEPARATOR.fullmatch(s)
+    text = line.strip()
+    return text.startswith("|") and not SEPARATOR.fullmatch(text)
 
 
 def table_rows(body: str) -> list[list[str]]:

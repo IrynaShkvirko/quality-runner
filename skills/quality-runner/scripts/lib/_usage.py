@@ -15,7 +15,7 @@ cost, which is then a lower bound (``≥``).
 """
 from __future__ import annotations
 
-import datetime as dt
+import datetime
 import re
 from typing import TypedDict
 
@@ -45,9 +45,9 @@ def add(acc: Usage, usage: dict[str, ModelUsage] | None) -> None:
     for model, row in (usage or {}).items():
         if not isinstance(row, dict):
             continue
-        m = acc["models"].setdefault(model, dict.fromkeys(KEYS, 0))
-        for k in KEYS:
-            m[k] += int(row.get(k) or 0)
+        model_row = acc["models"].setdefault(model, dict.fromkeys(KEYS, 0))
+        for token_type in KEYS:
+            model_row[token_type] += int(row.get(token_type) or 0)
 
 
 def merge(acc: Usage, other: Usage) -> None:
@@ -56,7 +56,7 @@ def merge(acc: Usage, other: Usage) -> None:
 
 
 def by_type(acc: Usage) -> ModelUsage:
-    return {k: sum(m[k] for m in acc["models"].values()) for k in KEYS}
+    return {token_type: sum(row[token_type] for row in acc["models"].values()) for token_type in KEYS}
 
 
 def total(acc: Usage) -> int:
@@ -71,49 +71,49 @@ def collect(evs: list[dict], phase_of, upto: str | None = None) -> dict:
     peak: dict = {}                            # phase -> highest context of a main-session turn
     turns: list = []                           # (tokens, ts, phase, sid, ctx)
     desc: dict = {}
-    for e in evs:
-        ts = e.get("ts") or ""
+    for event in evs:
+        ts = event.get("ts") or ""
         if upto and ts > upto:
             continue
-        ev = e.get("ev")
-        if ev == "turn" and e.get("ctx"):
-            ph = phase_of(ts)
-            peak[ph] = max(peak.get(ph, 0), int(e["ctx"]))
-        if ev in ("turn", "end") and e.get("usage"):
-            a = empty()
-            add(a, e["usage"])
-            turns.append((total(a), ts, phase_of(ts), e.get("sid"), e.get("ctx")))
-            for bucket in (run, phases.setdefault(phase_of(ts), empty()), sessions.setdefault(e.get("sid"), empty())):
-                merge(bucket, a)
-        elif ev in ("agent", "agent-start", "agent-end", "agent-done") and e.get("id"):
-            if e.get("desc"):
-                desc[e["id"]] = (e.get("type") or "?", e["desc"])
-            first_ts, ph, sid, usage, tot = last_agent.get(e["id"], (ts, phase_of(ts), e.get("sid"), None, None))
-            if ev == "agent-end" and e.get("usage"):
-                usage = e["usage"]
-            t = e.get("usage_sum") or e.get("tokens")
-            if t:
-                tot = t if ev == "agent-end" or tot is None else tot
-            last_agent[e["id"]] = (first_ts, ph, sid, usage, tot)
-    for aid, (_, ph, sid, usage, tot) in last_agent.items():
-        a = empty()
+        kind = event.get("ev")
+        if kind == "turn" and event.get("ctx"):
+            phase = phase_of(ts)
+            peak[phase] = max(peak.get(phase, 0), int(event["ctx"]))
+        if kind in ("turn", "end") and event.get("usage"):
+            acc_turn = empty()
+            add(acc_turn, event["usage"])
+            turns.append((total(acc_turn), ts, phase_of(ts), event.get("sid"), event.get("ctx")))
+            for bucket in (run, phases.setdefault(phase_of(ts), empty()), sessions.setdefault(event.get("sid"), empty())):
+                merge(bucket, acc_turn)
+        elif kind in ("agent", "agent-start", "agent-end", "agent-done") and event.get("id"):
+            if event.get("desc"):
+                desc[event["id"]] = (event.get("type") or "?", event["desc"])
+            first_ts, phase, sid, usage, tot = last_agent.get(event["id"], (ts, phase_of(ts), event.get("sid"), None, None))
+            if kind == "agent-end" and event.get("usage"):
+                usage = event["usage"]
+            token_total = event.get("usage_sum") or event.get("tokens")
+            if token_total:
+                tot = token_total if kind == "agent-end" or tot is None else tot
+            last_agent[event["id"]] = (first_ts, phase, sid, usage, tot)
+    for aid, (_, phase, sid, usage, tot) in last_agent.items():
+        acc_turn = empty()
         if usage:
-            add(a, usage)
+            add(acc_turn, usage)
         elif tot:
-            a["unsplit"] = int(tot)
+            acc_turn["unsplit"] = int(tot)
         else:
             continue
-        agents[aid] = a
-        for bucket in (run, phases.setdefault(ph, empty()), sessions.setdefault(sid, empty())):
-            merge(bucket, a)
+        agents[aid] = acc_turn
+        for bucket in (run, phases.setdefault(phase, empty()), sessions.setdefault(sid, empty())):
+            merge(bucket, acc_turn)
     relaunch: dict = {}
     top_agents = []
-    for aid, a in agents.items():
-        ph = last_agent[aid][1]
-        t, d = desc.get(aid, ("?", ""))
-        top_agents.append((total(a), last_agent[aid][0], ph, t, d))
-        if RELAUNCH.search(d or ""):
-            relaunch[ph] = relaunch.get(ph, 0) + total(a)
+    for aid, acc_turn in agents.items():
+        phase = last_agent[aid][1]
+        token_total, desc_text = desc.get(aid, ("?", ""))
+        top_agents.append((total(acc_turn), last_agent[aid][0], phase, token_total, desc_text))
+        if RELAUNCH.search(desc_text or ""):
+            relaunch[phase] = relaunch.get(phase, 0) + total(acc_turn)
     return {"run": run, "phases": phases, "sessions": sessions, "agents": agents, "peak": peak,
             "relaunch": relaunch, "top_turns": sorted(turns, reverse=True), "top_agents": sorted(top_agents, reverse=True)}
 
@@ -122,29 +122,29 @@ def collect(evs: list[dict], phase_of, upto: str | None = None) -> dict:
 
 class Prices:
     def __init__(self, cfg):
-        g = (lambda k, d=None: cfg.get(f"pricing.{k}", d)) if cfg is not None else (lambda k, d=None: d)
-        self.table = {str(k): v for k, v in (g("models", {}) or {}).items() if isinstance(v, dict)}
-        self.currency = str(g("currency", "USD") or "USD")
-        self.as_of = str(g("as_of", "") or "")
-        self.source = str(g("source", "") or "")
-        self.stale_days = int(g("stale_days", 90) or 0)
-        self.budget_phase = float(g("budget_per_phase", 0) or 0)
-        self.budget_run = float(g("budget_per_run", 0) or 0)
-        self.warn_at = float(g("budget_warn_at", 0.8) or 0.8)
-        self.action = str(g("budget_action", "warn") or "warn")
+        setting = (lambda key, default=None: cfg.get(f"pricing.{key}", default)) if cfg is not None else (lambda key, default=None: default)
+        self.table = {str(model): row for model, row in (setting("models", {}) or {}).items() if isinstance(row, dict)}
+        self.currency = str(setting("currency", "USD") or "USD")
+        self.as_of = str(setting("as_of", "") or "")
+        self.source = str(setting("source", "") or "")
+        self.stale_days = int(setting("stale_days", 90) or 0)
+        self.budget_phase = float(setting("budget_per_phase", 0) or 0)
+        self.budget_run = float(setting("budget_per_run", 0) or 0)
+        self.warn_at = float(setting("budget_warn_at", 0.8) or 0.8)
+        self.action = str(setting("budget_action", "warn") or "warn")
 
     def problems(self) -> list[str]:
         out = []
         for name, row in self.table.items():
-            for k in PRICE_KEYS.values():
-                v = row.get(k)
-                if not isinstance(v, (int, float)) or isinstance(v, bool) or v < 0:
-                    out.append(f"pricing.models.{name}.{k} = {v!r}: expected a number >= 0 (price per 1M tokens)")
+            for price_key in PRICE_KEYS.values():
+                value = row.get(price_key)
+                if not isinstance(value, (int, float)) or isinstance(value, bool) or value < 0:
+                    out.append(f"pricing.models.{name}.{price_key} = {value!r}: expected a number >= 0 (price per 1M tokens)")
         if self.action not in ACTIONS:
             out.append(f"pricing.budget_action = {self.action!r}: expected one of {', '.join(ACTIONS)}")
         if self.as_of:
             try:
-                dt.date.fromisoformat(self.as_of)
+                datetime.date.fromisoformat(self.as_of)
             except ValueError:
                 out.append(f"pricing.as_of = {self.as_of!r}: expected a date YYYY-MM-DD")
         if not 0 < self.warn_at <= 1:
@@ -156,27 +156,27 @@ class Prices:
         (``opus`` for ``claude-opus-5-5``)."""
         if model in self.table:
             return self.table[model]
-        cands = [k for k in self.table if model.startswith(k)] or \
-                [k for k in self.table if f"-{k}-" in f"-{model}-"]
+        cands = [key for key in self.table if model.startswith(key)] or \
+                [key for key in self.table if f"-{key}-" in f"-{model}-"]
         return self.table[max(cands, key=len)] if cands else None
 
     def cost(self, acc: dict) -> tuple[float, list[str]]:
         """(cost of the priced models, models without a price)."""
-        c, missing = 0.0, []
+        total, missing = 0.0, []
         for model, row in acc["models"].items():
-            p = self.price_for(model)
-            if p is None:
+            price = self.price_for(model)
+            if price is None:
                 missing.append(model)
                 continue
-            c += sum(row[k] * float(p.get(PRICE_KEYS[k]) or 0) for k in KEYS) / 1_000_000
-        return c, sorted(missing)
+            total += sum(row[token_type] * float(price.get(PRICE_KEYS[token_type]) or 0) for token_type in KEYS) / 1_000_000
+        return total, sorted(missing)
 
-    def stale(self, today: dt.date | None = None) -> int | None:
+    def stale(self, today: datetime.date | None = None) -> int | None:
         """Age in days when older than ``stale_days`` (or no date at all: -1), else None."""
         if not self.as_of:
             return -1
         try:
-            age = ((today or dt.date.today()) - dt.date.fromisoformat(self.as_of)).days
+            age = ((today or datetime.date.today()) - datetime.date.fromisoformat(self.as_of)).days
         except ValueError:
             return -1
         return age if self.stale_days and age > self.stale_days else None
@@ -184,24 +184,24 @@ class Prices:
 
 # -- the line ----------------------------------------------------------------------------------------------------
 
-def fmt_tokens(n: int) -> str:
-    if n >= 1_000_000:
-        return f"{n / 1_000_000:.2f}M"
-    if n >= 10_000:
-        return f"{n / 1000:.0f}k"
-    if n >= 1000:
-        return f"{n / 1000:.1f}k"
-    return str(n)
+def fmt_tokens(tokens: int) -> str:
+    if tokens >= 1_000_000:
+        return f"{tokens / 1_000_000:.2f}M"
+    if tokens >= 10_000:
+        return f"{tokens / 1000:.0f}k"
+    if tokens >= 1000:
+        return f"{tokens / 1000:.1f}k"
+    return str(tokens)
 
 
-def money(v: float, cur: str) -> str:
+def money(amount: float, cur: str) -> str:
     sym = {"USD": "$", "EUR": "€", "GBP": "£"}.get(cur)
-    return f"{sym}{v:.2f}" if sym else f"{v:.2f} {cur}"
+    return f"{sym}{amount:.2f}" if sym else f"{amount:.2f} {cur}"
 
 
 def describe(acc: dict) -> str:
-    t = by_type(acc)
-    parts = [f"{LABELS[k]} {fmt_tokens(t[k])}" for k in KEYS]
+    by_kind = by_type(acc)
+    parts = [f"{LABELS[token_type]} {fmt_tokens(by_kind[token_type])}" for token_type in KEYS]
     if acc["unsplit"]:
         parts.append(f"without a split {fmt_tokens(acc['unsplit'])}")
     return f"{fmt_tokens(total(acc))} ({' · '.join(parts)})"
@@ -220,44 +220,44 @@ def is_tail(label: str) -> bool:
     return label == "-" or label.startswith("after ")
 
 
-def open_phase(k: str, phase: str) -> bool:
+def open_phase(label: str, phase: str) -> bool:
     """Does a row labelled `k` count for `phase` (the gate being shown, or `run` for everything)?"""
-    return phase == "run" or k == phase or is_tail(k)
+    return phase == "run" or label == phase or is_tail(label)
 
 
-def context_flags(U: dict, phase: str, budget: int) -> str:
+def context_flags(usage_all: dict, phase: str, budget: int) -> str:
     """` · ⚠ peak context 342k > budget 150k · re-launched sub-agents 19.5M` for the phase, or ''."""
     out = ""
-    pk = max([v for k, v in (U.get("peak") or {}).items() if open_phase(k, phase)] or [0])
-    if budget and pk > budget:
-        out += f" · ⚠ peak context {fmt_tokens(pk)} > budget {fmt_tokens(budget)}"
-    rl = sum(v for k, v in (U.get("relaunch") or {}).items() if open_phase(k, phase))
-    if rl:
-        out += f" · re-launched sub-agents {fmt_tokens(rl)}"
+    peak = max([value for label, value in (usage_all.get("peak") or {}).items() if open_phase(label, phase)] or [0])
+    if budget and peak > budget:
+        out += f" · ⚠ peak context {fmt_tokens(peak)} > budget {fmt_tokens(budget)}"
+    relaunched = sum(value for label, value in (usage_all.get("relaunch") or {}).items() if open_phase(label, phase))
+    if relaunched:
+        out += f" · re-launched sub-agents {fmt_tokens(relaunched)}"
     return out
 
 
-def gate_line(U: dict, prices: Prices, phase: str, today: dt.date | None = None,
+def gate_line(usage_all: dict, prices: Prices, phase: str, today: datetime.date | None = None,
               context_budget: int = 0) -> tuple[str, str]:
     """(the `Tokens:` line, status ok | warn | over). ``phase``: the phase the gate closes; its rows are those already
     labelled with it plus the open tail after the last phase commit."""
-    ph = empty()
-    for k, acc in U["phases"].items():
-        if open_phase(k, phase):
-            merge(ph, acc)
-    run = U["run"]
+    phase_acc = empty()
+    for label, acc in usage_all["phases"].items():
+        if open_phase(label, phase):
+            merge(phase_acc, acc)
+    run = usage_all["run"]
     if not total(run):
         return "Tokens: not recorded - the event file has no usage rows yet (hooks with --scan, or a replay)", "ok"
-    line = f"Tokens: {phase} {describe(ph)} · run {fmt_tokens(total(run))}"
+    line = f"Tokens: {phase} {describe(phase_acc)} · run {fmt_tokens(total(run))}"
     status = "ok"
-    flags = context_flags(U, phase, context_budget)
+    flags = context_flags(usage_all, phase, context_budget)
     if not prices.table:
         line += " · API-equivalent cost: not configured ([pricing.models] is empty)" + flags
         return line, status
-    c_ph, miss_ph = prices.cost(ph)
+    c_ph, miss_ph = prices.cost(phase_acc)
     c_run, miss = prices.cost(run)
     lower = "≥ " if miss or run["unsplit"] else ""
-    lower_ph = "≥ " if miss_ph or ph["unsplit"] else ""
+    lower_ph = "≥ " if miss_ph or phase_acc["unsplit"] else ""
     line += (f" · API-equivalent cost: {phase} {lower_ph}{money(c_ph, prices.currency)} · "
              f"run {lower}{money(c_run, prices.currency)}")
     notes = []
@@ -269,11 +269,11 @@ def gate_line(U: dict, prices: Prices, phase: str, today: dt.date | None = None,
     line += f" ({'; '.join(notes)})"
     bflags = []
     for name, spent, limit in ((phase, c_ph, prices.budget_phase), ("run", c_run, prices.budget_run)):
-        b = budget(spent, limit, prices.warn_at)
-        if b:
+        budget_state = budget(spent, limit, prices.warn_at)
+        if budget_state:
             pct = round(spent / limit * 100)
             bflags.append(f"{name} {money(spent, prices.currency)} of {money(limit, prices.currency)} ({pct}%)")
-            status = "over" if b == "over" or status == "over" else "warn"
+            status = "over" if budget_state == "over" or status == "over" else "warn"
     if bflags:
         line += (" · ⛔ over budget: " if status == "over" else " · ⚠ budget: ") + "; ".join(bflags)
     return line + flags, status

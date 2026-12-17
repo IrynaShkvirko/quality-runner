@@ -52,9 +52,9 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-import _claude as C  # noqa: E402
+import _claude  # noqa: E402
 
-C.use_scripts_on_path()
+_claude.use_scripts_on_path()
 import _pyguard  # noqa: E402  (Python < 3.12: _config imports, finds configs, and never loads one; see _pyguard.py)
 import _config  # noqa: E402
 
@@ -66,14 +66,14 @@ def role_name(agent_type: str | None) -> str:
     return (agent_type or "").split(":")[-1].strip()
 
 
-def to_event(p: dict, ts: str | None = None) -> dict | None:
+def to_event(payload: dict, ts: str | None = None) -> dict | None:
     """Claude Code hook payload -> normalized event, or None when the event is not one we record."""
-    name = p.get("hook_event_name")
-    ts = ts or p.get("_ts") or C.now()
-    base: dict = {"schema": 1, "session_id": p.get("session_id") or "", "cwd": p.get("cwd") or os.getcwd(), "ts": ts}
-    if p.get("transcript_path"):
-        base["transcript_path"] = p["transcript_path"]
-    aid, atype = p.get("agent_id"), role_name(p.get("agent_type"))
+    name = payload.get("hook_event_name")
+    ts = ts or payload.get("_ts") or _claude.now()
+    base: dict = {"schema": 1, "session_id": payload.get("session_id") or "", "cwd": payload.get("cwd") or os.getcwd(), "ts": ts}
+    if payload.get("transcript_path"):
+        base["transcript_path"] = payload["transcript_path"]
+    aid, atype = payload.get("agent_id"), role_name(payload.get("agent_type"))
     if aid or atype:
         base["actor"] = atype or "subagent"
         if aid:
@@ -82,55 +82,55 @@ def to_event(p: dict, ts: str | None = None) -> dict | None:
         base["actor"] = "main"
 
     if name == "SessionStart":
-        data = {"source": p.get("source"), "host": p.get("_host") or socket.gethostname()}
-        branch = p.get("_branch") or _branch(base["cwd"])
+        data = {"source": payload.get("source"), "host": payload.get("_host") or socket.gethostname()}
+        branch = payload.get("_branch") or _branch(base["cwd"])
         if branch:
             data["branch"] = branch
-        return {**base, "kind": "session.start", "data": {k: v for k, v in data.items() if v}}
+        return {**base, "kind": "session.start", "data": {key: value for key, value in data.items() if value}}
     if name == "SessionEnd":
-        data = {"reason": p.get("reason")}
-        if p.get("_usage"):
-            data["usage"] = p["_usage"]          # calls after the last turn end (an interrupted turn)
-        if p.get("_tools"):
-            data["tool_calls"] = p["_tools"]
+        data = {"reason": payload.get("reason")}
+        if payload.get("_usage"):
+            data["usage"] = payload["_usage"]          # calls after the last turn end (an interrupted turn)
+        if payload.get("_tools"):
+            data["tool_calls"] = payload["_tools"]
         return {**base, "kind": "session.end", "data": data}
     if name == "UserPromptSubmit":
-        return {**base, "kind": "prompt", "text": p.get("prompt") or ""}
+        return {**base, "kind": "prompt", "text": payload.get("prompt") or ""}
     if name == "Stop":
-        ev = {**base, "kind": "turn.end", "text": p.get("last_assistant_message") or "",
-              "continuation": bool(p.get("stop_hook_active"))}
+        event = {**base, "kind": "turn.end", "text": payload.get("last_assistant_message") or "",
+              "continuation": bool(payload.get("stop_hook_active"))}
         data = {}
-        if isinstance(p.get("_ctx"), int):
-            data["ctx"] = p["_ctx"]
-        if p.get("_usage"):
-            data["usage"] = p["_usage"]
-        if p.get("_tools"):
-            data["tool_calls"] = p["_tools"]
+        if isinstance(payload.get("_ctx"), int):
+            data["ctx"] = payload["_ctx"]
+        if payload.get("_usage"):
+            data["usage"] = payload["_usage"]
+        if payload.get("_tools"):
+            data["tool_calls"] = payload["_tools"]
         if data:
-            ev["data"] = data
-        return ev
+            event["data"] = data
+        return event
     if name == "PostCompact":
-        cm = p.get("_compact") or {}
+        compact_meta = payload.get("_compact") or {}
         return {**base, "kind": "compact",
-                "data": {"trigger": cm.get("trigger"), "pre": cm.get("preTokens"), "post": cm.get("postTokens")}}
+                "data": {"trigger": compact_meta.get("trigger"), "pre": compact_meta.get("preTokens"), "post": compact_meta.get("postTokens")}}
     if name == "SubagentStart":
         if not atype:
             return None
-        return {**base, "kind": "actor.start", "actor": atype, "actor_id": aid or p.get("agent_id")}
+        return {**base, "kind": "actor.start", "actor": atype, "actor_id": aid or payload.get("agent_id")}
     if name == "SubagentStop":
         if not atype:
             return None                      # the compaction agent has no type: it is a `compact`, not a sub-agent
-        u = C.agent_usage(p.get("agent_transcript_path"))
-        return {**base, "kind": "actor.end", "actor": atype, "actor_id": aid, "data": u}
+        usage = _claude.agent_usage(payload.get("agent_transcript_path"))
+        return {**base, "kind": "actor.end", "actor": atype, "actor_id": aid, "data": usage}
     if name in ("PreToolUse", "PostToolUse", "PostToolUseFailure"):
-        tool = C.tool_object(p.get("tool_name") or "", p.get("tool_input"),
-                             p.get("tool_response") if name == "PostToolUse" else None,
-                             p.get("error") if name == "PostToolUseFailure" else None)
+        tool = _claude.tool_object(payload.get("tool_name") or "", payload.get("tool_input"),
+                             payload.get("tool_response") if name == "PostToolUse" else None,
+                             payload.get("error") if name == "PostToolUseFailure" else None)
         kind = {"PreToolUse": "tool.before", "PostToolUse": "tool.after", "PostToolUseFailure": "tool.failed"}[name]
-        ev = {**base, "kind": kind, "tool": tool}
-        if p.get("duration_ms") is not None:
-            ev["data"] = {"duration_ms": p["duration_ms"]}
-        return ev
+        event = {**base, "kind": kind, "tool": tool}
+        if payload.get("duration_ms") is not None:
+            event["data"] = {"duration_ms": payload["duration_ms"]}
+        return event
     return None
 
 
@@ -161,19 +161,19 @@ def has_quality_runner(cwd: str) -> bool:
 
 
 def run_script(script: str, args: list[str], event: dict) -> tuple[int, str, str]:
-    path = C.script_path(script)
+    path = _claude.script_path(script)
     if not path.is_file():
         return -1, "", f"script {path} does not exist (CLAUDE_PLUGIN_ROOT={os.environ.get('CLAUDE_PLUGIN_ROOT', '-')})"
-    p = subprocess.run([sys.executable, str(path), *args], input=json.dumps(event, ensure_ascii=False),
+    completed = subprocess.run([sys.executable, str(path), *args], input=json.dumps(event, ensure_ascii=False),
                        capture_output=True, text=True, timeout=120)
-    return p.returncode, p.stdout, p.stderr
+    return completed.returncode, completed.stdout, completed.stderr
 
 
 def violation_reason(out: str, errtxt: str) -> str:
     try:
-        v = json.loads(out).get("violations") or []
-        if v:
-            return "\n".join(str(x) for x in v)
+        violations = json.loads(out).get("violations") or []
+        if violations:
+            return "\n".join(str(violation) for violation in violations)
     except ValueError:
         pass
     return errtxt.strip() or "blocked by a quality-runner gate"
@@ -183,11 +183,11 @@ def answer(payload_event: str, code: int, out: str, errtxt: str, script: str) ->
     """Translate a gate's result into the hook answer."""
     if code == 0:
         try:
-            d = json.loads(out)
+            data = json.loads(out)
         except ValueError:
-            d = {}
-        if isinstance(d, dict) and d.get("status") == "released" and d.get("reason"):
-            print(json.dumps({"systemMessage": f"{script}: {d['reason']}"}, ensure_ascii=False))
+            data = {}
+        if isinstance(data, dict) and data.get("status") == "released" and data.get("reason"):
+            print(json.dumps({"systemMessage": f"{script}: {data['reason']}"}, ensure_ascii=False))
         return 0
     if code == 2:
         reason = violation_reason(out, errtxt)
@@ -206,11 +206,11 @@ def record_guard(event: dict | None, gates: list[str], reason: str, tool: str | 
     A failure here never changes the hook's answer."""
     if not event or not gates:
         return
-    ev = {k: event[k] for k in ("schema", "session_id", "cwd", "ts", "actor", "actor_id", "transcript_path") if k in event}
-    ev.update(kind="guard.block", data={"gates": gates, "reason": reason[:400],
+    guard_event = {key: event[key] for key in ("schema", "session_id", "cwd", "ts", "actor", "actor_id", "transcript_path") if key in event}
+    guard_event.update(kind="guard.block", data={"gates": gates, "reason": reason[:400],
                                         **({"tool": tool} if tool else {})})
     try:
-        run_script("run-events.py", ["hook"], ev)
+        run_script("run-events.py", ["hook"], guard_event)
     except Exception:  # noqa: BLE001
         pass
 
@@ -218,7 +218,7 @@ def record_guard(event: dict | None, gates: list[str], reason: str, tool: str | 
 def cmd_run(argv: list[str]) -> int:
     scan = "--scan" in argv
     sub_only = "--subagent-only" in argv
-    rest = [a for a in argv if a not in ("--scan", "--subagent-only")]
+    rest = [arg for arg in argv if arg not in ("--scan", "--subagent-only")]
     if not rest:
         err("usage: normalize.py run [--scan] [--subagent-only] SCRIPT [ARGS...]")
         return 64
@@ -235,48 +235,48 @@ def cmd_run(argv: list[str]) -> int:
     if not has_quality_runner(cwd):
         return 0
     if not _pyguard.ok():
-        return C.old_python_answer(payload.get("session_id"))
+        return _claude.old_python_answer(payload.get("session_id"))
     name = payload.get("hook_event_name") or ""
     events: list[dict] = []
     if scan and name in SCAN_EVENTS:
         sid = payload.get("session_id") or "nosession"
-        sf = C.state_home() / f"{sid}.json"
+        state_file = _claude.state_home() / f"{sid}.json"
         try:
-            st = json.loads(sf.read_text())
+            state = json.loads(state_file.read_text())
         except Exception:  # noqa: BLE001
-            st = {}
-        ctx, comps, usage, tools = C.scan(payload.get("transcript_path"), st, C.now())
+            state = {}
+        ctx, comps, usage, tools = _claude.scan(payload.get("transcript_path"), state, _claude.now())
         try:
-            sf.parent.mkdir(parents=True, exist_ok=True)
-            sf.write_text(json.dumps(st))
+            state_file.parent.mkdir(parents=True, exist_ok=True)
+            state_file.write_text(json.dumps(state))
         except OSError:
             pass
-        for c in comps:
+        for compaction in comps:
             events.append(to_event({**payload, "hook_event_name": "PostCompact", "_compact":
-                                    {"trigger": c["trigger"], "preTokens": c["pre"], "postTokens": c["post"]}},
-                                   ts=c["ts"]))
+                                    {"trigger": compaction["trigger"], "preTokens": compaction["pre"], "postTokens": compaction["post"]}},
+                                   ts=compaction["ts"]))
         if name == "PostCompact":
             events = events or []                   # the scan produced the compactions; no bare compact event
         else:
-            ev = to_event({**payload, **({"_ctx": ctx} if ctx else {}), **({"_usage": usage} if usage else {}),
+            event = to_event({**payload, **({"_ctx": ctx} if ctx else {}), **({"_usage": usage} if usage else {}),
                            **({"_tools": tools} if tools else {})})
-            if ev:
-                events.append(ev)
+            if event:
+                events.append(event)
     else:
-        ev = to_event(payload)
-        if ev:
-            events.append(ev)
+        event = to_event(payload)
+        if event:
+            events.append(event)
     final = 0
-    for ev in events:
-        code, out, errtxt = run_script(script, args, ev)
+    for event in events:
+        code, out, errtxt = run_script(script, args, event)
         if code == -1:
             err(errtxt)
             return 1
-        rc = answer(name, code, out, errtxt, script)
+        hook_code = answer(name, code, out, errtxt, script)
         if code == 2 and script != "run-events.py":
-            record_guard(ev, [script], violation_reason(out, errtxt), ev.get("tool", {}).get("name"))
-        final = max(final, rc) if rc != 2 else 2
-        if rc == 2 or (name == "PreToolUse" and code == 2):
+            record_guard(event, [script], violation_reason(out, errtxt), event.get("tool", {}).get("name"))
+        final = max(final, hook_code) if hook_code != 2 else 2
+        if hook_code == 2 or (name == "PreToolUse" and code == 2):
             break
     return final
 
@@ -320,16 +320,16 @@ def _run_pre_gate(gate: tuple[str, str, list[str]], payload: dict, event: dict) 
         if prog == "security-guard.py":         # fail closed: a broken security guard must not let everything through
             return f"{msg}\nThe security guard could not check this call - fix the error (often the [security] config).", None
         return None, msg
-    p = subprocess.run([sys.executable, str(Path(__file__).resolve().parent / prog), *args],
+    completed = subprocess.run([sys.executable, str(Path(__file__).resolve().parent / prog), *args],
                        input=json.dumps(payload, ensure_ascii=False), capture_output=True, text=True, timeout=120)
-    if p.returncode != 0:
-        return None, f"{prog} failed with exit code {p.returncode}: {(p.stderr or p.stdout).strip() or 'no message'}"
+    if completed.returncode != 0:
+        return None, f"{prog} failed with exit code {completed.returncode}: {(completed.stderr or completed.stdout).strip() or 'no message'}"
     try:
-        d = (json.loads(p.stdout) if p.stdout.strip() else {}).get("hookSpecificOutput") or {}
+        hook_output = (json.loads(completed.stdout) if completed.stdout.strip() else {}).get("hookSpecificOutput") or {}
     except (ValueError, AttributeError):
-        return None, f"{prog} printed something that is not a hook answer: {p.stdout.strip()[:200]}"
-    if d.get("permissionDecision") == "deny":
-        return d.get("permissionDecisionReason") or f"blocked by {prog}", None
+        return None, f"{prog} printed something that is not a hook answer: {completed.stdout.strip()[:200]}"
+    if hook_output.get("permissionDecision") == "deny":
+        return hook_output.get("permissionDecisionReason") or f"blocked by {prog}", None
     return None, None
 
 
@@ -356,17 +356,17 @@ def cmd_pre() -> int:
     if not has_quality_runner(cwd):
         return 0
     if not _pyguard.ok():
-        return C.old_python_answer(payload.get("session_id"))
+        return _claude.old_python_answer(payload.get("session_id"))
     event = to_event(payload)
     from concurrent.futures import ThreadPoolExecutor
     with ThreadPoolExecutor(max_workers=len(gates)) as pool:
-        results = list(pool.map(lambda g: _run_pre_gate(g, payload, event), gates))
-    reasons = [r for r, _ in results if r]
-    errors = [e for _, e in results if e]
-    for e in errors:
-        err(e)
+        results = list(pool.map(lambda gate: _run_pre_gate(gate, payload, event), gates))
+    reasons = [reason for reason, _ in results if reason]
+    errors = [error for _, error in results if error]
+    for error in errors:
+        err(error)
     if reasons:
-        record_guard(event, [g[1] for g, (r, _) in zip(gates, results, strict=False) if r], "\n\n".join(reasons),
+        record_guard(event, [gate[1] for gate, (reason, _) in zip(gates, results, strict=False) if reason], "\n\n".join(reasons),
                      payload.get("tool_name"))
         print(json.dumps({"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny",
                                                  "permissionDecisionReason": "\n\n".join(reasons)}},
@@ -377,12 +377,12 @@ def cmd_pre() -> int:
 
 def cmd_session_id() -> int:
     try:
-        p = json.loads(sys.stdin.read() or "{}")
+        payload = json.loads(sys.stdin.read() or "{}")
     except ValueError:
         err("stdin is not a JSON hook payload")
         return 1
-    sid, cwd = p.get("session_id") or "", p.get("cwd") or os.getcwd()
-    if p.get("agent_id") or not has_quality_runner(cwd):
+    sid, cwd = payload.get("session_id") or "", payload.get("cwd") or os.getcwd()
+    if payload.get("agent_id") or not has_quality_runner(cwd):
         return 0
     if not _pyguard.ok():
         print(f"{_pyguard.message()}.\n"
@@ -404,11 +404,11 @@ def main(argv: list[str]) -> int:
         return 0 if argv else 64
     if argv[0] == "event":
         try:
-            p = json.loads(sys.stdin.read())
+            payload = json.loads(sys.stdin.read())
         except ValueError:
             err("stdin is not a JSON hook payload")
             return 1
-        print(json.dumps(to_event(p), ensure_ascii=False, indent=1))
+        print(json.dumps(to_event(payload), ensure_ascii=False, indent=1))
         return 0
     if argv[0] == "run":
         return cmd_run(argv[1:])

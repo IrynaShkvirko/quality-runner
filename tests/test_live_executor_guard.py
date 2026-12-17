@@ -22,7 +22,7 @@ CLEAN = ("CARD-2: report\nRole: admin\nInput fact: order 17 is open\nSteps: 1. o
          "Observe: the total in the Total row.\nYou do not know the expected result — record what you see.")
 
 
-def ev(tool_name, kind, inp=None, actor="main", sid=SID, cwd=None):
+def tool_event(tool_name, kind, inp=None, actor="main", sid=SID, cwd=None):
     return {"kind": "tool.before", "session_id": sid, "cwd": str(cwd), "actor": actor,
             "tool": {"name": tool_name, "kind": kind, "input": inp or {}}}
 
@@ -40,18 +40,18 @@ class ExecutorGuard(unittest.TestCase):
         write(self.journal, HEAD.format(status=status) + body)
 
     def code(self, event):
-        c, out, err = run_script("live-executor-guard.py", ["hook"], stdin=event, cwd=self.root)
-        return c
+        code, out, err = run_script("live-executor-guard.py", ["hook"], stdin=event, cwd=self.root)
+        return code
 
     def test_main_session_denied_in_window(self):
         self.put(PLAN)
-        pw = ev("mcp__playwright__navigate", "mcp", {"url": "https://x.test"}, cwd=self.root)
-        self.assertEqual(self.code(pw), 2)
+        playwright_event = tool_event("mcp__playwright__navigate", "mcp", {"url": "https://x.test"}, cwd=self.root)
+        self.assertEqual(self.code(playwright_event), 2)
 
     def test_executor_allowed_other_actor_denied(self):
         self.put(PLAN)
-        self.assertEqual(self.code(ev("mcp__playwright__navigate", "mcp", actor="live-verifier", cwd=self.root)), 0)
-        self.assertEqual(self.code(ev("mcp__playwright__navigate", "mcp", actor="Explore", cwd=self.root)), 2)
+        self.assertEqual(self.code(tool_event("mcp__playwright__navigate", "mcp", actor="live-verifier", cwd=self.root)), 0)
+        self.assertEqual(self.code(tool_event("mcp__playwright__navigate", "mcp", actor="Explore", cwd=self.root)), 2)
 
     def test_outside_window_silent(self):
         for body, status, sid in [("CARD-1 done\n", "in-progress", SID),
@@ -60,20 +60,20 @@ class ExecutorGuard(unittest.TestCase):
                                   (PLAN, "done", SID),
                                   (PLAN, "in-progress", OTHER)]:
             self.put(body, status)
-            self.assertEqual(self.code(ev("mcp__playwright__x", "mcp", cwd=self.root, sid=sid if sid == OTHER else SID)),
+            self.assertEqual(self.code(tool_event("mcp__playwright__x", "mcp", cwd=self.root, sid=sid if sid == OTHER else SID)),
                              0, (body, status, sid))
 
     def test_dispatcher_exception(self):
-        d = lambda why: PLAN + f'<!-- P5-DISPATCHER session={SID} n=1 reason="{why}" -->\n'
-        pw = ev("mcp__playwright__x", "mcp", cwd=self.root)
-        self.put(d("human: connect -> browser"))
-        self.assertEqual(self.code(pw), 0)
-        self.put(d("unstable: three different results"))
-        self.assertEqual(self.code(pw), 0)
-        self.put(d("more convenient myself"))
-        self.assertEqual(self.code(pw), 2)
-        self.put(d("human: x") + CARD1)          # the next CARD marker closes the exception
-        self.assertEqual(self.code(pw), 2)
+        dispatcher = lambda why: PLAN + f'<!-- P5-DISPATCHER session={SID} n=1 reason="{why}" -->\n'
+        playwright_event = tool_event("mcp__playwright__x", "mcp", cwd=self.root)
+        self.put(dispatcher("human: connect -> browser"))
+        self.assertEqual(self.code(playwright_event), 0)
+        self.put(dispatcher("unstable: three different results"))
+        self.assertEqual(self.code(playwright_event), 0)
+        self.put(dispatcher("more convenient myself"))
+        self.assertEqual(self.code(playwright_event), 2)
+        self.put(dispatcher("human: x") + CARD1)          # the next CARD marker closes the exception
+        self.assertEqual(self.code(playwright_event), 2)
 
     def test_shell_device_commands(self):
         self.put(PLAN)
@@ -81,15 +81,15 @@ class ExecutorGuard(unittest.TestCase):
                           ("xcrun simctl boot x", 2), ("./qa/stand.sh install", 2),
                           ("wrapper.sh admin --browser", 2), ("wrapper.sh admin", 0),
                           ("cat flows/login.yaml", 0), ("git status", 0)]:
-            self.assertEqual(self.code(ev("Bash", "shell", {"command": cmd}, cwd=self.root)), want, cmd)
-        self.assertEqual(self.code(ev("Bash", "shell", {"command": "adb exec-out screencap -p"},
+            self.assertEqual(self.code(tool_event("Bash", "shell", {"command": cmd}, cwd=self.root)), want, cmd)
+        self.assertEqual(self.code(tool_event("Bash", "shell", {"command": "adb exec-out screencap -p"},
                                       actor="live-verifier", cwd=self.root)), 0)
 
     def test_brief_blindness(self):
         self.put(PLAN)
 
         def spawn(prompt, role="live-verifier"):
-            return ev("Agent", "spawn", {"role": role, "prompt": prompt}, cwd=self.root)
+            return tool_event("Agent", "spawn", {"role": role, "prompt": prompt}, cwd=self.root)
 
         for bad in (CLEAN + "\nCheck BUG-3.", CLEAN + "\nExpected result: 403", "Covers: TC-2.1\n" + CLEAN,
                     CLEAN + "\n**Expected outcome:** 403", CLEAN + "\n- Forecast: fails", CLEAN + "\n(static-fail in P4)",
@@ -102,44 +102,44 @@ class ExecutorGuard(unittest.TestCase):
 
     def test_read_blindness(self):
         self.put(PLAN)
-        r = lambda path, actor="live-verifier": ev("Read", "read", {"path": path}, actor=actor, cwd=self.root)
-        self.assertEqual(self.code(r(f"{self.root}/qa-work/test-cases/o/f-v1.md")), 2)
-        self.assertEqual(self.code(r(f"{self.root}/qa-work/feature-notes/o/x.md")), 2)
-        self.assertEqual(self.code(r(str(self.journal))), 2)
-        self.assertEqual(self.code(ev("Bash", "shell", {"command": "cd qa-work && cat test-cases/o/x.md"},
+        read_event = lambda path, actor="live-verifier": tool_event("Read", "read", {"path": path}, actor=actor, cwd=self.root)
+        self.assertEqual(self.code(read_event(f"{self.root}/qa-work/test-cases/o/f-v1.md")), 2)
+        self.assertEqual(self.code(read_event(f"{self.root}/qa-work/feature-notes/o/x.md")), 2)
+        self.assertEqual(self.code(read_event(str(self.journal))), 2)
+        self.assertEqual(self.code(tool_event("Bash", "shell", {"command": "cd qa-work && cat test-cases/o/x.md"},
                                       actor="live-verifier", cwd=self.root)), 2)
-        self.assertEqual(self.code(r(f"{self.root}/skills/x/references/5-executor-standard.md")), 0)
-        self.assertEqual(self.code(r(f"{self.root}/qa-work/quality-runner/runs/evidence/x/1.png")), 0)
-        self.assertEqual(self.code(r(f"{self.root}/qa-work/test-cases/o/x.md", actor="main")), 0)
+        self.assertEqual(self.code(read_event(f"{self.root}/skills/x/references/5-executor-standard.md")), 0)
+        self.assertEqual(self.code(read_event(f"{self.root}/qa-work/quality-runner/runs/evidence/x/1.png")), 0)
+        self.assertEqual(self.code(read_event(f"{self.root}/qa-work/test-cases/o/x.md", actor="main")), 0)
 
     def test_missing_config_is_error_not_pass(self):
-        with tempfile.TemporaryDirectory() as d:
-            c, out, err = run_script("live-executor-guard.py", ["hook"], cwd=d,
-                                     stdin=ev("Bash", "shell", {"command": "adb x"}, cwd=d))
-            self.assertEqual(c, 3)
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            code, out, err = run_script("live-executor-guard.py", ["hook"], cwd=tmp_dir,
+                                     stdin=tool_event("Bash", "shell", {"command": "adb x"}, cwd=tmp_dir))
+            self.assertEqual(code, 3)
             self.assertIn("quality-runner.toml", err)
 
     def test_bad_input_is_error(self):
-        c, _, err = run_script("live-executor-guard.py", ["hook"], stdin="not json", cwd=self.root)
-        self.assertEqual(c, 4)
-        c, _, _ = run_script("live-executor-guard.py", ["hook"], stdin="", cwd=self.root)
-        self.assertEqual(c, 4)
-        c, _, _ = run_script("live-executor-guard.py", ["hook"], stdin={"kind": "turn.end"}, cwd=self.root)
-        self.assertEqual(c, 4)
+        code, _, err = run_script("live-executor-guard.py", ["hook"], stdin="not json", cwd=self.root)
+        self.assertEqual(code, 4)
+        code, _, _ = run_script("live-executor-guard.py", ["hook"], stdin="", cwd=self.root)
+        self.assertEqual(code, 4)
+        code, _, _ = run_script("live-executor-guard.py", ["hook"], stdin={"kind": "turn.end"}, cwd=self.root)
+        self.assertEqual(code, 4)
 
     def test_help_and_usage(self):
-        c, out, _ = run_script("live-executor-guard.py", ["--help"])
-        self.assertEqual(c, 0)
+        code, out, _ = run_script("live-executor-guard.py", ["--help"])
+        self.assertEqual(code, 0)
         self.assertIn("exit codes", out)
-        c, _, _ = run_script("live-executor-guard.py", ["nope"])
-        self.assertEqual(c, 64)
+        code, _, _ = run_script("live-executor-guard.py", ["nope"])
+        self.assertEqual(code, 64)
 
     def test_stdout_is_json(self):
         self.put(PLAN)
-        c, out, _ = run_script("live-executor-guard.py", ["hook"], cwd=self.root,
-                               stdin=ev("mcp__playwright__x", "mcp", cwd=self.root))
-        d = json.loads(out)
-        self.assertEqual((c, d["status"]), (2, "violation"))
+        code, out, _ = run_script("live-executor-guard.py", ["hook"], cwd=self.root,
+                               stdin=tool_event("mcp__playwright__x", "mcp", cwd=self.root))
+        result = json.loads(out)
+        self.assertEqual((code, result["status"]), (2, "violation"))
 
 
 if __name__ == "__main__":

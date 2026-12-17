@@ -19,8 +19,8 @@ EXPECT = {
 
 
 def route(extra, oracle):
-    with TempProject(extra) as p:
-        return run_script(SCRIPT, ["--oracle", oracle], cwd=p.root)
+    with TempProject(extra) as project:
+        return run_script(SCRIPT, ["--oracle", oracle], cwd=project.root)
 
 
 class RouteNoUi(unittest.TestCase):
@@ -34,16 +34,16 @@ class RouteNoUi(unittest.TestCase):
             for oracle, want in (("yes", with_oracle), ("no", without)):
                 code, out, err = route(f'no_ui_findings = "{value}"\n', oracle)
                 self.assertEqual(code, 0, err)
-                d = json.loads(out)
-                self.assertEqual((d["setting"], d["disposition"]), (value, want), (value, oracle))
+                result = json.loads(out)
+                self.assertEqual((result["setting"], result["disposition"]), (value, want), (value, oracle))
 
     def test_default_is_bug_with_oracle(self):
         self.assertEqual(json.loads(route("", "yes")[1])["disposition"], "new-bug")
         self.assertEqual(json.loads(route("", "no")[1])["disposition"], "security-backlog")
 
     def test_always_bug_without_oracle_marks_expectation_from_code(self):
-        d = json.loads(route('no_ui_findings = "always-bug"\n', "no")[1])
-        self.assertIn("from code, to confirm", d["expected"])
+        result = json.loads(route('no_ui_findings = "always-bug"\n', "no")[1])
+        self.assertIn("from code, to confirm", result["expected"])
 
     def test_unknown_value_is_a_config_error(self):
         code, _, err = route('no_ui_findings = "bug-if-oracle"\n', "yes")
@@ -51,12 +51,12 @@ class RouteNoUi(unittest.TestCase):
         self.assertIn("expected one of", err)
 
     def test_show_lists_setting_risk_and_table(self):
-        with TempProject('no_ui_findings = "ask"\n') as p:
-            code, out, _ = run_script(SCRIPT, [], cwd=p.root)
-        d = json.loads(out)
-        self.assertEqual((code, d["setting"]), (0, "ask"))
-        self.assertEqual(set(d["table"]), set(EXPECT))
-        self.assertTrue(d["risk"])
+        with TempProject('no_ui_findings = "ask"\n') as project:
+            code, out, _ = run_script(SCRIPT, [], cwd=project.root)
+        result = json.loads(out)
+        self.assertEqual((code, result["setting"]), (0, "ask"))
+        self.assertEqual(set(result["table"]), set(EXPECT))
+        self.assertTrue(result["risk"])
 
 
 if __name__ == "__main__":

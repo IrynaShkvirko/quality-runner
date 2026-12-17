@@ -40,6 +40,10 @@ Thank you for helping. This file holds the rules for changes to the package itse
   `_guard.run_hook(cfg_arg, GATE, (event kinds,), decide)`; it never prints its own JSON. A new check in
   `security-guard.py` is a `_guard.Rule` subclass (a `name`, a one-line docstring, `check(guard, event) -> message |
   None`) added to `CHAIN` in the order it should run, with a test; `security-guard.py rules` lists the chain.
+- Names say what they hold: no one- or two-letter variables, parameters, attributes, functions or import aliases
+  (`parser` / `args`, not `p` / `a`; `for key, value in …`, not `k, v`; `import _journal`, not `as J`). Allowed short
+  names: `_`, `ok`, `i` (a plain loop index), `id`, `ts`, `ctx`, `cfg`. `tests/test_naming.py` enforces it; JSON
+  fields keep the names the data uses.
 - Read config through the `_config.Config` accessors (`value`, `is_set`, `date_floor`, `env`, `channel_prefixes`),
   never `cfg.get(...)` plus your own `"none"` / placeholder test: the accessors define what "unset" means once.
   Plain dicts that cross module boundaries get a `TypedDict` (`_usage.Usage`, `_events.EventRow`); the JSON stays as it is.

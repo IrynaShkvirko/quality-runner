@@ -4,7 +4,7 @@ import unittest
 
 from helpers import make_project, run_script
 
-S = "check-knowledge.py"
+SCRIPT = "check-knowledge.py"
 INV = """# Domain invariants — demo
 
 ### INV-orders-1 · An order name is unique within an organization
@@ -52,18 +52,18 @@ class Knowledge(unittest.TestCase):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
         self.root = make_project(self.tmp.name)
-        self.kb = self.root / "qa-work" / "knowledge"
-        self.kb.mkdir(parents=True)
+        self.knowledge_dir = self.root / "qa-work" / "knowledge"
+        self.knowledge_dir.mkdir(parents=True)
         self.note = self.root / "note.md"
 
     def run_on(self, inv=INV, perm=PERM, note=None):
-        (self.kb / "invariants.md").write_text(inv, encoding="utf-8")
-        (self.kb / "permissions.md").write_text(perm, encoding="utf-8")
+        (self.knowledge_dir / "invariants.md").write_text(inv, encoding="utf-8")
+        (self.knowledge_dir / "permissions.md").write_text(perm, encoding="utf-8")
         args = []
         if note is not None:
             self.note.write_text(note, encoding="utf-8")
             args = ["--note", str(self.note), "--feature", "PROJ-12"]
-        return run_script(S, args, cwd=self.root)
+        return run_script(SCRIPT, args, cwd=self.root)
 
     def test_good_files_and_note_pass(self):
         code, _, err = self.run_on(note=NOTE)
@@ -71,8 +71,8 @@ class Knowledge(unittest.TestCase):
         self.assertIn("2 invariant(s) · 2 permission(s) · confirmed 3", err)
 
     def test_no_knowledge_yet_is_fine(self):
-        (self.kb / "invariants.md").unlink(missing_ok=True)
-        self.assertEqual(run_script(S, [], cwd=self.root)[0], 0)
+        (self.knowledge_dir / "invariants.md").unlink(missing_ok=True)
+        self.assertEqual(run_script(SCRIPT, [], cwd=self.root)[0], 0)
 
     def test_superseded_target_must_exist_and_source_needs_gate_and_date(self):
         code, _, err = self.run_on(inv=INV.replace("superseded by INV-orders-2", "superseded by INV-orders-9")

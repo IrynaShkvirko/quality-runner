@@ -49,16 +49,16 @@ GATE = "gate-wait-hook"
 HUMAN_PROMPTS = ("human", "click", "relayed", "session-msg")   # answers; agent-msg / system / command are not
 
 
-def norm(s):
-    return re.sub(r"\s+", " ", (s or "")).strip().strip(".").lower()
+def norm(text):
+    return re.sub(r"\s+", " ", (text or "")).strip().strip(".").lower()
 
 
 class Guard:
     def __init__(self, cfg: _config.Config):
         self.cfg = cfg
         self.runs = cfg.path("qa.runs")
-        self.dirs = [cfg.rel(cfg.base_dir(k)).rstrip("/") for k in ("qa.feature_notes", "qa.test_cases")]
-        alt = "|".join(re.escape(d) for d in self.dirs)
+        self.dirs = [cfg.rel(cfg.base_dir(key)).rstrip("/") for key in ("qa.feature_notes", "qa.test_cases")]
+        alt = "|".join(re.escape(folder) for folder in self.dirs)
         self.guarded = re.compile(rf"(^|/)(?:{alt})/")
         self.guarded_txt = re.compile(rf"(?:{alt})/")
         self.target_rx = re.compile(rf"[\w./-]*(?:{alt})/[^\s;|&\"']*")
@@ -79,14 +79,14 @@ class Guard:
         head = cmd.split("<<", 1)[0]
         if not self.guarded_txt.search(head) or not self.bash_write.search(cmd):
             return None
-        m = self.target_rx.search(head)
-        return m.group(0) if m else self.dirs[0] + "/…"
+        match = self.target_rx.search(head)
+        return match.group(0) if match else self.dirs[0] + "/…"
 
-    def target(self, ev: _common.Event):
-        if ev.tool_kind in ("write", "edit"):
-            return ev.path
-        if ev.tool_kind == "shell":
-            return self.shell_target(ev.command) or ""
+    def target(self, event: _common.Event):
+        if event.tool_kind in ("write", "edit"):
+            return event.path
+        if event.tool_kind == "shell":
+            return self.shell_target(event.command) or ""
         return ""
 
     # -- gate state ---------------------------------------------------------------------------------
@@ -96,27 +96,27 @@ class Guard:
         if not self.runs.is_dir():
             return None
         rows = []
-        for f in sorted(self.runs.glob("*.events.jsonl")):
+        for events_file in sorted(self.runs.glob("*.events.jsonl")):
             try:
-                lines = f.read_text(encoding="utf-8").splitlines()
+                lines = events_file.read_text(encoding="utf-8").splitlines()
             except (OSError, UnicodeDecodeError):
                 continue
-            for n, line in enumerate(lines):
+            for line_no, line in enumerate(lines):
                 try:
-                    e = json.loads(line)
+                    row = json.loads(line)
                 except ValueError:
                     continue
-                if sid and str(e.get("sid") or "") == sid:
-                    rows.append((e.get("ts") or "", n, e))
-        rows.sort(key=lambda r: (r[0], r[1]))
-        for _, _, e in rows:
-            if e.get("ev") == "gate":
+                if sid and str(row.get("sid") or "") == sid:
+                    rows.append((row.get("ts") or "", line_no, row))
+        rows.sort(key=lambda row: (row[0], row[1]))
+        for _, _, row in rows:
+            if row.get("ev") == "gate":
                 seen = True
-                state = "closed" if (e.get("via") == "ask" and e.get("answer")) else "open"
-            elif e.get("ev") == "turn" and e.get("gate_form"):
+                state = "closed" if (row.get("via") == "ask" and row.get("answer")) else "open"
+            elif row.get("ev") == "turn" and row.get("gate_form"):
                 seen = True
                 state = "open"          # a text gate: the report was shown and the turn ended
-            elif e.get("ev") == "prompt" and e.get("kind") in HUMAN_PROMPTS and state == "open":
+            elif row.get("ev") == "prompt" and row.get("kind") in HUMAN_PROMPTS and state == "open":
                 state = "closed"
         return state if seen else None
 
@@ -124,44 +124,44 @@ class Guard:
         """'open' / 'closed' / None from GATE-OPEN / GATE-CLOSED markers owned by the session."""
         esc = re.escape(sid)
         state = None
-        for f in _journal.list_journals(self.runs):
+        for journal in _journal.list_journals(self.runs):
             try:
-                text = f.read_text(encoding="utf-8")
+                text = journal.read_text(encoding="utf-8")
             except (OSError, UnicodeDecodeError):
                 continue
-            for m in re.finditer(rf"<!--\s*GATE-(OPEN|CLOSED)\s+session={esc}\b[^>]*-->", text):
-                state = m.group(1).lower()
+            for marker in re.finditer(rf"<!--\s*GATE-(OPEN|CLOSED)\s+session={esc}\b[^>]*-->", text):
+                state = marker.group(1).lower()
         return state
 
     def from_transcript(self, path: str):
         """'open' / 'closed' / None from a Claude Code JSONL transcript (optional source)."""
         recs = load_transcript(path)
         last_gate = last_human = -1
-        for i, r in enumerate(recs):
-            if is_gate(r):
+        for i, record in enumerate(recs):
+            if is_gate(record):
                 last_gate = i
-            elif r.get("type") == "user" and user_text(r) is not None:
+            elif record.get("type") == "user" and user_text(record) is not None:
                 last_human = i
         if last_gate < 0:
             return None
         return "open" if last_gate > last_human else "closed"
 
-    def decide(self, ev: _common.Event, transcript: str | None) -> tuple[int, str]:
-        fp = self.target(ev)
-        if not fp or not self.guarded.search(fp):
+    def decide(self, event: _common.Event, transcript: str | None) -> tuple[int, str]:
+        file_path = self.target(event)
+        if not file_path or not self.guarded.search(file_path):
             return 0, ""
-        ev_state, j_state = self.from_events_files(ev.session_id), self.from_journals(ev.session_id)
+        ev_state, j_state = self.from_events_files(event.session_id), self.from_journals(event.session_id)
         state = "open" if "open" in (ev_state, j_state) else (ev_state or j_state)
-        if state is None and (transcript or ev.transcript_path):
-            tp = transcript or ev.transcript_path
-            if not os.path.isfile(tp):
-                raise _common.InputError(f"transcript {tp} does not exist")
-            state = self.from_transcript(tp)
+        if state is None and (transcript or event.transcript_path):
+            transcript_path = transcript or event.transcript_path
+            if not os.path.isfile(transcript_path):
+                raise _common.InputError(f"transcript {transcript_path} does not exist")
+            state = self.from_transcript(transcript_path)
         if state == "open":
             hint = ("" if ev_state == "open" else " If the human has already answered, append "
-                    f"<!-- GATE-CLOSED session={ev.session_id} --> to the run journal first.")
+                    f"<!-- GATE-CLOSED session={event.session_id} --> to the run journal first.")
             return 2, (f"{GATE}: a gate is open — the human has not answered since the last gate question. A write "
-                       f"to {os.path.basename(fp)} is blocked: end your turn and wait for the answer. The text of "
+                       f"to {os.path.basename(file_path)} is blocked: end your turn and wait for the answer. The text of "
                        "an option typed by you is NOT an answer." + hint)
         return 0, ""
 
@@ -170,8 +170,8 @@ class Guard:
 
 def load_transcript(path):
     out = []
-    with open(path, errors="ignore") as f:
-        for line in f:
+    with open(path, errors="ignore") as handle:
+        for line in handle:
             try:
                 out.append(json.loads(line))
             except ValueError:
@@ -179,30 +179,30 @@ def load_transcript(path):
     return out
 
 
-def user_text(r):
+def user_text(record):
     """The human's text from a transcript ``user`` record, or None (tool result / only reminders)."""
-    c = (r.get("message") or {}).get("content")
-    if isinstance(c, str):
-        parts = [c]
-    elif isinstance(c, list):
-        if any(isinstance(b, dict) and b.get("type") == "tool_result" for b in c):
+    content = (record.get("message") or {}).get("content")
+    if isinstance(content, str):
+        parts = [content]
+    elif isinstance(content, list):
+        if any(isinstance(block, dict) and block.get("type") == "tool_result" for block in content):
             return None
-        parts = [b.get("text", "") for b in c if isinstance(b, dict) and b.get("type") == "text"]
+        parts = [block.get("text", "") for block in content if isinstance(block, dict) and block.get("type") == "text"]
     else:
         return None
-    t = re.sub(r"<system-reminder>.*?</system-reminder>", "", "\n".join(parts), flags=re.S).strip()
-    if not t or t.startswith("<command-") or t.startswith("Base directory for this skill"):
+    text = re.sub(r"<system-reminder>.*?</system-reminder>", "", "\n".join(parts), flags=re.S).strip()
+    if not text or text.startswith("<command-") or text.startswith("Base directory for this skill"):
         return None
-    return t
+    return text
 
 
-def is_gate(r):
-    m = r.get("message")
-    if r.get("type") != "assistant" or not isinstance(m, dict):
+def is_gate(record):
+    message = record.get("message")
+    if record.get("type") != "assistant" or not isinstance(message, dict):
         return False
-    for b in m.get("content") or []:
-        if isinstance(b, dict) and b.get("type") == "tool_use" and b.get("name", "").endswith("wrap_up"):
-            inp = b.get("input") or {}
+    for block in message.get("content") or []:
+        if isinstance(block, dict) and block.get("type") == "tool_use" and block.get("name", "").endswith("wrap_up"):
+            inp = block.get("input") or {}
             if inp.get("ask") and inp.get("actions"):
                 return True
     return False
@@ -210,52 +210,52 @@ def is_gate(r):
 
 def replay(guard: Guard, path: str) -> int:
     recs = load_transcript(path)
-    n = 0
-    for i, r in enumerate(recs):
-        m = r.get("message")
-        if r.get("type") != "assistant" or not isinstance(m, dict):
+    found = 0
+    for i, record in enumerate(recs):
+        message = record.get("message")
+        if record.get("type") != "assistant" or not isinstance(message, dict):
             continue
-        for b in m.get("content") or []:
-            if not (isinstance(b, dict) and b.get("type") == "tool_use"):
+        for content_block in message.get("content") or []:
+            if not (isinstance(content_block, dict) and content_block.get("type") == "tool_use"):
                 continue
-            fp = None
-            if b.get("name") in ("Write", "Edit", "MultiEdit"):
-                fp = (b.get("input") or {}).get("file_path", "")
-            elif b.get("name") == "Bash":
-                fp = guard.shell_target((b.get("input") or {}).get("command", ""))
-            if fp and guard.guarded.search(fp):
-                n += 1
+            file_path = None
+            if content_block.get("name") in ("Write", "Edit", "MultiEdit"):
+                file_path = (content_block.get("input") or {}).get("file_path", "")
+            elif content_block.get("name") == "Bash":
+                file_path = guard.shell_target((content_block.get("input") or {}).get("command", ""))
+            if file_path and guard.guarded.search(file_path):
+                found += 1
                 last_gate = last_human = -1
-                for j, x in enumerate(recs[:i]):
-                    if is_gate(x):
-                        last_gate = j
-                    elif x.get("type") == "user" and user_text(x) is not None:
-                        last_human = j
+                for earlier, prior in enumerate(recs[:i]):
+                    if is_gate(prior):
+                        last_gate = earlier
+                    elif prior.get("type") == "user" and user_text(prior) is not None:
+                        last_human = earlier
                 block = last_gate > last_human
-                print(f"  {str(r.get('timestamp', ''))[:19]} {b['name']:5} {os.path.basename(fp):32} -> "
+                print(f"  {str(record.get('timestamp', ''))[:19]} {content_block['name']:5} {os.path.basename(file_path):32} -> "
                       f"{'BLOCK' if block else 'pass'}")
-    print(f"  writes to guarded paths: {n}")
-    return n
+    print(f"  writes to guarded paths: {found}")
+    return found
 
 
 def main(argv: list[str]) -> int:
     cfg_arg, argv = _common.split_config_arg(argv)
-    ap = _common.make_parser("gate-wait-hook.py", __doc__,
+    parser = _common.make_parser("gate-wait-hook.py", __doc__,
                              "gate-wait-hook.py [hook] [--transcript FILE] | --replay TRANSCRIPT [...]  [--config FILE]")
-    ap.add_argument("mode", nargs="?", choices=["hook"], default="hook")
-    ap.add_argument("--transcript", help="Claude Code JSONL transcript to use when no event file/journal marker knows")
-    ap.add_argument("--replay", nargs="+", metavar="TRANSCRIPT", help="calibrate on transcripts and exit")
-    a = ap.parse_args(argv)
+    parser.add_argument("mode", nargs="?", choices=["hook"], default="hook")
+    parser.add_argument("--transcript", help="Claude Code JSONL transcript to use when no event file/journal marker knows")
+    parser.add_argument("--replay", nargs="+", metavar="TRANSCRIPT", help="calibrate on transcripts and exit")
+    args = parser.parse_args(argv)
     cfg = _config.load(cfg_arg)
-    if a.replay:
-        for p in a.replay:
-            if not os.path.isfile(p):
-                raise _common.InputError(f"transcript {p} does not exist")
-            print(f"-- {os.path.basename(p)}")
-            replay(Guard(cfg), p)
+    if args.replay:
+        for path in args.replay:
+            if not os.path.isfile(path):
+                raise _common.InputError(f"transcript {path} does not exist")
+            print(f"-- {os.path.basename(path)}")
+            replay(Guard(cfg), path)
         return 0
     return _guard.run_hook(cfg_arg, GATE, ("tool.before",),
-                           lambda cfg, ev: _guard.Verdict.of(*Guard(cfg).decide(ev, a.transcript)))
+                           lambda cfg, event: _guard.Verdict.from_code(*Guard(cfg).decide(event, args.transcript)))
 
 
 if __name__ == "__main__":

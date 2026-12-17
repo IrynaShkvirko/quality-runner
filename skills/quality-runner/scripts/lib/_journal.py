@@ -12,7 +12,7 @@ from pathlib import Path
 HEAD_CHARS = 1200
 
 # --- marker keyword alternatives ---------------------------------------------------------------------
-P5 = r"P5"
+LIVE_PHASE = r"P5"
 K_PLAN = r"PLAN"
 K_CARD = r"(?:CARD|UNIT)"
 K_DISPATCHER = r"DISPATCHER"
@@ -25,8 +25,8 @@ REASON_OK = re.compile(r"^(?:human|flaky|unstable)", re.I)
 
 def header_field(text: str, key: str) -> str | None:
     """A flat `key: value` of the journal header (the run journal template's first lines), or None."""
-    m = re.search(rf"^{re.escape(key)}:\s*(.+?)\s*$", text[:HEAD_CHARS], re.M)
-    return m.group(1) if m else None
+    match = re.search(rf"^{re.escape(key)}:\s*(.+?)\s*$", text[:HEAD_CHARS], re.M)
+    return match.group(1) if match else None
 
 
 def header_field_of(path, key: str) -> str | None:
@@ -43,8 +43,8 @@ def status_in_progress(text: str) -> bool:
 def list_journals(runs_dir: Path) -> list[Path]:
     if not runs_dir.is_dir():
         return []
-    return sorted(p for p in runs_dir.glob("*.md") if p.name.lower() != "readme.md"
-                  and not p.name.endswith(".events.jsonl"))
+    return sorted(path for path in runs_dir.glob("*.md") if path.name.lower() != "readme.md"
+                  and not path.name.endswith(".events.jsonl"))
 
 
 def live_window(runs_dir: Path, sid: str):
@@ -56,25 +56,25 @@ def live_window(runs_dir: Path, sid: str):
     if not sid:
         return None
     esc = re.escape(sid)
-    for f in list_journals(runs_dir):
+    for journal in list_journals(runs_dir):
         try:
-            text = f.read_text(encoding="utf-8")
+            text = journal.read_text(encoding="utf-8")
         except (OSError, UnicodeDecodeError):
             continue
         if not status_in_progress(text):
             continue
-        plans = list(re.finditer(rf"<!--\s*{P5}-{K_PLAN}\s+session={esc}\b[^>]*-->", text))
+        plans = list(re.finditer(rf"<!--\s*{LIVE_PHASE}-{K_PLAN}\s+session={esc}\b[^>]*-->", text))
         if not plans:
             continue
         tail = text[plans[-1].end():]
-        if re.search(rf"<!--\s*{P5}-(?:{K_CLOSED}|{K_ABORTED})\s+session={esc}\b", tail):
+        if re.search(rf"<!--\s*{LIVE_PHASE}-(?:{K_CLOSED}|{K_ABORTED})\s+session={esc}\b", tail):
             continue
         last = None
-        for m in re.finditer(rf"<!--\s*{P5}-({K_DISPATCHER}|{K_CARD})\s+session={esc}\b(.*?)-->", tail):
-            last = m
+        for marker in re.finditer(rf"<!--\s*{LIVE_PHASE}-({K_DISPATCHER}|{K_CARD})\s+session={esc}\b(.*?)-->", tail):
+            last = marker
         exc = False
         if last and re.fullmatch(K_DISPATCHER, last.group(1)):
             why = re.search(rf'{A_REASON}="([^"]*)"', last.group(2))
             exc = bool(why and REASON_OK.search(why.group(1).strip()))
-        return f, exc
+        return journal, exc
     return None

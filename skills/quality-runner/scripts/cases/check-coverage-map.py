@@ -61,31 +61,31 @@ TID_RE = re.compile(r"^T\d+[a-z]?$")
 
 
 def starts(text: str, forms: tuple[str, ...]) -> bool:
-    t = text.lower()
-    return any(t.startswith(f) for f in forms)
+    lowered = text.lower()
+    return any(lowered.startswith(form) for form in forms)
 
 
 cells = _md.cells
 
 
 def map_section(text: str):
-    m = MAP_LINE.search(text)
-    if not m:
+    match = MAP_LINE.search(text)
+    if not match:
         return None
-    rest = text[m.end():]
-    m = re.search(r"^## ", rest, re.M)
-    return rest[: m.start()] if m else rest
+    rest = text[match.end():]
+    match = re.search(r"^## ", rest, re.M)
+    return rest[: match.start()] if match else rest
 
 
 def tables(section: str):
     """[(### subheading, table header, [rows])] - tables that have a separator row."""
     out, sub, lines, i = [], "", section.split("\n"), 0
     while i < len(lines):
-        ln = lines[i]
-        if ln.startswith("### "):
-            sub = ln[4:].strip()
-        if ln.startswith("|") and i + 1 < len(lines) and SEP_RE.match(lines[i + 1]):
-            head, rows, i = cells(ln), [], i + 2
+        line = lines[i]
+        if line.startswith("### "):
+            sub = line[4:].strip()
+        if line.startswith("|") and i + 1 < len(lines) and SEP_RE.match(lines[i + 1]):
+            head, rows, i = cells(line), [], i + 2
             while i < len(lines) and lines[i].startswith("|"):
                 rows.append(cells(lines[i]))
                 i += 1
@@ -96,83 +96,83 @@ def tables(section: str):
 
 
 def check_cell(val: str, where: str, headings: set, problems: list) -> None:
-    v = val.strip().strip("`")
-    if not v or v in ("—", "-"):
+    value = val.strip().strip("`")
+    if not value or value in ("—", "-"):
         problems.append(f"{where}: empty cell - needs TC-X, `excluded: reason` or `deferred(date, reason)`")
         return
-    if starts(v, EXCLUDED):
-        if not EXCL_RE.match(v):
+    if starts(value, EXCLUDED):
+        if not EXCL_RE.match(value):
             problems.append(f"{where}: `excluded` without a reason")
         return
-    if v.startswith("deferred"):
-        if not DEFER_RE.match(v):
-            problems.append(f"{where}: `{v}` - needs `deferred(YYYY-MM-DD, reason)`")
+    if value.startswith("deferred"):
+        if not DEFER_RE.match(value):
+            problems.append(f"{where}: `{value}` - needs `deferred(YYYY-MM-DD, reason)`")
         return
-    refs = TC_RE.findall(v)
+    refs = TC_RE.findall(value)
     if not refs:
-        problems.append(f"{where}: `{v}` - not a TC-X, not excluded, not deferred")
-    for r in refs:
-        if r not in headings:
-            problems.append(f"{where}: {r} - the file has no `### {r}`")
+        problems.append(f"{where}: `{value}` - not a TC-X, not excluded, not deferred")
+    for ref in refs:
+        if ref not in headings:
+            problems.append(f"{where}: {ref} - the file has no `### {ref}`")
 
 
-def arc_norm(s: str) -> str:
+def arc_norm(text: str) -> str:
     """Arc key: without `**` and backticks, spaces around the arrow removed."""
-    s = s.replace("`", "").replace("**", "").replace("\\|", "|").replace("->", "→")
-    return re.sub(r"\s*→\s*", "→", s).strip()
+    text = text.replace("`", "").replace("**", "").replace("\\|", "|").replace("->", "→")
+    return re.sub(r"\s*→\s*", "→", text).strip()
 
 
 def edge_count(field: str):
     """Edge intents of the `edges:` field; None - the field is non-empty but no intents were parsed."""
-    n = len(re.findall(r"Edge Case #\d+\s*—|(?:•|^\s+-)\s*\[|^\s*(?:-\s*)?`[\w/-]+`\s*[·—]"
+    count = len(re.findall(r"Edge Case #\d+\s*—|(?:•|^\s+-)\s*\[|^\s*(?:-\s*)?`[\w/-]+`\s*[·—]"
                        r"|(?:^|;)\s*\[[a-z][\w/ -]*(?:·[^\]]*)?\]", field, re.M))
     rest = re.sub(NA_WORDS + r"[^·\n]*|_\(.*?\)_|[—·:\s-]", "", field)
-    return n if n or not re.search(r"\w", rest) else None
+    return count if count or not re.search(r"\w", rest) else None
 
 
 def note_items(note_text: str):
-    t = note_text
+    text = note_text
     rules, edges = [], {}
-    for b in re.split(rf"^(?=#{{3,4}} {RID_RE})", t, flags=re.M)[1:]:
-        rid = re.match(rf"#{{3,4}} ({RID_RE})", b).group(1)
+    for block in re.split(rf"^(?=#{{3,4}} {RID_RE})", text, flags=re.M)[1:]:
+        rid = re.match(rf"#{{3,4}} ({RID_RE})", block).group(1)
         if rid in rules:
             continue
         rules.append(rid)
-        m = re.search(r"^- \*{0,2}edges\b[^:\n]*:\*{0,2}(.*?)(?=^- |^#|\Z)", b, re.M | re.S)
-        edges[rid] = edge_count(m.group(1)) if m else 0
+        match = re.search(r"^- \*{0,2}edges\b[^:\n]*:\*{0,2}(.*?)(?=^- |^#|\Z)", block, re.M | re.S)
+        edges[rid] = edge_count(match.group(1)) if match else 0
     # Lifecycle arcs: a table with an arrow column ("From→To") or an "Arc" column. Key: TID when the table has them,
     # otherwise `From→To` with multiplicity.
-    trans, tables_seen, lines, i = [], 0, t.split("\n"), 0
+    trans, tables_seen, lines, i = [], 0, text.split("\n"), 0
     while i < len(lines):
-        h = re.match(r"^(#{2,3}) .*Lifecycle", lines[i])
-        if not h:
+        lifecycle_match = re.match(r"^(#{2,3}) .*Lifecycle", lines[i])
+        if not lifecycle_match:
             i += 1
             continue
-        lvl, i = len(h.group(1)), i + 1
+        lvl, i = len(lifecycle_match.group(1)), i + 1
         while i < len(lines):
-            g = re.match(r"^(#{1,6}) ", lines[i])
-            if g and len(g.group(1)) <= lvl and "Lifecycle" not in lines[i]:
+            heading_match = re.match(r"^(#{1,6}) ", lines[i])
+            if heading_match and len(heading_match.group(1)) <= lvl and "Lifecycle" not in lines[i]:
                 break
             if lines[i].startswith("|") and i + 1 < len(lines) and SEP_RE.match(lines[i + 1]):
-                head = [arc_norm(c).lower() for c in cells(lines[i])]
-                col = next((j for j, c in enumerate(head) if "→" in c or c in ARC_COL), None)
+                head = [arc_norm(cell).lower() for cell in cells(lines[i])]
+                col = next((index for index, cell in enumerate(head) if "→" in cell or cell in ARC_COL), None)
                 i += 2
                 rows = []
                 while i < len(lines) and lines[i].startswith("|"):
-                    rows.append([arc_norm(c) for c in cells(lines[i])])
+                    rows.append([arc_norm(cell) for cell in cells(lines[i])])
                     i += 1
                 if col is None:
                     continue
                 tables_seen += 1
-                for r in rows:
-                    tid = r[0] if r and TID_RE.match(r[0]) else None
-                    arc = tid or (r[col] if col < len(r) and ("→" in r[col] or TID_RE.match(r[col])) else None)
+                for row in rows:
+                    tid = row[0] if row and TID_RE.match(row[0]) else None
+                    arc = tid or (row[col] if col < len(row) and ("→" in row[col] or TID_RE.match(row[col])) else None)
                     if arc and (not tid or arc not in trans):
                         trans.append(arc)
                 continue
-            m = re.match(r"^\|\s*\**(T\d+[a-z]?)\**\s*\|", lines[i])
-            if m and m.group(1) not in trans:
-                trans.append(m.group(1))
+            match = re.match(r"^\|\s*\**(T\d+[a-z]?)\**\s*\|", lines[i])
+            if match and match.group(1) not in trans:
+                trans.append(match.group(1))
                 tables_seen += 1
             i += 1
     return rules, edges, trans, tables_seen
@@ -189,12 +189,12 @@ def check(path: Path, cfg, ratchet: str, note: Path | None = None, summary: bool
     headings = set(re.findall(r"^### (TC-\d+(?:\.\d+)*[a-z]?)", text, re.M))
     problems, by_sub, n_rows, excl, defer = [], {}, 0, 0, 0
     for sub, head, rows in tables(sec):
-        low = [h.lower() for h in head]
-        k = next((j for j, h in enumerate(low) if h in CASES_COLS), None)
-        if k is not None:
-            for r in rows:
-                key = r[0] if r else "?"
-                val = r[k] if k < len(r) else ""
+        low = [header.lower() for header in head]
+        cases_col = next((index for index, header in enumerate(low) if header in CASES_COLS), None)
+        if cases_col is not None:
+            for row in rows:
+                key = row[0] if row else "?"
+                val = row[cases_col] if cases_col < len(row) else ""
                 check_cell(val, f"{sub or 'map'} · {key}", headings, problems)
                 by_sub.setdefault(sub, []).append(key)
                 if starts(sub, SUB_SECOND):      # reverse check of the second platform, not a coverage row
@@ -202,21 +202,21 @@ def check(path: Path, cfg, ratchet: str, note: Path | None = None, summary: bool
                 excl += starts(val.strip("` "), EXCLUDED)
                 defer += val.strip("` ").startswith("deferred")
                 n_rows += 1
-            lo = next((j for j, h in enumerate(low) if h in EDGE_LO), None)
-            hi = next((j for j, h in enumerate(low) if h in EDGE_HI), None)
-            if lo is not None and hi is not None:
-                for r in rows:
-                    if max(lo, hi) >= len(r) or not r[lo].strip("`— -") or not r[hi].strip("`— -"):
-                        problems.append(f"{sub} · {r[0]}: boundary value - both (at boundary and beyond boundary) required")
-        for r in rows:
-            if r and r[0].strip("* ").lower() in CASE_ROW:
-                for j, v in enumerate(r[1:], 1):
-                    check_cell(v, f"{sub} · decision table `{head[0]}` column {j}", headings, problems)
-                    excl += starts(v.strip("` "), EXCLUDED)
+            edge_lo = next((index for index, header in enumerate(low) if header in EDGE_LO), None)
+            edge_hi = next((index for index, header in enumerate(low) if header in EDGE_HI), None)
+            if edge_lo is not None and edge_hi is not None:
+                for row in rows:
+                    if max(edge_lo, edge_hi) >= len(row) or not row[edge_lo].strip("`— -") or not row[edge_hi].strip("`— -"):
+                        problems.append(f"{sub} · {row[0]}: boundary value - both (at boundary and beyond boundary) required")
+        for row in rows:
+            if row and row[0].strip("* ").lower() in CASE_ROW:
+                for index, value in enumerate(row[1:], 1):
+                    check_cell(value, f"{sub} · decision table `{head[0]}` column {index}", headings, problems)
+                    excl += starts(value.strip("` "), EXCLUDED)
     if note is None:
-        m = NOTE_FIELD.search(sec)
-        if m and "{" not in m.group(1):
-            note = cfg.abs(m.group(1))
+        match = NOTE_FIELD.search(sec)
+        if match and "{" not in match.group(1):
+            note = cfg.abs(match.group(1))
     if n_rows == 0:
         problems.append("map without a single row in a 'Cases' column - the map form of the test-case template")
     rules = []
@@ -227,29 +227,29 @@ def check(path: Path, cfg, ratchet: str, note: Path | None = None, summary: bool
         if not rules:
             problems.append(f"note `{note}`: no `R-*` rules recognised - format not recognised "
                             "(heading `#### R-XXX-NN` in the rules section), map not reconciled")
-        keys = {k.split()[0] for sub, ks in by_sub.items() if starts(sub, SUB_RULES) for k in ks if k}
+        keys = {cases_col.split()[0] for sub, keys in by_sub.items() if starts(sub, SUB_RULES) for cases_col in keys if cases_col}
         for rid in rules:
             if rid not in keys:
                 problems.append(f"Rules: {rid} from the note - no row in the map")
             if edges[rid] is None:
                 problems.append(f"Rules: {rid} - `edges:` field present but no intents parsed "
                                 "(expected `Edge Case #N — …`): map not reconciled with the intents")
-            for e in range(1, (edges[rid] or 0) + 1):
-                if f"{rid}/e{e}" not in keys:
-                    problems.append(f"Rules: {rid}/e{e} (edge intent #{e} of the note) - no row in the map")
+            for edge_no in range(1, (edges[rid] or 0) + 1):
+                if f"{rid}/e{edge_no}" not in keys:
+                    problems.append(f"Rules: {rid}/e{edge_no} (edge intent #{edge_no} of the note) - no row in the map")
         if n_tables and not trans:
             problems.append("note lifecycle has a transitions table but no arcs were parsed - map not reconciled with arcs")
-        arc_rows = [arc_norm(k) for sub, ks in by_sub.items() if starts(sub, SUB_TRANS) for k in ks]
+        arc_rows = [arc_norm(cases_col) for sub, keys in by_sub.items() if starts(sub, SUB_TRANS) for cases_col in keys]
         for tid in dict.fromkeys(trans):
             bound = rf"(?<![\w→]){re.escape(tid)}(?![\w→])"
-            need, got = trans.count(tid), sum(bool(re.search(bound, k)) for k in arc_rows)
+            need, got = trans.count(tid), sum(bool(re.search(bound, cases_col)) for cases_col in arc_rows)
             if got < need:
                 what = f"arc {tid}" if need == 1 else f"arcs {tid}: {need} in the note, {got} map rows"
                 problems.append(f"Transitions: {what} from the note lifecycle - no row in the map")
     line = None
     if summary:
         n_ref = len(re.findall(r"^\**Deferred reason:", text, re.M))
-        axes = " / ".join(f"{s.split()[0].lower()} {len(ks)}" for s, ks in by_sub.items() if not starts(s, SUB_SECOND))
+        axes = " / ".join(f"{sub.split()[0].lower()} {len(keys)}" for sub, keys in by_sub.items() if not starts(sub, SUB_SECOND))
         line = (f"`{len(headings)} cases · {n_ref} reference (Deferred reason) · map rows {n_rows} ({axes}) · "
                 f"excluded {excl} · deferred {defer}" + (f" · note rules {len(rules)}" if note else "") + "`")
     return problems, line
@@ -258,43 +258,43 @@ def check(path: Path, cfg, ratchet: str, note: Path | None = None, summary: bool
 def under_ratchet(text: str, ratchet: str) -> bool:
     if MAP_LINE.search(text):
         return True
-    m = CREATED.search(text)
-    return bool(m and m.group(1) >= ratchet)
+    match = CREATED.search(text)
+    return bool(match and match.group(1) >= ratchet)
 
 
 def main(argv: list[str]) -> int:
     cfg_arg, argv = _common.split_config_arg(argv)
-    p = _common.make_parser("check-coverage-map.py", __doc__)
-    p.add_argument("--all", action="store_true", help="every test-case file under the ratchet")
-    p.add_argument("--note", metavar="NOTE", help="feature note to reconcile the map with")
-    p.add_argument("--summary", action="store_true", help="print the figures line for the gate")
-    p.add_argument("tc", nargs="?", metavar="TC_FILE", help="test-case file")
-    a = p.parse_args(argv)
-    if not a.all and not a.tc:
-        p.error("give TC_FILE or --all")
+    parser = _common.make_parser("check-coverage-map.py", __doc__)
+    parser.add_argument("--all", action="store_true", help="every test-case file under the ratchet")
+    parser.add_argument("--note", metavar="NOTE", help="feature note to reconcile the map with")
+    parser.add_argument("--summary", action="store_true", help="print the figures line for the gate")
+    parser.add_argument("tc", nargs="?", metavar="TC_FILE", help="test-case file")
+    args = parser.parse_args(argv)
+    if not args.all and not args.tc:
+        parser.error("give TC_FILE or --all")
     cfg = _config.load(cfg_arg)
     ratchet = cfg.date_floor("guards.ratchet_since")
 
     violations, summary_line = [], None
-    if a.all:
+    if args.all:
         base = cfg.base_dir("qa.test_cases")
         if not base.is_dir():
             raise _common.InputError(f"test-case directory {base} (qa.test_cases) does not exist")
-        files = [f for f in sorted(base.rglob("*.md"))
-                 if not f.name.startswith("_") and f.name != "coverage-matrix.md"
-                 and under_ratchet(f.read_text(encoding="utf-8"), ratchet)]
-        for f in files:
-            probs, _ = check(f, cfg, ratchet)
-            violations += [f"{cfg.rel(f)}: {x}" for x in probs]
+        files = [tc_path for tc_path in sorted(base.rglob("*.md"))
+                 if not tc_path.name.startswith("_") and tc_path.name != "coverage-matrix.md"
+                 and under_ratchet(tc_path.read_text(encoding="utf-8"), ratchet)]
+        for tc_path in files:
+            probs, _ = check(tc_path, cfg, ratchet)
+            violations += [f"{cfg.rel(tc_path)}: {problem}" for problem in probs]
         _common.info(f"test-case files under the ratchet (from {ratchet} or with a map): {len(files)} · "
                      f"violations {len(violations)}")
         return _common.verdict("check-coverage-map", violations, files=len(files))
-    path = Path(a.tc)
+    path = Path(args.tc)
     text = _common.read_text(path, "test-case file")
     if not MAP_LINE.search(text):
         violations.append(f"{path}: no `## Coverage map` - the form is in the test-case template")
     else:
-        probs, summary_line = check(path, cfg, ratchet, Path(a.note) if a.note else None, a.summary)
+        probs, summary_line = check(path, cfg, ratchet, Path(args.note) if args.note else None, args.summary)
         violations += probs
     if summary_line:
         _common.info(summary_line)

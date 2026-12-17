@@ -62,10 +62,10 @@ ABSENT = re.compile(r"\babsent\b|\bmissing\b|\bnone\b")
 
 
 def anchors_block(text):
-    m = re.search(r"^###\s+Anchors.*$", text, re.M)
-    if not m:
+    match = re.search(r"^###\s+Anchors.*$", text, re.M)
+    if not match:
         return None
-    rest = text[m.end():]
+    rest = text[match.end():]
     end = re.search(r"^##\s", rest, re.M)
     return rest[: end.start()] if end else rest
 
@@ -73,30 +73,30 @@ def anchors_block(text):
 def split_sections(block):
     # Only the FIRST heading of each sub-block counts; a later match of the name inside the text is content.
     heads, seen = [], set()
-    for h in HEAD.finditer(block):
-        key = next(k for k, v in SECTIONS.items() if re.match(v, h.group("name")))
+    for heading in HEAD.finditer(block):
+        key = next(section_key for section_key, pattern in SECTIONS.items() if re.match(pattern, heading.group("name")))
         if key not in seen:
             seen.add(key)
-            heads.append((key, h))
+            heads.append((key, heading))
     out = {}
-    for i, (key, h) in enumerate(heads):
-        out[key] = block[h.end(): heads[i + 1][1].start() if i + 1 < len(heads) else len(block)]
+    for i, (key, heading) in enumerate(heads):
+        out[key] = block[heading.end(): heads[i + 1][1].start() if i + 1 < len(heads) else len(block)]
     return out
 
 
-def norm_path(p):
-    p = re.sub(r":\w+", ":p", p.strip().rstrip("/"))
-    p = re.sub(r"\[\.{0,3}\w+\]", ":p", p)
-    p = re.sub(r"\{\w+\}", ":p", p)        # `/report/{id}` is the same page
-    p = re.sub(r"<(?:\w+:)?\w+>", ":p", p)  # Flask `/report/<int:id>`
-    return p.lower() or "/"
+def norm_path(path):
+    path = re.sub(r":\w+", ":p", path.strip().rstrip("/"))
+    path = re.sub(r"\[\.{0,3}\w+\]", ":p", path)
+    path = re.sub(r"\{\w+\}", ":p", path)        # `/report/{id}` is the same page
+    path = re.sub(r"<(?:\w+:)?\w+>", ":p", path)  # Flask `/report/<int:id>`
+    return path.lower() or "/"
 
 
 def rest_set(sec):
     """Routes the map names as its own: `METHOD /path` anywhere in the section except on `Excluded:` lines (a route
     named only to exclude it is excluded, not covered)."""
-    kept = "\n".join(l for l in sec.splitlines() if not EXCL.search(l))
-    return {(m.group(1), norm_path(m.group(2))) for m in REST.finditer(kept)}
+    kept = "\n".join(line for line in sec.splitlines() if not EXCL.search(line))
+    return {(match.group(1), norm_path(match.group(2))) for match in REST.finditer(kept)}
 
 
 # An excluded route in the form the check prints: `METHOD /path` or `METHOD /path (path/to/router.py)`.
@@ -106,14 +106,14 @@ ROUTE_TICK = re.compile(r"^\s*(GET|POST|PUT|PATCH|DELETE)\s+(/\S*)(?:\s+\(([^)]+
 def route_excluded(route, router_rel, excl):
     """Is (method, path) of the router file `router_rel` named in an `Excluded:` line with a reason? A tick may carry
     the file in parentheses (then it must be this router) or omit it; a bare path (no method) excludes every method."""
-    m, p = route
+    method, path = route
     for tick in excl:
-        t = ROUTE_TICK.match(tick)
-        if t:
-            same_file = not t.group(3) or norm_rel(router_rel).endswith(norm_rel(t.group(3)))
-            if same_file and rest_match((m, norm_path(p)), (t.group(1).upper(), norm_path(t.group(2)))):
+        tick_match = ROUTE_TICK.match(tick)
+        if tick_match:
+            same_file = not tick_match.group(3) or norm_rel(router_rel).endswith(norm_rel(tick_match.group(3)))
+            if same_file and rest_match((method, norm_path(path)), (tick_match.group(1).upper(), norm_path(tick_match.group(2)))):
                 return True
-        elif tick.strip().startswith("/") and norm_path(tick) == norm_path(p):
+        elif tick.strip().startswith("/") and norm_path(tick) == norm_path(path):
             return True
     return False
 
@@ -122,26 +122,26 @@ def norm_rel(path):
     return path.strip().replace(os.sep, "/").lstrip("./")
 
 
-def rest_match(a, b):  # a path without the router mount prefix: match by suffix
-    return a[0] == b[0] and (a[1].endswith(b[1]) or b[1].endswith(a[1]))
+def rest_match(route, note_route):  # a path without the router mount prefix: match by suffix
+    return route[0] == note_route[0] and (route[1].endswith(note_route[1]) or note_route[1].endswith(route[1]))
 
 
-def split_segments(s):
+def split_segments(text):
     """Segments split at `;`, `·` and `,` — only outside backticks and parentheses (a parenthesis may hold a
     historical name of the field, which is not a column)."""
     segs, cur, depth, tick = [], "", 0, False
-    for ch in s:
-        if ch == "`":
+    for char in text:
+        if char == "`":
             tick = not tick
-        elif not tick and ch == "(":
+        elif not tick and char == "(":
             depth += 1
-        elif not tick and ch == ")":
+        elif not tick and char == ")":
             depth = max(0, depth - 1)
-        elif not tick and depth == 0 and ch in ";·,":
+        elif not tick and depth == 0 and char in ";·,":
             segs.append(cur)
             cur = ""
             continue
-        cur += ch
+        cur += char
         if not tick and depth == 0 and cur.endswith(". "):     # end of sentence is a boundary too
             segs.append(cur)
             cur = ""
@@ -152,19 +152,19 @@ def first_field(segment):
     """Field(s) of the first backtick span of a segment — a LIST. `a_by/at` expands to a_by, a_at."""
     if ABSENT.search(segment):                    # "`org_id` — absent" is not a field
         return []
-    t = re.search(r"`([^`]+)`", segment)
-    if not t or re.search(r"\.\w+:\d", t.group(1)):
+    tick_match = re.search(r"`([^`]+)`", segment)
+    if not tick_match or re.search(r"\.\w+:\d", tick_match.group(1)):
         return []
-    head = t.group(1).split()[0] if t.group(1).split() else ""
-    sl = re.fullmatch(r"([a-z_][a-z0-9_]*)/([a-z_][a-z0-9_]*)", head)
-    if sl:
-        a, b = sl.groups()
-        b_full = b if ("_" in b or len(b) > 3 or "_" not in a) else a.rsplit("_", 1)[0] + "_" + b
-        return [a, b_full]
-    if "/" in t.group(1):
+    head = tick_match.group(1).split()[0] if tick_match.group(1).split() else ""
+    slash_match = re.fullmatch(r"([a-z_][a-z0-9_]*)/([a-z_][a-z0-9_]*)", head)
+    if slash_match:
+        first, second = slash_match.groups()
+        b_full = second if ("_" in second or len(second) > 3 or "_" not in first) else first.rsplit("_", 1)[0] + "_" + second
+        return [first, b_full]
+    if "/" in tick_match.group(1):
         return []
-    w = re.match(r"([a-z_][a-z0-9_]*)\b(?!\.)", t.group(1))
-    return [w.group(1)] if w else []
+    word_match = re.match(r"([a-z_][a-z0-9_]*)\b(?!\.)", tick_match.group(1))
+    return [word_match.group(1)] if word_match else []
 
 
 def field_sets(sec, known=()):
@@ -173,44 +173,44 @@ def field_sets(sec, known=()):
     table's column list — otherwise a map that nests its tables under a bullet is silently not checked at all."""
     tables, fields, cur, cur_indent, nested = set(), set(), None, 0, set()
     for line in sec.splitlines():
-        for d in re.findall(r"`([a-z][a-z0-9_]+)\.([a-z_][a-z0-9_]*)`", line):      # `table.field` anywhere
-            fields.add(f"{d[0]}.{d[1]}")
-        t = re.match(r"^\s*-\s+`([a-z][a-z0-9_]+)`[^`:(]*(?:\([^)]*\))?[^`:]*:\s*(.*)$", line)
+        for dotted in re.findall(r"`([a-z][a-z0-9_]+)\.([a-z_][a-z0-9_]*)`", line):      # `table.field` anywhere
+            fields.add(f"{dotted[0]}.{dotted[1]}")
+        line_match = re.match(r"^\s*-\s+`([a-z][a-z0-9_]+)`[^`:(]*(?:\([^)]*\))?[^`:]*:\s*(.*)$", line)
         indent = len(line) - len(line.lstrip())
         top = not re.match(r"^\s{2,}", line)
-        if t and (top or (t.group(1) in known and (cur is None or indent <= cur_indent))):
-            cur, cur_indent = t.group(1), indent
+        if line_match and (top or (line_match.group(1) in known and (cur is None or indent <= cur_indent))):
+            cur, cur_indent = line_match.group(1), indent
             if not top:
                 nested.add(cur)
             tables.add(cur)
-            for s in split_segments(t.group(2)):
-                for f in first_field(s):
-                    fields.add(f"{cur}.{f}")
+            for segment in split_segments(line_match.group(2)):
+                for field in first_field(segment):
+                    fields.add(f"{cur}.{field}")
             continue
         if re.match(r"^-\s", line):            # another top-level item — the table ended
             cur = None
             continue
         if cur and re.match(r"^\s{2,}[^-\s]", line):          # continuation of the table's field line
-            for s in split_segments(line):
-                for f in first_field(s):
-                    fields.add(f"{cur}.{f}")
+            for segment in split_segments(line):
+                for field in first_field(segment):
+                    fields.add(f"{cur}.{field}")
             continue
         if cur and re.match(r"^\s{2,}-\s+`", line):
-            outside = re.sub(r"`[^`]*`", lambda mm: "\0" * len(mm.group(0)), line)
+            outside = re.sub(r"`[^`]*`", lambda tick: "\0" * len(tick.group(0)), line)
             cut = re.search(r"\s[—–+]\s|\(", outside)
             head = line[: cut.start()] if cut else line
             for tick in re.findall(r"`([^`]+)`", head):
-                w = re.match(r"([a-z_][a-z0-9_]*)\b", tick)
-                if w:
-                    fields.add(f"{cur}.{w.group(1)}")
+                word_match = re.match(r"([a-z_][a-z0-9_]*)\b", tick)
+                if word_match:
+                    fields.add(f"{cur}.{word_match.group(1)}")
     # `headed` — only tables with a heading line: this is what tells OWN from SHARED tables.
-    return {"tables": tables | {f.split(".", 1)[0] for f in fields}, "headed": set(tables), "fields": fields,
+    return {"tables": tables | {field.split(".", 1)[0] for field in fields}, "headed": set(tables), "fields": fields,
             "nested": nested}
 
 
 # ---- schema from migrations --------------------------------------------------------------------------------------
-ID = r'"?([A-Za-z_][A-Za-z0-9_]*)"?'
-QNAME = rf'(?:"?\w+"?\.)?{ID}'
+IDENT = r'"?([A-Za-z_][A-Za-z0-9_]*)"?'
+QNAME = rf'(?:"?\w+"?\.)?{IDENT}'
 # Not columns: constraint lines and definition continuations inside CREATE TABLE.
 NOT_COL = {"constraint", "primary", "foreign", "unique", "check", "exclude", "like", "on", "references",
            "deferrable", "initially", "not", "default", "using", "with"}
@@ -219,42 +219,42 @@ TAGS = (("pk", r"\bprimary\s+key\b"), ("nn", r"\bnot\s+null\b"), ("default", r"\
 
 
 def col_tags(definition):
-    return {t for t, rx in TAGS if re.search(rx, definition, re.I)}
+    return {tag for tag, pattern in TAGS if re.search(pattern, definition, re.I)}
 
 
 def top_level_split(body):
     """Top-level commas (outside parentheses and quotes) — the boundary of an ALTER clause / CREATE line."""
-    parts, cur, depth, q = [], "", 0, None
-    for ch in body:
-        if q:
-            q = None if ch == q else q
-        elif ch in "'\"":
-            q = ch
-        elif ch == "(":
+    parts, cur, depth, quote = [], "", 0, None
+    for char in body:
+        if quote:
+            quote = None if char == quote else quote
+        elif char in "'\"":
+            quote = char
+        elif char == "(":
             depth += 1
-        elif ch == ")":
+        elif char == ")":
             depth -= 1
-        elif ch == "," and depth == 0:
+        elif char == "," and depth == 0:
             parts.append(cur)
             cur = ""
             continue
-        cur += ch
+        cur += char
     return parts + [cur]
 
 
 def table_constraint(clause, cols):
     """`[CONSTRAINT n] PRIMARY KEY|UNIQUE|FOREIGN KEY (a, b)` / `CHECK (expr)` -> column tags."""
-    m = re.search(r"\b(primary\s+key|unique|foreign\s+key)\s*\(([^)]*)\)", clause, re.I)
-    if m:
-        tag = {"p": "pk", "u": "unique", "f": "fk"}[m.group(1)[0].lower()]
-        for c in re.findall(r'"?([A-Za-z_]\w*)"?', m.group(2)):
-            cols.setdefault(c.lower(), set()).add(tag)
+    match = re.search(r"\b(primary\s+key|unique|foreign\s+key)\s*\(([^)]*)\)", clause, re.I)
+    if match:
+        tag = {"p": "pk", "u": "unique", "f": "fk"}[match.group(1)[0].lower()]
+        for column in re.findall(r'"?([A-Za-z_]\w*)"?', match.group(2)):
+            cols.setdefault(column.lower(), set()).add(tag)
         return True
-    m = re.search(r"\bcheck\s*\((.*)\)", clause, re.I | re.S)
-    if m:
-        for c in re.findall(r"[A-Za-z_]\w*", m.group(1)):
-            if c.lower() in cols:
-                cols[c.lower()].add("check")
+    match = re.search(r"\bcheck\s*\((.*)\)", clause, re.I | re.S)
+    if match:
+        for column in re.findall(r"[A-Za-z_]\w*", match.group(1)):
+            if column.lower() in cols:
+                cols[column.lower()].add("check")
         return True
     return False
 
@@ -264,18 +264,18 @@ def schema(migrations_root: str):
     `*/up.sql` (directory order) and Alembic revisions `*.py` (order of the `down_revision` chain). SQL wins when both
     are present. Returns (tables, number of migration files, format: sql | alembic | none)."""
     files = []
-    for dp, _, fs in os.walk(migrations_root):
-        if "up.sql" in fs:
-            files.append(os.path.join(dp, "up.sql"))
-    files.sort(key=lambda p: os.path.basename(os.path.dirname(p)))
+    for dir_path, _, file_names in os.walk(migrations_root):
+        if "up.sql" in file_names:
+            files.append(os.path.join(dir_path, "up.sql"))
+    files.sort(key=lambda path: os.path.basename(os.path.dirname(path)))
     tables = {}
     if files:
-        for f in files:
-            apply_sql(tables, Path(f).read_text(errors="ignore"))
+        for sql_file in files:
+            apply_sql(tables, Path(sql_file).read_text(errors="ignore"))
         return tables, len(files), "sql"
     revs, named = alembic_revisions(migrations_root), {}
-    for _, fn in revs:
-        apply_alembic(tables, fn, named)
+    for _, sql_path in revs:
+        apply_alembic(tables, sql_path, named)
     return tables, len(revs), ("alembic" if revs else "none")
 
 
@@ -283,49 +283,49 @@ def apply_sql(tables, sql):
     """Apply the DDL of one SQL text (CREATE / ALTER / DROP TABLE) to `tables` in place."""
     sql = re.sub(r"--[^\n]*", "", sql)
     events = []
-    for m in re.finditer(rf"create\s+table\s+(?:if\s+not\s+exists\s+)?{QNAME}\s*\((.*?)\n\s*\)\s*;", sql, re.I | re.S):
-        events.append((m.start(), "create", m.group(1).lower(), m.group(2)))
-    for m in re.finditer(rf"alter\s+table\s+(?:if\s+exists\s+)?(?:only\s+)?{QNAME}\s+(.*?);", sql, re.I | re.S):
-        events.append((m.start(), "alter", m.group(1).lower(), m.group(2)))
-    for m in re.finditer(rf"drop\s+table\s+(?:if\s+exists\s+)?{QNAME}", sql, re.I):
-        events.append((m.start(), "drop", m.group(1).lower(), ""))
-    for _, kind, t, body in sorted(events):
+    for match in re.finditer(rf"create\s+table\s+(?:if\s+not\s+exists\s+)?{QNAME}\s*\((.*?)\n\s*\)\s*;", sql, re.I | re.S):
+        events.append((match.start(), "create", match.group(1).lower(), match.group(2)))
+    for match in re.finditer(rf"alter\s+table\s+(?:if\s+exists\s+)?(?:only\s+)?{QNAME}\s+(.*?);", sql, re.I | re.S):
+        events.append((match.start(), "alter", match.group(1).lower(), match.group(2)))
+    for match in re.finditer(rf"drop\s+table\s+(?:if\s+exists\s+)?{QNAME}", sql, re.I):
+        events.append((match.start(), "drop", match.group(1).lower(), ""))
+    for _, kind, table, body in sorted(events):
         if kind == "drop":
-            tables.pop(t, None)
+            tables.pop(table, None)
             continue
-        cols = tables.setdefault(t, {})
+        cols = tables.setdefault(table, {})
         for clause in top_level_split(body):
-            c = clause.strip()
+            clause_text = clause.strip()
             if kind == "create":
-                if re.match(r"(constraint|primary|foreign|unique|check|exclude)\b", c, re.I):
-                    table_constraint(c, cols)
+                if re.match(r"(constraint|primary|foreign|unique|check|exclude)\b", clause_text, re.I):
+                    table_constraint(clause_text, cols)
                     continue
-                w = re.match(rf"{ID}\s", c + " ")
-                if w and w.group(1).lower() not in NOT_COL:
-                    cols[w.group(1).lower()] = col_tags(c[w.end():])
+                word_match = re.match(rf"{IDENT}\s", clause_text + " ")
+                if word_match and word_match.group(1).lower() not in NOT_COL:
+                    cols[word_match.group(1).lower()] = col_tags(clause_text[word_match.end():])
                 continue
-            a = re.match(rf"add\s+column\s+(if\s+not\s+exists\s+)?{ID}(.*)", c, re.I | re.S)
-            if a:
+            add_match = re.match(rf"add\s+column\s+(if\s+not\s+exists\s+)?{IDENT}(.*)", clause_text, re.I | re.S)
+            if add_match:
                 # `ADD COLUMN IF NOT EXISTS` on an existing column is a no-op: the earlier definition stays.
-                if not (a.group(1) and a.group(2).lower() in cols):
-                    cols[a.group(2).lower()] = col_tags(a.group(3))
+                if not (add_match.group(1) and add_match.group(2).lower() in cols):
+                    cols[add_match.group(2).lower()] = col_tags(add_match.group(3))
                 continue
-            r = re.match(rf"rename\s+column\s+{ID}\s+to\s+{ID}", c, re.I)
-            if r:
-                if r.group(1).lower() in cols:
-                    cols[r.group(2).lower()] = cols.pop(r.group(1).lower())
+            rename_match = re.match(rf"rename\s+column\s+{IDENT}\s+to\s+{IDENT}", clause_text, re.I)
+            if rename_match:
+                if rename_match.group(1).lower() in cols:
+                    cols[rename_match.group(2).lower()] = cols.pop(rename_match.group(1).lower())
                 continue
-            d = re.match(rf"drop\s+column\s+(?:if\s+exists\s+)?{ID}", c, re.I)
-            if d:
-                cols.pop(d.group(1).lower(), None)
+            drop_match = re.match(rf"drop\s+column\s+(?:if\s+exists\s+)?{IDENT}", clause_text, re.I)
+            if drop_match:
+                cols.pop(drop_match.group(1).lower(), None)
                 continue
-            al = re.match(rf"alter\s+column\s+{ID}\s+(set|drop)\s+(not\s+null|default)", c, re.I)
-            if al and al.group(1).lower() in cols:
-                tag = "nn" if "null" in al.group(3).lower() else "default"
-                (cols[al.group(1).lower()].add if al.group(2).lower() == "set" else cols[al.group(1).lower()].discard)(tag)
+            alter_match = re.match(rf"alter\s+column\s+{IDENT}\s+(set|drop)\s+(not\s+null|default)", clause_text, re.I)
+            if alter_match and alter_match.group(1).lower() in cols:
+                tag = "nn" if "null" in alter_match.group(3).lower() else "default"
+                (cols[alter_match.group(1).lower()].add if alter_match.group(2).lower() == "set" else cols[alter_match.group(1).lower()].discard)(tag)
                 continue
-            if re.match(r"add\s+", c, re.I):
-                table_constraint(c, cols)
+            if re.match(r"add\s+", clause_text, re.I):
+                table_constraint(clause_text, cols)
 
 
 # ---- Alembic revisions (Python): read with `ast`, never imported or run -----------------------------------------
@@ -339,22 +339,22 @@ def _const(node):
 
 def _callee(node):
     """`sa.Column(...)` -> 'Column', `op.add_column(...)` -> 'add_column', `Column(...)` -> 'Column'."""
-    f = node.func
-    return f.attr if isinstance(f, ast.Attribute) else (f.id if isinstance(f, ast.Name) else "")
+    func = node.func
+    return func.attr if isinstance(func, ast.Attribute) else (func.id if isinstance(func, ast.Name) else "")
 
 
 def _kw(call, name):
-    for k in call.keywords:
-        if k.arg == name:
-            return k.value
+    for keyword in call.keywords:
+        if keyword.arg == name:
+            return keyword.value
     return None
 
 
 def _names(node):
-    v = _const(node)
-    if isinstance(v, str):
-        return [v]
-    return [x for x in v if isinstance(x, str)] if isinstance(v, (list, tuple)) else []
+    value = _const(node)
+    if isinstance(value, str):
+        return [value]
+    return [item for item in value if isinstance(item, str)] if isinstance(value, (list, tuple)) else []
 
 
 def alembic_column(call):
@@ -369,10 +369,10 @@ def alembic_column(call):
         tags.add("pk")
     if _const(_kw(call, "unique") or ast.Constant(False)) is True:
         tags.add("unique")
-    sd = _kw(call, "server_default")
-    if sd is not None and not (isinstance(sd, ast.Constant) and sd.value is None):
+    server_default = _kw(call, "server_default")
+    if server_default is not None and not (isinstance(server_default, ast.Constant) and server_default.value is None):
         tags.add("default")
-    if any(isinstance(a, ast.Call) and _callee(a) == "ForeignKey" for a in call.args[1:]):
+    if any(isinstance(arg, ast.Call) and _callee(arg) == "ForeignKey" for arg in call.args[1:]):
         tags.add("fk")
     return _const(call.args[0]).lower(), tags
 
@@ -382,34 +382,34 @@ def _table_constraint_call(call, cols):
     tag = {"PrimaryKeyConstraint": "pk", "UniqueConstraint": "unique", "ForeignKeyConstraint": "fk"}.get(kind)
     if tag:
         names = _names(call.args[0]) if kind == "ForeignKeyConstraint" and call.args else \
-            [n for a in call.args for n in _names(a)]
-        for c in names:
-            cols.setdefault(c.lower(), set()).add(tag)
+            [name for arg in call.args for name in _names(arg)]
+        for column in names:
+            cols.setdefault(column.lower(), set()).add(tag)
     elif kind == "CheckConstraint" and call.args and isinstance(_const(call.args[0]), str):
-        for c in re.findall(r"[A-Za-z_]\w*", _const(call.args[0])):
-            if c.lower() in cols:
-                cols[c.lower()].add("check")
+        for column in re.findall(r"[A-Za-z_]\w*", _const(call.args[0])):
+            if column.lower() in cols:
+                cols[column.lower()].add("check")
 
 
 def _op_calls(stmts, batch=None):
     """(table-or-None, op name, call) in source order; `with op.batch_alter_table("t") as b:` binds `b` to "t"."""
-    for st in stmts:
-        if isinstance(st, ast.With):
+    for stmt in stmts:
+        if isinstance(stmt, ast.With):
             bound = dict(batch or {})
-            for item in st.items:
-                ce = item.context_expr
-                if isinstance(ce, ast.Call) and _callee(ce) == "batch_alter_table" and ce.args \
-                        and isinstance(item.optional_vars, ast.Name) and isinstance(_const(ce.args[0]), str):
-                    bound[item.optional_vars.id] = _const(ce.args[0])
-            yield from _op_calls(st.body, bound)
-        elif isinstance(st, (ast.If, ast.For, ast.Try)):
-            yield from _op_calls(getattr(st, "body", []), batch)
-        elif isinstance(st, ast.Expr) and isinstance(st.value, ast.Call) and isinstance(st.value.func, ast.Attribute):
-            owner = st.value.func.value
+            for item in stmt.items:
+                context_expr = item.context_expr
+                if isinstance(context_expr, ast.Call) and _callee(context_expr) == "batch_alter_table" and context_expr.args \
+                        and isinstance(item.optional_vars, ast.Name) and isinstance(_const(context_expr.args[0]), str):
+                    bound[item.optional_vars.id] = _const(context_expr.args[0])
+            yield from _op_calls(stmt.body, bound)
+        elif isinstance(stmt, (ast.If, ast.For, ast.Try)):
+            yield from _op_calls(getattr(stmt, "body", []), batch)
+        elif isinstance(stmt, ast.Expr) and isinstance(stmt.value, ast.Call) and isinstance(stmt.value.func, ast.Attribute):
+            owner = stmt.value.func.value
             if isinstance(owner, ast.Name) and owner.id == "op":
-                yield None, st.value.func.attr, st.value
+                yield None, stmt.value.func.attr, stmt.value
             elif isinstance(owner, ast.Name) and batch and owner.id in batch:
-                yield batch[owner.id], st.value.func.attr, st.value
+                yield batch[owner.id], stmt.value.func.attr, stmt.value
 
 
 # Constraint names Postgres gives when the migration names none: `{table}_pkey`, `{table}_{cols}_fkey`,
@@ -423,46 +423,46 @@ def _cname(node):
     """A constraint or index name: a literal, or `op.f("name")`."""
     if isinstance(node, ast.Call) and _callee(node) == "f" and node.args:
         node = node.args[0]
-    v = _const(node) if node is not None else None
-    return v if isinstance(v, str) else None
+    value = _const(node) if node is not None else None
+    return value if isinstance(value, str) else None
 
 
-def _register(named, t, cname, tag, cols):
+def _register(named, table, cname, tag, cols):
     """Remember which columns a constraint covers, under its own name or the default one."""
-    cols = [c.lower() for c in cols]
+    cols = [column.lower() for column in cols]
     if not cols:
         return
-    key = (cname or DEFAULT_CNAME[tag].format(t=t, c="_".join(cols))).lower()
-    old_tag, old_cols = named.get((t, key), (tag, []))
-    named[(t, key)] = (tag, old_cols + [c for c in cols if c not in old_cols])
+    key = (cname or DEFAULT_CNAME[tag].format(t=table, c="_".join(cols))).lower()
+    old_tag, old_cols = named.get((table, key), (tag, []))
+    named[(table, key)] = (tag, old_cols + [column for column in cols if column not in old_cols])
 
 
-def _drop_named(tables, named, t, cname, type_):
+def _drop_named(tables, named, table, cname, type_):
     """`drop_constraint` / `drop_index`: take the constraint's tag off its columns, unless another constraint of the
     same kind still covers the column. An unknown name with no default-name match is left alone (the tag stays: at
     worst a column is asked for that no longer needs it)."""
-    cols = tables.get(t, {})
-    hit = named.pop((t, cname.lower()), None)
+    cols = tables.get(table, {})
+    hit = named.pop((table, cname.lower()), None)
     if hit is None:
         for tag, fmt in DEFAULT_CNAME.items():
             if type_ and {"foreignkey": "fk", "unique": "unique", "primary": "pk", "check": "check"}.get(type_) != tag:
                 continue
-            if tag == "pk" and cname.lower() == fmt.format(t=t, c=""):
-                hit = ("pk", [c for c, tg in cols.items() if "pk" in tg])
+            if tag == "pk" and cname.lower() == fmt.format(t=table, c=""):
+                hit = ("pk", [column for column, tags in cols.items() if "pk" in tags])
                 break
-            head, tail = f"{t}_", fmt.format(t="", c="")[1:]
+            head, tail = f"{table}_", fmt.format(t="", c="")[1:]
             if cname.lower().startswith(head) and cname.lower().endswith(tail):
-                c = cname.lower()[len(head):-len(tail)]
-                if c in cols:
-                    hit = (tag, [c])
+                column = cname.lower()[len(head):-len(tail)]
+                if column in cols:
+                    hit = (tag, [column])
                     break
     if hit is None:
         return
     tag, hcols = hit
-    still = {c for (tt, _), (tg, cs) in named.items() if tt == t and tg == tag for c in cs}
-    for c in hcols:
-        if c in cols and c not in still:
-            cols[c].discard(tag)
+    still = {column for (named_table, _), (tags, named_cols) in named.items() if named_table == table and tags == tag for column in named_cols}
+    for column in hcols:
+        if column in cols and column not in still:
+            cols[column].discard(tag)
 
 
 def apply_alembic(tables, upgrade_fn, named=None):
@@ -480,8 +480,8 @@ def apply_alembic(tables, upgrade_fn, named=None):
             old, new = (_const(args[0]), _const(args[1])) if len(args) >= 2 else (None, None)
             if isinstance(old, str) and isinstance(new, str) and old.lower() in tables:
                 tables[new.lower()] = tables.pop(old.lower())
-                for (tt, cn) in [k for k in named if k[0] == old.lower()]:
-                    named[(new.lower(), cn)] = named.pop((tt, cn))
+                for (named_table, constraint) in [named_key for named_key in named if named_key[0] == old.lower()]:
+                    named[(new.lower(), constraint)] = named.pop((named_table, constraint))
             continue
         # The table argument: `table_name=` when given; else positional (first for most ops, second for the ops that
         # start with a constraint or index name); the batch table for `batch_op.*`.
@@ -495,58 +495,58 @@ def apply_alembic(tables, upgrade_fn, named=None):
             if not isinstance(tname, str):
                 continue
             table, rest = tname, args[pos + 1:]
-        t = table.lower()
+        table_name = table.lower()
         if name == "drop_table":
-            tables.pop(t, None)
-            for k in [k for k in named if k[0] == t]:
-                named.pop(k)
+            tables.pop(table_name, None)
+            for named_key in [named_key for named_key in named if named_key[0] == table_name]:
+                named.pop(named_key)
             continue
         if name in ("drop_constraint", "drop_index"):
             if cname:
-                _drop_named(tables, named, t, cname, _const(_kw(call, "type_")) if name == "drop_constraint" else
+                _drop_named(tables, named, table_name, cname, _const(_kw(call, "type_")) if name == "drop_constraint" else
                             "unique")
             continue
-        cols = tables.setdefault(t, {})
+        cols = tables.setdefault(table_name, {})
         if name in ("create_table", "add_column"):
             parts = rest if name == "create_table" else rest[:1]
-            for a in parts:
-                if isinstance(a, ast.Call) and _callee(a) == "Column":
-                    c, tags = alembic_column(a)
-                    if c:
-                        cols[c] = tags
+            for part in parts:
+                if isinstance(part, ast.Call) and _callee(part) == "Column":
+                    column, tags = alembic_column(part)
+                    if column:
+                        cols[column] = tags
                         for tag in tags & {"pk", "fk", "unique"}:
-                            _register(named, t, None, tag, [c])
-                elif isinstance(a, ast.Call) and name == "create_table":
-                    _table_constraint_call(a, cols)
+                            _register(named, table_name, None, tag, [column])
+                elif isinstance(part, ast.Call) and name == "create_table":
+                    _table_constraint_call(part, cols)
                     kind = {"PrimaryKeyConstraint": "pk", "UniqueConstraint": "unique",
-                            "ForeignKeyConstraint": "fk"}.get(_callee(a))
+                            "ForeignKeyConstraint": "fk"}.get(_callee(part))
                     if kind:
-                        ccols = _names(a.args[0]) if kind == "fk" and a.args else [n for x in a.args for n in _names(x)]
-                        _register(named, t, _cname(_kw(a, "name")), kind, ccols)
+                        ccols = _names(part.args[0]) if kind == "fk" and part.args else [name for arg in part.args for name in _names(arg)]
+                        _register(named, table_name, _cname(_kw(part, "name")), kind, ccols)
         elif name == "drop_column":
-            c = _const(rest[0]) if rest else None
-            if isinstance(c, str):
-                cols.pop(c.lower(), None)
-                for k, (tg, cs) in list(named.items()):
-                    if k[0] == t and c.lower() in cs:
-                        named[k] = (tg, [x for x in cs if x != c.lower()])
+            column = _const(rest[0]) if rest else None
+            if isinstance(column, str):
+                cols.pop(column.lower(), None)
+                for named_key, (con_tag, named_cols) in list(named.items()):
+                    if named_key[0] == table_name and column.lower() in named_cols:
+                        named[named_key] = (con_tag, [arg for arg in named_cols if arg != column.lower()])
         elif name == "alter_column":
-            c = _const(rest[0]) if rest else _const(_kw(call, "column_name") or ast.Constant(None))
-            if not isinstance(c, str) or c.lower() not in cols:
+            column = _const(rest[0]) if rest else _const(_kw(call, "column_name") or ast.Constant(None))
+            if not isinstance(column, str) or column.lower() not in cols:
                 continue
-            c = c.lower()
-            nn = _kw(call, "nullable")
-            if nn is not None and isinstance(_const(nn), bool):
-                (cols[c].discard if _const(nn) else cols[c].add)("nn")
-            sd = _kw(call, "server_default")
-            if sd is not None:
-                (cols[c].discard if isinstance(sd, ast.Constant) and sd.value is None else cols[c].add)("default")
+            column = column.lower()
+            nullable = _kw(call, "nullable")
+            if nullable is not None and isinstance(_const(nullable), bool):
+                (cols[column].discard if _const(nullable) else cols[column].add)("nn")
+            server_default = _kw(call, "server_default")
+            if server_default is not None:
+                (cols[column].discard if isinstance(server_default, ast.Constant) and server_default.value is None else cols[column].add)("default")
             new = _const(_kw(call, "new_column_name") or ast.Constant(None))
             if isinstance(new, str):
-                cols[new.lower()] = cols.pop(c)
-                for k, (tg, cs) in list(named.items()):
-                    if k[0] == t and c in cs:
-                        named[k] = (tg, [new.lower() if x == c else x for x in cs])
+                cols[new.lower()] = cols.pop(column)
+                for named_key, (con_tag, named_cols) in list(named.items()):
+                    if named_key[0] == table_name and column in named_cols:
+                        named[named_key] = (con_tag, [new.lower() if arg == column else arg for arg in named_cols])
         elif name in ("create_primary_key", "create_unique_constraint", "create_index", "create_foreign_key"):
             if name == "create_index" and _const(_kw(call, "unique") or ast.Constant(False)) is not True:
                 continue
@@ -557,55 +557,55 @@ def apply_alembic(tables, upgrade_fn, named=None):
                 names = _names(rest[0]) if rest else _names(_kw(call, "columns") or ast.Constant(None))
             tag = {"create_primary_key": "pk", "create_unique_constraint": "unique", "create_index": "unique",
                    "create_foreign_key": "fk"}[name]
-            for c in names:
-                cols.setdefault(c.lower(), set()).add(tag)
-            _register(named, t, cname, tag, names)
+            for column in names:
+                cols.setdefault(column.lower(), set()).add(tag)
+            _register(named, table_name, cname, tag, names)
         elif name == "create_check_constraint":
             expr = _const(rest[0]) if rest else None
             if isinstance(expr, str):
-                hit = [c for c in re.findall(r"[A-Za-z_]\w*", expr) if c.lower() in cols]
-                for c in hit:
-                    cols[c.lower()].add("check")
-                _register(named, t, cname, "check", hit)
+                hit = [column for column in re.findall(r"[A-Za-z_]\w*", expr) if column.lower() in cols]
+                for column in hit:
+                    cols[column.lower()].add("check")
+                _register(named, table_name, cname, "check", hit)
 
 
 def alembic_revisions(migrations_root: str):
     """Alembic revision files under the folder, as (path, upgrade FunctionDef), in `down_revision` chain order (a
     merge revision comes after all its parents; ties by file name). Files are parsed, never imported."""
     found = {}
-    for dp, _, fs in os.walk(migrations_root):
-        for fn in sorted(fs):
-            if not fn.endswith(".py") or fn.startswith("__"):
+    for dir_path, _, file_names in os.walk(migrations_root):
+        for file_name in sorted(file_names):
+            if not file_name.endswith(".py") or file_name.startswith("__"):
                 continue
-            path = os.path.join(dp, fn)
+            path = os.path.join(dir_path, file_name)
             try:
                 tree = ast.parse(Path(path).read_text(errors="ignore"), filename=path)
             except SyntaxError:
                 continue
-            rev, down, up = None, None, None
+            rev, down, upgrade = None, None, None
             for node in tree.body:
                 if isinstance(node, (ast.Assign, ast.AnnAssign)):
                     targets = node.targets if isinstance(node, ast.Assign) else [node.target]
-                    for tg in targets:
-                        if isinstance(tg, ast.Name) and tg.id == "revision":
+                    for target in targets:
+                        if isinstance(target, ast.Name) and target.id == "revision":
                             rev = _const(node.value)
-                        elif isinstance(tg, ast.Name) and tg.id == "down_revision":
+                        elif isinstance(target, ast.Name) and target.id == "down_revision":
                             down = _const(node.value)
                 elif isinstance(node, ast.FunctionDef) and node.name == "upgrade":
-                    up = node
-            if isinstance(rev, str) and up is not None:
-                parents = [down] if isinstance(down, str) else [d for d in (down or ()) if isinstance(d, str)]
-                found[rev] = (path, up, parents)
+                    upgrade = node
+            if isinstance(rev, str) and upgrade is not None:
+                parents = [down] if isinstance(down, str) else [parent for parent in (down or ()) if isinstance(parent, str)]
+                found[rev] = (path, upgrade, parents)
     order, done = [], set()
-    pending = sorted(found, key=lambda r: os.path.basename(found[r][0]))
+    pending = sorted(found, key=lambda rev_id: os.path.basename(found[rev_id][0]))
     while pending:
-        ready = [r for r in pending if all(p in done or p not in found for p in found[r][2])]
+        ready = [rev_id for rev_id in pending if all(parent in done or parent not in found for parent in found[rev_id][2])]
         if not ready:                                    # a cycle: keep file-name order for the rest
             ready = pending[:1]
-        r = ready[0]
-        order.append((found[r][0], found[r][1]))
-        done.add(r)
-        pending.remove(r)
+        rev_id = ready[0]
+        order.append((found[rev_id][0], found[rev_id][1]))
+        done.add(rev_id)
+        pending.remove(rev_id)
     return order
 
 
@@ -613,13 +613,13 @@ def alembic_revisions(migrations_root: str):
 def cited_files(sec, backend_root):
     """Files cited in the sub-block (by name/suffix) that exist in the backend repository."""
     out = set()
-    for p in re.findall(r"`([^`\s]+\.(?:js|ts|py))(?::[\d,\- ]+)?`", sec) + re.findall(r"`([\w./-]+\.(?:js|ts|py)):", sec):
-        base = os.path.basename(p)
-        for dp, dirs, fs in os.walk(backend_root):
-            dirs[:] = [d for d in dirs if d not in ("node_modules", ".git", "migrations")]
-            if base in fs:
-                full = os.path.join(dp, base)
-                if full.endswith(p.lstrip("./")) or "/" not in p:
+    for path in re.findall(r"`([^`\s]+\.(?:js|ts|py))(?::[\d,\- ]+)?`", sec) + re.findall(r"`([\w./-]+\.(?:js|ts|py)):", sec):
+        base = os.path.basename(path)
+        for dir_path, dirs, file_names in os.walk(backend_root):
+            dirs[:] = [sub for sub in dirs if sub not in ("node_modules", ".git", "migrations")]
+            if base in file_names:
+                full = os.path.join(dir_path, base)
+                if full.endswith(path.lstrip("./")) or "/" not in path:
                     out.add(full)
     return out
 
@@ -637,11 +637,11 @@ PY_METHODS = re.compile(r"methods\s*=\s*[\[(]([^\])]*)[\])]", re.I)
 def routes_in(src):
     """`<var>.<method>('path'` for EVERY variable created by `Router()`, not only `router`; plus Python decorators."""
     names = set(ROUTER_VAR.findall(src)) | {"router"}
-    rx = re.compile(rf"\b(?:{'|'.join(map(re.escape, names))})\s*\.\s*(get|post|put|patch|delete)\s*\(\s*['\"`]([^'\"`]+)['\"`]", re.I)
-    out = list(rx.findall(src)) + PY_VERB.findall(src)
+    pattern = re.compile(rf"\b(?:{'|'.join(map(re.escape, names))})\s*\.\s*(get|post|put|patch|delete)\s*\(\s*['\"`]([^'\"`]+)['\"`]", re.I)
+    out = list(pattern.findall(src)) + PY_VERB.findall(src)
     for path, rest in PY_ROUTE.findall(src):
-        m = PY_METHODS.search(rest)
-        for verb in (re.findall(r"['\"](\w+)['\"]", m.group(1)) if m else ["GET"]):
+        match = PY_METHODS.search(rest)
+        for verb in (re.findall(r"['\"](\w+)['\"]", match.group(1)) if match else ["GET"]):
             out.append((verb, path))
     return out
 
@@ -667,31 +667,31 @@ KNEX = re.compile(r"\b(?:knex|trx|db)\(\s*['\"]([a-z_][a-z0-9_]*)['\"]\s*\)", re
 INSERT_SQL = re.compile(r"\binsert\s+into\s+(?:\"?public\"?\.)?\"?([a-z_][a-z0-9_]*)\"?", re.I)
 
 
-def _chain(src, m):
-    lines = src[m.end():].split("\n")
+def _chain(src, match):
+    lines = src[match.end():].split("\n")
     chain = lines[0]
-    for ln in lines[1:]:
-        if not ln.lstrip().startswith("."):
+    for line in lines[1:]:
+        if not line.lstrip().startswith("."):
             break
-        chain += "\n" + ln
+        chain += "\n" + line
     return chain
 
 
 def inserted_tables(src):
     """Tables the file INSERTS into — the feature owns the entity. An UPDATE of a shared table gives no ownership."""
-    out = {t.lower() for t in INSERT_SQL.findall(src)}
-    for m in KNEX.finditer(src):
-        if re.search(r"\.\s*(?:insert|upsert)\s*\(", _chain(src, m)):
-            out.add(m.group(1).lower())
+    out = {table.lower() for table in INSERT_SQL.findall(src)}
+    for match in KNEX.finditer(src):
+        if re.search(r"\.\s*(?:insert|upsert)\s*\(", _chain(src, match)):
+            out.add(match.group(1).lower())
     return out
 
 
 def written_tables(src):
     """Tables the file WRITES to: raw SQL and query-builder chains (rest of the line + continuation lines `.x`)."""
-    out = {t.lower() for t in WRITE.findall(src)}
-    for m in KNEX.finditer(src):
-        if re.search(r"\.\s*(?:insert|update|del|delete|upsert)\s*\(", _chain(src, m)):
-            out.add(m.group(1).lower())
+    out = {table.lower() for table in WRITE.findall(src)}
+    for match in KNEX.finditer(src):
+        if re.search(r"\.\s*(?:insert|update|del|delete|upsert)\s*\(", _chain(src, match)):
+            out.add(match.group(1).lower())
     return out
 
 
@@ -707,11 +707,11 @@ def exclusions(block):
     for line in block.splitlines():
         if not EXCL.search(line):
             continue
-        masked = re.sub(r"`[^`]*`", lambda m: " " * len(m.group(0)), line)     # a separator inside ticks is no separator
-        kw = EXCL.search(masked)
-        sep = REASON.search(masked, kw.end())
+        masked = re.sub(r"`[^`]*`", lambda tick: " " * len(tick.group(0)), line)     # a separator inside ticks is no separator
+        keyword = EXCL.search(masked)
+        sep = REASON.search(masked, keyword.end())
         head = line[: sep.start()] if sep else line
-        ticks = re.findall(r"`([^`]+)`", head[kw.end():])
+        ticks = re.findall(r"`([^`]+)`", head[keyword.end():])
         named |= set(ticks)
         if ticks and sep:
             ok |= set(ticks)
@@ -725,24 +725,24 @@ def backend_repo(cfg: _config.Config, code: str) -> Path:
     if not isinstance(repos, list) or not repos:
         raise _config.ConfigError("repos.list is empty: declare the repositories as [[repos.list]] tables "
                                   "(name, path, role) in quality-runner.toml")
-    be = [r for r in repos if isinstance(r, dict) and str(r.get("role", "")).lower() == "backend"]
-    if not be:
+    backend = [repo for repo in repos if isinstance(repo, dict) and str(repo.get("role", "")).lower() == "backend"]
+    if not backend:
         raise _config.ConfigError("repos.list has no entry with role = \"backend\"")
-    return Path(code) / str(be[0].get("path") or be[0].get("name") or "backend")
+    return Path(code) / str(backend[0].get("path") or backend[0].get("name") or "backend")
 
 
 def analyse(cfg, note_path, code):
     note = _common.read_text(note_path, "note")
-    be = backend_repo(cfg, code)
-    mig = be / str(cfg.get("repos.migrations_dir", "migrations"))
+    backend = backend_repo(cfg, code)
+    mig = backend / str(cfg.get("repos.migrations_dir", "migrations"))
     blk = anchors_block(note)
     secs = split_sections(blk) if blk else {}
     if "entry" not in secs:
         raise _common.InputError("the note has no 'Anchors' block with 'Entry points' — there is no verdict")
-    if not be.is_dir():
+    if not backend.is_dir():
         raise _common.InputError(
-            f"backend repository {be} does not exist: --code is the folder that HOLDS the repositories (the run folder "
-            f"or a slice of it), and the `backend` row's path ({be.relative_to(code) if be.is_relative_to(code) else be}) "
+            f"backend repository {backend} does not exist: --code is the folder that HOLDS the repositories (the run folder "
+            f"or a slice of it), and the `backend` row's path ({backend.relative_to(code) if backend.is_relative_to(code) else backend}) "
             "is joined to it — there is no verdict")
     if not mig.is_dir():
         raise _common.InputError(f"migrations directory {mig} does not exist (repos.migrations_dir) — there is no verdict")
@@ -753,31 +753,31 @@ def analyse(cfg, note_path, code):
             "no verdict. Other schema sources (an ORM schema file, Django/Rails migrations) are checked by hand at the "
             "Phase 1 gate; say so in the gate report")
 
-    src_root = be / str(cfg.get("repos.source_dir", "src"))
-    routers = {f: routes_in(open(f, errors="ignore").read())
-               for f in cited_files(secs["entry"], str(src_root if src_root.is_dir() else be))}
-    routers = {f: r for f, r in routers.items() if r}
+    src_root = backend / str(cfg.get("repos.source_dir", "src"))
+    routers = {router_file: routes_in(open(router_file, errors="ignore").read())
+               for router_file in cited_files(secs["entry"], str(src_root if src_root.is_dir() else backend))}
+    routers = {router_file: routes for router_file, routes in routers.items() if routes}
     note_rest = rest_set(secs["entry"])
-    fs = field_sets(secs.get("fields", ""), known=set(tables))
-    note_fields = fs["fields"]
+    field_info = field_sets(secs.get("fields", ""), known=set(tables))
+    note_fields = field_info["fields"]
     # Three kinds of tables: OWN (heading in "Fields" or inserted into by the feature's routers) -> completeness;
     # SHARED (mentioned only as `table.field`) -> only "the named column exists"; edge tables -> out of scope.
-    headed = {t for t in fs["headed"] if t in tables}
+    headed = {table for table in field_info["headed"] if table in tables}
     inserted = set()
     scanned = set(routers)
-    for f in routers:
-        scanned |= set(imported_modules(f))
-    for f in scanned:
-        src = open(f, errors="ignore").read()
-        inserted |= {t for t in inserted_tables(src) if t in tables}
+    for router_file in routers:
+        scanned |= set(imported_modules(router_file))
+    for router_file in scanned:
+        src = open(router_file, errors="ignore").read()
+        inserted |= {table for table in inserted_tables(src) if table in tables}
     own_all = headed | inserted
-    dotted = {f.split(".")[0] for f in note_fields if f.split(".")[0] in tables}
+    dotted = {field.split(".")[0] for field in note_fields if field.split(".")[0] in tables}
     shared = dotted - own_all
-    nested = sorted(fs["nested"] & headed)
+    nested = sorted(field_info["nested"] & headed)
     rep = {"note": note_path, "code": code, "migrations": nmig, "migrations_format": mig_format,
            "tables_in_schema": len(tables),
            "nested_table_headings": nested,
-           "routers": [os.path.relpath(f, code) for f in sorted(routers)],
+           "routers": [os.path.relpath(router_file, code) for router_file in sorted(routers)],
            "own_tables": {"heading": sorted(headed), "inserted_by_routers": sorted(inserted), "scanned_files": len(scanned)},
            "shared_tables": sorted(shared)}
     if not routers:
@@ -791,43 +791,43 @@ def analyse(cfg, note_path, code):
             "`path/to/routes.py:LINE` in 'Entry points', or check the routes by hand and say so.")
 
     excl, bare, excl_named = exclusions(blk)
-    note_fields = {f for f in note_fields if f not in excl_named}     # named in an exclusion is not "covered"
+    note_fields = {field for field in note_fields if field not in excl_named}     # named in an exclusion is not "covered"
     gaps, n_excl, lines, miss_out = 0, 0, [], {"routes": [], "columns": [], "shared_columns": []}
-    for f, routes in sorted(routers.items()):
-        miss = sorted({(m.upper(), p) for m, p in routes
-                       if not any(rest_match((m.upper(), norm_path(p)), r) for r in note_rest)})
-        ex = [x for x in miss if route_excluded(x, os.path.relpath(f, code), excl)]
-        miss = [x for x in miss if x not in ex]
-        lines.append(f"  routes {os.path.relpath(f, code)}: in code {len(set(routes))} · covered in map "
-                     f"{len(set(routes)) - len(miss) - len(ex)}" + (f" · excluded with reason {len(ex)}" if ex else ""))
-        for m, p in miss:
-            lines.append(f"      ✗ {m} {p}")
-            miss_out["routes"].append(f"{m} {p} ({os.path.relpath(f, code)})")
+    for router_file, routes in sorted(routers.items()):
+        miss = sorted({(method.upper(), path) for method, path in routes
+                       if not any(rest_match((method.upper(), norm_path(path)), routes) for routes in note_rest)})
+        excluded = [route for route in miss if route_excluded(route, os.path.relpath(router_file, code), excl)]
+        miss = [route for route in miss if route not in excluded]
+        lines.append(f"  routes {os.path.relpath(router_file, code)}: in code {len(set(routes))} · covered in map "
+                     f"{len(set(routes)) - len(miss) - len(excluded)}" + (f" · excluded with reason {len(excluded)}" if excluded else ""))
+        for method, path in miss:
+            lines.append(f"      ✗ {method} {path}")
+            miss_out["routes"].append(f"{method} {path} ({os.path.relpath(router_file, code)})")
         gaps += len(miss)
-        n_excl += len(ex)
-    for t in sorted(own_all):
-        constrained = sorted(c for c, tg in tables[t].items() if tg)
-        free = sorted(c for c, tg in tables[t].items() if not tg)
-        have = {f.split(".", 1)[1] for f in note_fields if f.startswith(t + ".")}
-        ex = [c for c in constrained if c not in have and f"{t}.{c}" in excl]
-        miss = [c for c in constrained if c not in have and c not in ex]
-        tag = "" if t in headed else "  ! routers insert into this table but 'Fields' has no heading for it"
-        lines.append(f"  fields {t} (own): with constraints {len(constrained)} · in map "
-                     f"{len(constrained) - len(miss) - len(ex)}" + (f" · excluded with reason {len(ex)}" if ex else "")
-                     + f" · without constraints {len(free)} (not required, in map {len([c for c in free if c in have])}){tag}")
+        n_excl += len(excluded)
+    for table in sorted(own_all):
+        constrained = sorted(column for column, tags in tables[table].items() if tags)
+        free = sorted(column for column, tags in tables[table].items() if not tags)
+        have = {field.split(".", 1)[1] for field in note_fields if field.startswith(table + ".")}
+        excluded = [column for column in constrained if column not in have and f"{table}.{column}" in excl]
+        miss = [column for column in constrained if column not in have and column not in excluded]
+        tag = "" if table in headed else "  ! routers insert into this table but 'Fields' has no heading for it"
+        lines.append(f"  fields {table} (own): with constraints {len(constrained)} · in map "
+                     f"{len(constrained) - len(miss) - len(excluded)}" + (f" · excluded with reason {len(excluded)}" if excluded else "")
+                     + f" · without constraints {len(free)} (not required, in map {len([column for column in free if column in have])}){tag}")
         if miss:
-            lines.append("      ✗ " + ", ".join(c + " [" + "/".join(sorted(tables[t][c])) + "]" for c in miss))
-            miss_out["columns"] += [f"{t}.{c}" for c in miss]
+            lines.append("      ✗ " + ", ".join(column + " [" + "/".join(sorted(tables[table][column])) + "]" for column in miss))
+            miss_out["columns"] += [f"{table}.{column}" for column in miss]
         gaps += len(miss)
-        n_excl += len(ex)
+        n_excl += len(excluded)
     if bare:
         lines.append(f"  ! exclusions WITHOUT a reason (not counted): {len(bare)}")
-        lines += [f"      · {b}" for b in bare]
-    for t in sorted(shared):
-        named = sorted(f.split(".", 1)[1] for f in note_fields if f.startswith(t + "."))
-        bad = [c for c in named if c not in tables[t]]
-        lines.append(f"  fields {t} (shared): named {named} · missing from migrations: {bad or 'none'}")
-        miss_out["shared_columns"] += [f"{t}.{c}" for c in bad]
+        lines += [f"      · {bare_line}" for bare_line in bare]
+    for table in sorted(shared):
+        named = sorted(field.split(".", 1)[1] for field in note_fields if field.startswith(table + "."))
+        bad = [column for column in named if column not in tables[table]]
+        lines.append(f"  fields {table} (shared): named {named} · missing from migrations: {bad or 'none'}")
+        miss_out["shared_columns"] += [f"{table}.{column}" for column in bad]
         gaps += len(bad)
     rep.update(uncovered=miss_out, excluded_with_reason=n_excl, exclusions_without_reason=bare,
                not_verified=NOT_VERIFIED)
@@ -842,13 +842,13 @@ NOT_VERIFIED = ("data-layer operations · states · permissions · integration e
 
 def main(argv):
     cfg_arg, argv = _common.split_config_arg(argv)
-    ap = _common.make_parser("anchors-check.py", __doc__, "anchors-check.py --note NOTE.md --code DIR [--config FILE]")
-    ap.add_argument("--note", required=True, help="feature note with an Anchors block")
-    ap.add_argument("--code", required=True, help="directory holding the repositories (checkout of the slice)")
-    a = ap.parse_args(argv)
+    parser = _common.make_parser("anchors-check.py", __doc__, "anchors-check.py --note NOTE.md --code DIR [--config FILE]")
+    parser.add_argument("--note", required=True, help="feature note with an Anchors block")
+    parser.add_argument("--code", required=True, help="directory holding the repositories (checkout of the slice)")
+    args = parser.parse_args(argv)
     cfg = _config.load(cfg_arg)
-    rep, lines, gaps = analyse(cfg, a.note, a.code)
-    _common.info(f"source: note {a.note} · code {a.code} · migrations {rep['migrations']} "
+    rep, lines, gaps = analyse(cfg, args.note, args.code)
+    _common.info(f"source: note {args.note} · code {args.code} · migrations {rep['migrations']} "
                  f"({rep['migrations_format']}) · tables in schema "
                  f"{rep['tables_in_schema']}")
     _common.info(f"feature routers (from 'Entry points'): {rep['routers'] or '— none cited with router.<method>: routes not checked'}")
@@ -858,13 +858,13 @@ def main(argv):
     if rep["nested_table_headings"]:
         _common.info(f"  note: table heading(s) nested under another bullet, read as own tables: "
                      f"{rep['nested_table_headings']}")
-    for l in lines:
-        _common.info(l)
+    for line in lines:
+        _common.info(line)
     _common.info("  NOT checked mechanically: " + NOT_VERIFIED)
     uncovered = rep["uncovered"]
-    viol = [f"uncovered route: {x}" for x in uncovered["routes"]] + \
-           [f"uncovered column with a constraint: {x}" for x in uncovered["columns"]] + \
-           [f"shared column missing from migrations: {x}" for x in uncovered["shared_columns"]]
+    viol = [f"uncovered route: {column}" for column in uncovered["routes"]] + \
+           [f"uncovered column with a constraint: {column}" for column in uncovered["columns"]] + \
+           [f"shared column missing from migrations: {column}" for column in uncovered["shared_columns"]]
     code = _common.EXIT_VIOLATION if gaps else _common.EXIT_OK
     _common.emit({"gate": GATE, "status": "violation" if viol else "pass", "violations": viol, **rep})
     return code

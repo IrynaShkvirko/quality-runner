@@ -62,19 +62,19 @@ def route(setting: str, oracle: bool) -> dict:
 
 def main(argv: list[str]) -> int:
     cfg_arg, argv = _common.split_config_arg(argv)
-    p = _common.make_parser("route-no-ui.py", __doc__,
+    parser = _common.make_parser("route-no-ui.py", __doc__,
                               usage="route-no-ui.py [-h] [--config FILE] [--oracle {yes,no}]")
-    p.add_argument("--oracle", choices=["yes", "no"],
+    parser.add_argument("--oracle", choices=["yes", "no"],
                    help="does the ticket / documentation / permission matrix state the limit the server breaks?")
-    a = p.parse_args(argv)
+    args = parser.parse_args(argv)
     setting = _config.load(cfg_arg).no_ui_findings()
-    if a.oracle:
-        out = route(setting, a.oracle == "yes")
-        _common.info(f"qa.no_ui_findings = {setting}; oracle: {a.oracle} -> {out['disposition']}")
+    if args.oracle:
+        out = route(setting, args.oracle == "yes")
+        _common.info(f"qa.no_ui_findings = {setting}; oracle: {args.oracle} -> {out['disposition']}")
         _common.emit({"gate": GATE, "status": "pass", **out})
     else:
         _common.emit({"gate": GATE, "status": "pass", "setting": setting, "risk": RISK[setting],
-                      "table": {k: {"oracle": v[0], "no_oracle": v[1]} for k, v in TABLE.items()}})
+                      "table": {situation: {"oracle": routes[0], "no_oracle": routes[1]} for situation, routes in TABLE.items()}})
     return _common.EXIT_OK
 
 

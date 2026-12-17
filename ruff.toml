@@ -13,7 +13,6 @@ select = [
 ]
 ignore = [
   "E501",    # long lines: messages and patterns are kept whole; aim for 120
-  "E741",    # `l` as a short loop name over lines
   "E731",    # small lambdas assigned to names
 ]
 # No `I` (import sorting): import order is deliberate - the Python version guard and the sys.path line come first.

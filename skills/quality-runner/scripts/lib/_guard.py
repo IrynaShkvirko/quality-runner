@@ -7,7 +7,7 @@ A guard answers in one way everywhere (docs/event-schema.md, adapters/claude-cod
   exit    2 when it refuses, 0 otherwise
 
   Verdict.allow(**extra) · Verdict.deny(message, **extra) · Verdict.release(reason, **extra) ·
-  Verdict.of(code, message)                                          - what a decision returns
+  Verdict.from_code(code, message)                                   - what a decision returns
   answer(gate, verdict) -> exit code                                 - print it the standard way
   run_hook(cfg_arg, gate, want, decide) -> exit code                 - the hook cycle: read the event (of a kind in
                                                                        `want`), load the config for its directory,
@@ -47,33 +47,33 @@ class Verdict:
         return cls(False, reason, "released", extra)
 
     @classmethod
-    def of(cls, code: int, message: str = "", **extra) -> Verdict:
+    def from_code(cls, code: int, message: str = "", **extra) -> Verdict:
         """From the older (exit code, message) pair."""
         return cls.deny(message, **extra) if code else cls.allow(**extra)
 
 
-def answer(gate: str, v: Verdict) -> int:
-    out = {"gate": gate, "status": v.status, "violations": [v.message] if v.refused else []}
-    if v.status == "released":
-        out["reason"] = v.message
-    out.update(v.extra)
+def answer(gate: str, verdict: Verdict) -> int:
+    out = {"gate": gate, "status": verdict.status, "violations": [verdict.message] if verdict.refused else []}
+    if verdict.status == "released":
+        out["reason"] = verdict.message
+    out.update(verdict.extra)
     _common.emit(out)
-    if v.message:
-        _common.info(v.message)
-    return _common.EXIT_VIOLATION if v.refused else _common.EXIT_OK
+    if verdict.message:
+        _common.info(verdict.message)
+    return _common.EXIT_VIOLATION if verdict.refused else _common.EXIT_OK
 
 
 def run_hook(cfg_arg, gate: str, want: tuple[str, ...], decide) -> int:
-    ev = _common.read_event(want=want)
-    cfg = _config.load_for_dir(cfg_arg, ev.cwd)
-    return answer(gate, decide(cfg, ev))
+    event = _common.read_event(want=want)
+    cfg = _config.load_for_dir(cfg_arg, event.cwd)
+    return answer(gate, decide(cfg, event))
 
 
 class Rule:
     """One independent check. `check(ctx, event)` returns the refusal message, or None to pass the event on."""
     name = "rule"
 
-    def check(self, ctx, ev) -> str | None:          # pragma: no cover - interface
+    def check(self, ctx, event) -> str | None:          # pragma: no cover - interface
         raise NotImplementedError
 
     @property
@@ -83,22 +83,22 @@ class Rule:
 
 class RuleChain:
     def __init__(self, rules: list[Rule]):
-        names = [r.name for r in rules]
+        names = [rule.name for rule in rules]
         if len(set(names)) != len(names):
             raise ValueError(f"duplicate rule names: {names}")
         self.rules = list(rules)
 
-    def first(self, ctx, ev) -> tuple[str, str] | None:
+    def first(self, ctx, event) -> tuple[str, str] | None:
         """(rule name, message) of the first rule that refuses, or None."""
-        for r in self.rules:
-            msg = r.check(ctx, ev)
+        for rule in self.rules:
+            msg = rule.check(ctx, event)
             if msg:
-                return r.name, msg
+                return rule.name, msg
         return None
 
-    def decide(self, ctx, ev) -> Verdict:
-        hit = self.first(ctx, ev)
+    def decide(self, ctx, event) -> Verdict:
+        hit = self.first(ctx, event)
         return Verdict.deny(hit[1], rule=hit[0]) if hit else Verdict.allow()
 
     def describe(self) -> list[dict]:
-        return [{"rule": r.name, "summary": r.summary} for r in self.rules]
+        return [{"rule": rule.name, "summary": rule.summary} for rule in self.rules]

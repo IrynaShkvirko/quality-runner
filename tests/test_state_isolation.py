@@ -19,24 +19,24 @@ class StateIsolation(unittest.TestCase):
                              capture_output=True, text=True, env=dict(os.environ)).stdout.strip()
         self.assertEqual(os.path.realpath(out), os.path.realpath(FAKE_HOME))
         self.assertTrue(os.environ["QUALITY_RUNNER_HOME"].startswith(FAKE_HOME))
-        for v in ("QA_STOP_GATE_STATE", "QA_SKEPTIC_DIR", "QA_RUN_EVENTS_DIR", "QA_HYGIENE_STATE", "CLAUDE_PLUGIN_ROOT"):
-            self.assertNotIn(v, os.environ)
+        for var in ("QA_STOP_GATE_STATE", "QA_SKEPTIC_DIR", "QA_RUN_EVENTS_DIR", "QA_HYGIENE_STATE", "CLAUDE_PLUGIN_ROOT"):
+            self.assertNotIn(var, os.environ)
 
     def test_default_state_dirs_land_in_the_fake_home_not_the_real_one(self):
         sid = "iso-" + uuid.uuid4().hex
-        with tempfile.TemporaryDirectory() as td:
-            root = make_project(Path(td).resolve())
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            root = make_project(Path(tmp_dir).resolve())
             write(root / "qa-work/quality-runner/runs/r.md",
                   f"---\nstatus: in-progress\nphases: [P5]\n---\n<!-- P5-PLAN session={sid} cards=2 -->\n")
             # live-stop-gate: reminder counter (continuation stop writes it)
-            c, _, _ = run_script("live-stop-gate.py", [], cwd=root,
+            code, _, _ = run_script("live-stop-gate.py", [], cwd=root,
                                  stdin={"kind": "turn.end", "session_id": sid, "cwd": str(root), "continuation": True})
-            self.assertEqual(c, 2)
+            self.assertEqual(code, 2)
             # run-events: machine buffer
-            c, _, err = run_script("run-events.py", ["hook"], cwd=root,
+            code, _, err = run_script("run-events.py", ["hook"], cwd=root,
                                    stdin={"kind": "session.start", "session_id": sid, "cwd": str(root),
                                           "data": {"source": "startup"}})
-            self.assertEqual(c, 0, err)
+            self.assertEqual(code, 0, err)
         fake = Path(FAKE_HOME) / ".quality-runner"
         self.assertTrue((fake / "stop-gate" / f"{sid}.json").is_file(), list(fake.rglob("*")))
         self.assertTrue((fake / "run-events" / f"{sid}.jsonl").is_file())
