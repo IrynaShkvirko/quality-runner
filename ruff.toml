@@ -1,6 +1,6 @@
 # Linter for the package scripts, the adapters and the tests: `ruff check .` (CI runs it on every push and PR).
 # Stdlib-only code: ruff is a dev/CI tool, never a runtime dependency.
-target-version = "py311"
+target-version = "py312"
 line-length = 120
 extend-exclude = ["Claude outputs"]
 

@@ -1,4 +1,4 @@
-"""Python version guard (scripts/lib/_pyguard.py): an interpreter older than 3.11 never ends in a traceback.
+"""Python version guard (scripts/lib/_pyguard.py): an interpreter older than 3.12 never ends in a traceback.
 
 Covers the Claude Code adapter. Outside a quality-runner project every hook entry point stays silent
 (exit 0) on any Python; inside one a hook says once per session that Python is too old (stderr, exit 1),
@@ -164,7 +164,7 @@ class Simulated(GuardChecks, unittest.TestCase):
 
 def find_old_python():
     cands = [os.environ.get("QA_OLD_PYTHON"), "/usr/bin/python3"]
-    cands += [shutil.which(f"python3.{m}") for m in (8, 9, 10)]
+    cands += [shutil.which(f"python3.{m}") for m in (8, 9, 10, 11)]
     for c in cands:
         if not c or not os.path.isfile(c):
             continue
@@ -173,7 +173,7 @@ def find_old_python():
                                text=True, timeout=30).stdout.strip()
         except (OSError, subprocess.SubprocessError):
             continue
-        if v and tuple(int(x) for x in v.split(".")) < (3, 11):
+        if v and tuple(int(x) for x in v.split(".")) < (3, 12):
             return c, v
     return None, None
 
@@ -181,7 +181,7 @@ def find_old_python():
 OLD_PY, OLD_VERSION = find_old_python()
 
 
-@unittest.skipUnless(OLD_PY, "no Python older than 3.11 found ($QA_OLD_PYTHON, /usr/bin/python3, python3.8-3.10)")
+@unittest.skipUnless(OLD_PY, "no Python older than 3.12 found ($QA_OLD_PYTHON, /usr/bin/python3, python3.8-3.11)")
 class RealOldPython(GuardChecks, unittest.TestCase):
     version = OLD_VERSION or ""
 

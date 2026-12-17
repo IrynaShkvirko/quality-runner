@@ -20,7 +20,7 @@ from pathlib import Path
 
 import _pyguard
 
-_pyguard.require()   # before anything 3.11-only: an old Python stops with one line and exit 3, not a traceback
+_pyguard.require()   # before anything 3.12-only: an old Python stops with one line and exit 3, not a traceback
 
 import _config  # noqa: E402
 
