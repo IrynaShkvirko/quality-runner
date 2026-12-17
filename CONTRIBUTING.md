@@ -48,8 +48,7 @@ Thank you for helping. This file holds the rules for changes to the package itse
   (`tests/test_config_contract.py` checks the contract).
 
 ## Checks before a change
-Run all four from the repository root; all must pass. CI runs the first two on Python 3.11, the lowest version the
-package supports, so code must not use newer syntax.
+Run all four from the repository root; all must pass. CI runs the first two on Python 3.12.
 
 ```bash
 python3 -m unittest discover -s tests
