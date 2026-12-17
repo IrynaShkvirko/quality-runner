@@ -37,6 +37,8 @@ NO_TICKET = re.compile(r"·\s*ticket:\s*none\b\s*([^·\n]*)")
 HEAD_SHA = re.compile(r"\bhead\s+([0-9a-f]{7,40})\b")
 SHA = re.compile(r"[0-9a-f]{7,40}")
 DIGEST = re.compile(r"sha256:([0-9a-f]{16,64})\b")
+# The **Digest:** line holds exactly what `check-context.py digest` prints: one `sha256:` and 16 lowercase hex digits.
+DIGEST_VALUE = re.compile(r"sha256:[0-9a-f]{16}")
 DECISIONS = ("unchanged", "continue-snapshot", "refresh", "back-to-P1", "back-to-P2", "back-to-P3", "back-to-P4", "back-to-P5")
 HEADER = re.compile(r"^>\s*feature:\s*\S.*·\s*fetched:\s*\S+.*·\s*store:\s*(excerpt|full|links)\b", re.M)
 SECTION = re.compile(r"^## (.+?)\s*$", re.M)
@@ -156,10 +158,14 @@ def check_file(cfg, path: Path) -> tuple[list[str], dict]:
         if status in ("complete", "truncated"):
             if not fields.get("updated"):
                 probs.append(f"{iid}: no **Updated:** (the source's last-update time; C4 freshness compares it)")
-            if ctx_item["kind"] in DIGEST_KINDS and not DIGEST.search(fields.get("digest", "")):
+            digest = fields.get("digest", "").strip()
+            if ctx_item["kind"] in DIGEST_KINDS and not digest:
                 probs.append(f"{iid}: no **Digest:** sha256:… (check-context.py digest over its "
                              f"{'texts and states' if ctx_item['kind'] == 'design' else 'fields and comments'}; the freshness "
                              f"check compares it)")
+            elif ctx_item["kind"] in DIGEST_KINDS and not DIGEST_VALUE.fullmatch(digest):
+                probs.append(f"{iid}: **Digest:** `{digest[:40]}` is not one value as check-context.py digest prints it "
+                             f"(sha256: and 16 lowercase hex digits, nothing else)")
             if ctx_item["kind"] == "design" and not fields.get("design"):
                 probs.append(f"{iid}: no **Design:** line (texts: N · states: … · components: N)")
             if ctx_item["kind"] in ISSUE_KINDS:
@@ -386,7 +392,7 @@ def env_values(names: list[str]) -> dict[str, str]:
 
 def check_secrets(cfg, extra: list[str]) -> tuple[list[str], dict]:
     probs: list[str] = []
-    names = [str(extra_path) for extra_path in (cfg.get("context.secret_env") or [])]
+    names = [str(env_name) for env_name in (cfg.get("context.secret_env") or [])]
     missing = [var_name for var_name in names if not os.environ.get(var_name)]
     for var_name in missing:
         probs.append(f"environment variable {var_name} is not set (context.secret_env); set it in your shell or in a "
@@ -416,12 +422,12 @@ def check_secrets(cfg, extra: list[str]) -> tuple[list[str], dict]:
         scanned += 1
         text = path.read_text(encoding="utf-8", errors="replace")
         rel = cfg.rel(path)
-        for var_name, line in enumerate(text.splitlines(), 1):
+        for line_no, line in enumerate(text.splitlines(), 1):
             for name, val in values.items():
                 if len(val) >= 8 and val in line:
-                    probs.append(f"{rel}:{var_name}: the value of {name} is written here literally — replace it with ${{{name}}}")
+                    probs.append(f"{rel}:{line_no}: the value of {name} is written here literally — replace it with ${{{name}}}")
             if TOKEN.search(line):
-                probs.append(f"{rel}:{var_name}: token-shaped text (the value is not printed) — move it to an environment variable")
+                probs.append(f"{rel}:{line_no}: token-shaped text (the value is not printed) — move it to an environment variable")
         if path.name == ".mcp.json":
             try:
                 servers = (json.loads(text) or {}).get("mcpServers") or {}

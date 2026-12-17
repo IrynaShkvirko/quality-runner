@@ -261,6 +261,16 @@ class Freshness(Base):
         self.assertEqual(code, 2)
         self.assertIn("CTX-1: no **Digest:**", err)
 
+    def test_digest_must_be_one_value_as_the_digest_command_prints_it(self):
+        good = "- **Digest:** sha256:0123456789abcdef\n"
+        for bad in ("sha256:sha256:0123456789abcdef", "sha256:0123456789ABCDEF", "sha256:0123456789abcde",
+                    "sha256:0123456789abcdef0", "0123456789abcdef", "sha256:0123456789abcdef · stale"):
+            with self.subTest(digest=bad):
+                code, _, err = self.check(GOOD.replace(good, f"- **Digest:** {bad}\n"))
+                self.assertEqual(code, 2, err)
+                self.assertIn("CTX-1: **Digest:**", err)
+                self.assertIn("is not one value", err)
+
     def test_unchanged(self):
         code, out, err = self.fresh(self.same())
         self.assertEqual(code, 0, err)

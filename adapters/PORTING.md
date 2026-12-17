@@ -66,7 +66,7 @@ a port most often loses enforcement silently — are marked ⚠️.
    `skills/quality-runner/`**: it is shared by every agent; agent-specific wording lives only in your adapter folder.
 6. **Test without the agent:** `tests/adapters/test_<agent>.py` with payload fixtures shaped exactly as your
    documentation shows (cite the URL in the fixture), covering: each event mapping; a blocking round trip through a
-   real gate script; silence without `quality-runner.toml`; the session id. Run `python3 -m unittest discover -s tests`.
+   real gate script; silence without `quality-runner.toml`; the session id. Run `python3 -m pytest`.
 7. **Test live, each check with a negative control** (if the agent is installed and signed in), in a scratch folder
    with a minimal `quality-runner.toml`:
    - session id: the agent reports the id the hook saw; in a folder without the config it reports none;

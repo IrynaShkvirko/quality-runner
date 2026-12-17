@@ -567,7 +567,7 @@ CHANGELOG.md  LICENSE    release notes; MIT licence
 
 ## Development
 
-- Tests: `python3 -m unittest discover -s tests` (Python 3.12+); lint: `ruff check .` (config in `ruff.toml`). CI runs
+- Tests: `python3 -m pytest` (Python 3.12+, `pip install pytest`); lint: `ruff check .` (config in `ruff.toml`). CI runs
   both on Python 3.12.
 - Plugin manifests: `claude plugin validate --strict .` and `claude plugin validate --strict .claude-plugin/plugin.json`.
 - Rules for changes: [CONTRIBUTING.md](CONTRIBUTING.md). Release notes: [CHANGELOG.md](CHANGELOG.md). Planned and done
