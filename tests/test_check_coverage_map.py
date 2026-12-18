@@ -1,77 +1,69 @@
+"""check-coverage-map.py: a case file's coverage map names every rule of the feature note, each with its cases."""
 import json
-import unittest
 
-from helpers import FIXTURES, TempProject, run_script, write
+from helpers import run_script
 
-FIXTURE_DIR = FIXTURES / "check-coverage-map"
 SCRIPT = "check-coverage-map.py"
+ORDERS = "qa-work/test-cases/orders"
 
 
-def project(transcript_path, names):
-    for name in names:
-        write(transcript_path.root / "qa-work/test-cases/orders" / name, (FIXTURE_DIR / name).read_text())
-    write(transcript_path.root / "qa-work/feature-notes/orders/orders.md", (FIXTURE_DIR / "note.md").read_text())
-    return transcript_path.root / "qa-work/test-cases/orders"
+def test_help():
+    code, out, _ = run_script(SCRIPT, ["--help"])
+
+    assert code == 0
+    assert "exit codes" in out
 
 
-class CheckCoverageMap(unittest.TestCase):
-    def test_help(self):
-        code, out, _ = run_script(SCRIPT, ["--help"])
-        self.assertEqual(code, 0)
-        self.assertIn("exit codes", out)
+def test_pass_with_note_and_summary(coverage_project):
+    root = coverage_project("ok.md")
+    code, out, err = run_script(SCRIPT, [str(root / ORDERS / "ok.md"), "--summary"], cwd=root)
 
-    def test_pass_with_note_and_summary(self):
-        with TempProject() as transcript_path:
-            folder = project(transcript_path, ["ok.md"])
-            code, out, err = run_script(SCRIPT, [str(folder / "ok.md"), "--summary"], cwd=transcript_path.root)
-            self.assertEqual(code, 0, err)
-            self.assertIn("2 cases", json.loads(out)["summary"])
-
-    def test_violations(self):
-        with TempProject() as transcript_path:
-            folder = project(transcript_path, ["bad.md"])
-            code, out, err = run_script(SCRIPT, [str(folder / "bad.md")], cwd=transcript_path.root)
-            self.assertEqual(code, 2)
-            self.assertIn("TC-9.9", err)
-            self.assertIn("empty cell", err)
-
-    def test_note_reconciliation_finds_lost_rule(self):
-        with TempProject() as transcript_path:
-            folder = project(transcript_path, ["ok.md"])
-            # drop the R-ORD-02 row from the map
-            path = folder / "ok.md"
-            path.write_text("\n".join(line for line in path.read_text().splitlines() if "R-ORD-02" not in line) + "\n")
-            code, _, err = run_script(SCRIPT, [str(path)], cwd=transcript_path.root)
-            self.assertEqual(code, 2)
-            self.assertIn("R-ORD-02 from the note", err)
-
-    def test_file_without_map_is_violation(self):
-        with TempProject() as transcript_path:
-            folder = project(transcript_path, ["nomap.md"])
-            code, _, err = run_script(SCRIPT, [str(folder / "nomap.md")], cwd=transcript_path.root)
-            self.assertEqual(code, 2)
-            self.assertIn("no `## Coverage map`", err)
-
-    def test_all_flags_new_file_without_map(self):
-        with TempProject() as transcript_path:
-            project(transcript_path, ["ok.md", "nomap.md"])
-            code, _, err = run_script(SCRIPT, ["--all"], cwd=transcript_path.root)
-            self.assertEqual(code, 2)
-            self.assertIn("nomap.md", err)
-
-    def test_missing_file_is_input_error(self):
-        with TempProject() as transcript_path:
-            code, _, err = run_script(SCRIPT, [str(transcript_path.root / "nope.md")], cwd=transcript_path.root)
-            self.assertEqual(code, 4)
-
-    def test_missing_note_is_input_error(self):
-        with TempProject() as transcript_path:
-            folder = project(transcript_path, ["ok.md"])
-            (transcript_path.root / "qa-work/feature-notes/orders/orders.md").unlink()
-            code, _, err = run_script(SCRIPT, [str(folder / "ok.md")], cwd=transcript_path.root)
-            self.assertEqual(code, 4)
-            self.assertIn("note", err)
+    assert code == 0, err
+    assert "2 cases" in json.loads(out)["summary"]
 
 
-if __name__ == "__main__":
-    unittest.main()
+def test_violations(coverage_project):
+    root = coverage_project("bad.md")
+    code, _, err = run_script(SCRIPT, [str(root / ORDERS / "bad.md")], cwd=root)
+
+    assert code == 2
+    assert "TC-9.9" in err
+    assert "empty cell" in err
+
+
+def test_note_reconciliation_finds_lost_rule(coverage_project):
+    root = coverage_project("ok.md")
+    path = root / ORDERS / "ok.md"
+    path.write_text("\n".join(line for line in path.read_text().splitlines() if "R-ORD-02" not in line) + "\n")
+    code, _, err = run_script(SCRIPT, [str(path)], cwd=root)
+
+    assert code == 2
+    assert "R-ORD-02 from the note" in err
+
+
+def test_file_without_map_is_violation(coverage_project):
+    root = coverage_project("nomap.md")
+    code, _, err = run_script(SCRIPT, [str(root / ORDERS / "nomap.md")], cwd=root)
+
+    assert code == 2
+    assert "no `## Coverage map`" in err
+
+
+def test_all_flags_new_file_without_map(coverage_project):
+    code, _, err = run_script(SCRIPT, ["--all"], cwd=coverage_project("ok.md", "nomap.md"))
+
+    assert code == 2
+    assert "nomap.md" in err
+
+
+def test_missing_file_is_input_error(root):
+    assert run_script(SCRIPT, [str(root / "nope.md")], cwd=root)[0] == 4
+
+
+def test_missing_note_is_input_error(coverage_project):
+    root = coverage_project("ok.md")
+    (root / "qa-work/feature-notes/orders/orders.md").unlink()
+    code, _, err = run_script(SCRIPT, [str(root / ORDERS / "ok.md")], cwd=root)
+
+    assert code == 4
+    assert "note" in err

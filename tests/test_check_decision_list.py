@@ -1,60 +1,54 @@
+"""check-decision-list.py: every red line of a feature note's decision list carries its legacy line, disposition,
+citation and named query."""
 import json
-import unittest
 
-from helpers import FIXTURES, TempProject, run_script, write
+import pytest
+from helpers import DATA, run_script
 
-FIXTURE_DIR = FIXTURES / "check-decision-list"
+NOTES_DATA = DATA / "check-decision-list"
 SCRIPT = "check-decision-list.py"
-NOTES = "qa-work/feature-notes/orders"
 
 
-def with_notes(transcript_path, *names):
-    for name in names:
-        write(transcript_path.root / NOTES / name, (FIXTURE_DIR / name).read_text())
+def test_help():
+    code, out, _ = run_script(SCRIPT, ["--help"])
+
+    assert code == 0
+    assert "exit codes" in out
 
 
-class CheckDecisionList(unittest.TestCase):
-    def test_help(self):
-        code, out, _ = run_script(SCRIPT, ["--help"])
-        self.assertEqual(code, 0)
-        self.assertIn("exit codes", out)
+def test_pass(notes_project):
+    code, out, err = run_script(SCRIPT, [], cwd=notes_project("good.md", "no_red.md"))
 
-    def test_pass(self):
-        with TempProject() as transcript_path:
-            with_notes(transcript_path, "good.md", "no_red.md")
-            code, out, err = run_script(SCRIPT, [], cwd=transcript_path.root)
-            self.assertEqual(code, 0, err)
-            self.assertEqual(json.loads(out)["notes_checked"], 1)
-
-    def test_violations(self):
-        with TempProject() as transcript_path:
-            with_notes(transcript_path, "bad.md")
-            code, out, err = run_script(SCRIPT, [], cwd=transcript_path.root)
-            self.assertEqual(code, 2)
-            for frag in ("without a legacy line", "without a disposition", "without a citation",
-                         "without a named query"):
-                self.assertIn(frag, err)
-
-    def test_path_option(self):
-        with TempProject() as transcript_path:
-            code, out, err = run_script(SCRIPT, ["--path", str(FIXTURE_DIR), "--all-dates"], cwd=transcript_path.root)
-            self.assertEqual(code, 2)          # bad.md is in the fixture directory
-            self.assertIn("bad.md", err)
-
-    def test_ratchet_skips_old_notes(self):
-        toml = '\n[guards]\ndecision_list_since = "2027-01-01"\n'
-        with TempProject(toml) as transcript_path:
-            with_notes(transcript_path, "bad.md")
-            code, out, _ = run_script(SCRIPT, [], cwd=transcript_path.root)
-            self.assertEqual(code, 0)
-            self.assertEqual(json.loads(out)["notes_checked"], 0)
-
-    def test_missing_notes_dir_is_input_error(self):
-        with TempProject() as transcript_path:
-            code, _, err = run_script(SCRIPT, [], cwd=transcript_path.root)
-            self.assertEqual(code, 4)
-            self.assertIn("does not exist", err)
+    assert code == 0, err
+    assert json.loads(out)["notes_checked"] == 1
 
 
-if __name__ == "__main__":
-    unittest.main()
+@pytest.mark.parametrize("fragment", ["without a legacy line", "without a disposition", "without a citation",
+                                      "without a named query"])
+def test_violations(notes_project, fragment):
+    code, _, err = run_script(SCRIPT, [], cwd=notes_project("bad.md"))
+
+    assert code == 2
+    assert fragment in err
+
+
+def test_path_option(root):
+    code, _, err = run_script(SCRIPT, ["--path", str(NOTES_DATA), "--all-dates"], cwd=root)
+
+    assert code == 2                                   # bad.md is in the sample directory
+    assert "bad.md" in err
+
+
+def test_ratchet_skips_old_notes(notes_project):
+    root = notes_project("bad.md", extra='\n[guards]\ndecision_list_since = "2027-01-01"\n')
+    code, out, _ = run_script(SCRIPT, [], cwd=root)
+
+    assert code == 0
+    assert json.loads(out)["notes_checked"] == 0
+
+
+def test_missing_notes_dir_is_input_error(root):
+    code, _, err = run_script(SCRIPT, [], cwd=root)
+
+    assert code == 4
+    assert "does not exist" in err

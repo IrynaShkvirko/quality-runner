@@ -52,8 +52,7 @@ Thank you for helping. This file holds the rules for changes to the package itse
   exactly what the test guards (or a flaw for the scripted agent), and the text of the failure it must produce.
   `test_mutants_manifest.py` fails on a test without one; `check_mutants.py` runs them. A test that has never been
   seen failing for the right reason is not done.
-- Tests are pytest-style; the unit tests still in unittest style move over in the next change, and a new or
-  rewritten test follows these rules. A test file holds only the test steps and the asserts:
+- All tests are pytest-style. A test file holds only the test steps and the asserts:
   - fixtures live in fixture modules: `tests/fixtures/` (one module per area, registered in `tests/conftest.py`) for the
     unit tests, `tests/integration/conftest.py` for projects, fake servers, MCP clients, the guard and agent runs;
   - payloads (hook payloads, events, journal rows, transcripts, run files; JSON-RPC messages, scenarios and `.mcp.json`

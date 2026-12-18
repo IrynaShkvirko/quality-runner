@@ -168,23 +168,3 @@ def git(cwd: str | os.PathLike, *args: str) -> str:
     completed = subprocess.run(["git", "-c", "user.email=qa@example.com", "-c", "user.name=QA", *args], cwd=str(cwd),
                                capture_output=True, text=True, check=True)
     return completed.stdout
-
-
-# --- for the unittest-style files until they move to pytest (the next change removes these) -------------------
-
-FIXTURES = DATA                                                    # the sample files moved to tests/data/
-
-
-class TempProject:
-    """Context manager: temp dir with quality-runner.toml; ``.root`` is the project path."""
-
-    def __init__(self, toml_extra: str = ""):
-        self.toml_extra = toml_extra
-
-    def __enter__(self):
-        self._td = tempfile.TemporaryDirectory()
-        self.root = make_project(os.path.realpath(self._td.name), self.toml_extra)
-        return self
-
-    def __exit__(self, *args):
-        self._td.cleanup()
