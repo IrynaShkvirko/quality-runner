@@ -52,13 +52,17 @@ Thank you for helping. This file holds the rules for changes to the package itse
   exactly what the test guards (or a flaw for the scripted agent), and the text of the failure it must produce.
   `test_mutants_manifest.py` fails on a test without one; `check_mutants.py` runs them. A test that has never been
   seen failing for the right reason is not done.
-- Integration tests are pytest-style; the unit tests stay unittest-style and pytest runs both. A test file holds only
-  the test steps and the asserts:
-  - fixtures (projects, fake servers, MCP clients, the guard, agent runs) live in `tests/integration/conftest.py`;
-  - payloads (hook payloads, JSON-RPC messages, scenarios, `.mcp.json` entries) come from `factories.py`;
-  - step helpers that do not assert (the MCP client, paging, the hook and agent runners) live in `support.py`;
-  - configs and prompts the tests use are files in `tests/integration/data/`, not strings in the test;
-  - cases of one check are `@pytest.mark.parametrize` rows, not a loop;
+- Tests are pytest-style; the unit tests still in unittest style move over in the next change, and a new or
+  rewritten test follows these rules. A test file holds only the test steps and the asserts:
+  - fixtures live in fixture modules: `tests/fixtures/` (one module per area, registered in `tests/conftest.py`) for the
+    unit tests, `tests/integration/conftest.py` for projects, fake servers, MCP clients, the guard and agent runs;
+  - payloads (hook payloads, events, journal rows, transcripts, run files; JSON-RPC messages, scenarios and `.mcp.json`
+    entries for the integration tests) come from factories: `tests/factories/`, `tests/integration/factories.py`;
+  - step helpers that do not assert (runners, small servers, git repos) live in `tests/support/` and
+    `tests/integration/support.py`;
+  - configs, notes, journals and prompts the tests use are files in `tests/data/` and `tests/integration/data/`, not
+    multi-line strings in the test;
+  - cases of one check are `@pytest.mark.parametrize` rows, not a loop or a subTest;
   - no test file edits `sys.path`: the import roots are set in `pytest.ini`;
   - harness code logs through `logging` (`qr.*` loggers); pytest shows the log of a failing test.
 - A server's tool names and schemas come from its snapshot (`tests/integration/snapshots/`, refreshed as its

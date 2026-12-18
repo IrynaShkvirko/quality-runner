@@ -1,0 +1,6 @@
+CARD-2: report
+Role: admin
+Input fact: order 17 is open
+Steps: 1. open the report
+Observe: the total in the Total row.
+You do not know the expected result — record what you see.

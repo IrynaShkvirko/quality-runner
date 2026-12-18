@@ -1,0 +1,14 @@
+
+[tracker]
+read = "mcp:atlassian"
+
+[context]
+excerpt_chars = 200
+
+[context.github]
+read = "mcp:github"
+repos = ["acme/orders"]
+
+[context.figma]
+read = "mcp:figma"
+max_frames = 1

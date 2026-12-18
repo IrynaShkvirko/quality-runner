@@ -1,0 +1,11 @@
+{"ts": "2026-12-11T09:00:00Z", "sid": "s1", "ev": "session", "host": "h"}
+{"ts": "2026-12-11T09:01:00Z", "sid": "s1", "ev": "prompt", "kind": "human", "text": "/quality-runner X web"}
+{"ts": "2026-12-11T09:05:00Z", "sid": "s1", "ev": "agent", "id": "a1", "type": "code-mapper", "model": "claude-sonnet-5-5"}
+{"ts": "2026-12-11T09:20:00Z", "sid": "s1", "ev": "agent-end", "id": "a1", "type": "code-mapper", "usage_sum": 1500, "usage": {"claude-sonnet-5-5": {"in": 500, "out": 1000, "cw": 0, "cr": 0}}}
+{"ts": "2026-12-11T09:30:00Z", "sid": "s1", "ev": "check", "script": "check-gate-report.py", "exit": 2, "status": "violation", "reason": "main part 17 lines > 15"}
+{"ts": "2026-12-11T09:40:00Z", "sid": "s1", "ev": "turn", "q": true, "gate_form": true, "usage": {"claude-opus-5-5": {"in": 100, "out": 2000, "cw": 10000, "cr": 50000}}}
+{"ts": "2026-12-11T09:45:00Z", "sid": "s1", "ev": "prompt", "kind": "human", "text": "ok, scope as is"}
+{"ts": "2026-12-11T09:50:00Z", "sid": "s1", "ev": "commit", "sha": "abc1234", "subject": "P1: gate passed"}
+{"ts": "2026-12-11T10:10:00Z", "sid": "s2", "ev": "guard", "gates": ["gate-wait-hook.py"], "tool": "Write", "reason": "a gate is open"}
+{"ts": "2026-12-11T10:20:00Z", "sid": "s2", "ev": "turn", "usage": {"claude-opus-5-5": {"in": 50, "out": 900, "cw": 0, "cr": 20000}}}
+{"ts": "2026-12-11T10:21:00Z", "sid": "s2", "ev": "agent", "id": "a2", "type": "rules-skeptic"}
