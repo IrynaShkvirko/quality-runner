@@ -1,0 +1,13 @@
+
+[tracker]
+prefix = "PROJ"
+
+[[repos.list]]
+name = "web"
+path = "web"
+role = "frontend"
+
+[[repos.list]]
+name = "api"
+path = "api"
+role = "backend"

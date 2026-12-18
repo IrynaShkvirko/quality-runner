@@ -1,0 +1,8 @@
+
+[guards]
+skeptic_zones_web = ["app/web", "packages", "server/src", "server/migrations"]
+skeptic_zones_mobile = ["app/mobile", "packages", "server/src", "server/migrations"]
+skeptic_open_prefixes = ["app/web/src/legacy", "app/web/src/ui"]
+skeptic_open_substrings = ["_init/"]
+skeptic_component_dir_patterns = ['app/web/src/components/[^/]+/[^/]+']
+skeptic_mcp_allow = ['^mcp__tracker__(get|search)']

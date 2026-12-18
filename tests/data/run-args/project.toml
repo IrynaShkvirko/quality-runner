@@ -1,0 +1,27 @@
+
+[tracker]
+kind = "jira"
+prefix = "PROJ"
+base_url = "https://acme.atlassian.net"
+
+[envs]
+default = "dev"
+
+[[envs.list]]
+name = "dev"
+base_url = "https://dev.acme.test"
+api_url = "https://dev.acme.test/api"
+live_allowed = "yes"
+write_allowed = "yes"
+
+[[envs.list]]
+name = "stage"
+base_url = "https://stage.acme.test"
+live_allowed = "yes"
+write_allowed = "no"
+
+[[envs.list]]
+name = "prod"
+base_url = "https://acme.test"
+live_allowed = "no"
+write_allowed = "no"

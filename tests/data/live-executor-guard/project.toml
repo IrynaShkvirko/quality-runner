@@ -1,0 +1,8 @@
+
+[channels.web]
+tool = "playwright-mcp"
+
+[guards]
+device_tool_prefixes = ["mcp__chrome__"]
+device_commands = ["stand.sh"]
+device_command_patterns = ['wrapper\.sh[^;&|\n]*--browser']
