@@ -2,52 +2,50 @@
 import os
 import subprocess
 import sys
-import tempfile
-import unittest
 import uuid
 from pathlib import Path
 
 import helpers
-from helpers import FAKE_HOME, REAL_HOME, make_project, run_script, write
+import pytest
+from factories import events
+from helpers import FAKE_HOME, REAL_HOME, run_script, write
+
+OVERRIDES = ("QA_STOP_GATE_STATE", "QA_SKEPTIC_DIR", "QA_RUN_EVENTS_DIR", "QA_HYGIENE_STATE", "CLAUDE_PLUGIN_ROOT")
 
 
-class StateIsolation(unittest.TestCase):
-    def test_home_is_a_throwaway_directory(self):
-        self.assertNotEqual(os.path.realpath(REAL_HOME), os.path.realpath(FAKE_HOME))
-        self.assertEqual(os.path.realpath(os.path.expanduser("~")), os.path.realpath(FAKE_HOME))
-        out = subprocess.run([sys.executable, "-c", "from pathlib import Path; print(Path.home())"],
-                             capture_output=True, text=True, env=dict(os.environ)).stdout.strip()
-        self.assertEqual(os.path.realpath(out), os.path.realpath(FAKE_HOME))
-        self.assertTrue(os.environ["QUALITY_RUNNER_HOME"].startswith(FAKE_HOME))
-        for var in ("QA_STOP_GATE_STATE", "QA_SKEPTIC_DIR", "QA_RUN_EVENTS_DIR", "QA_HYGIENE_STATE", "CLAUDE_PLUGIN_ROOT"):
-            self.assertNotIn(var, os.environ)
+def test_home_is_a_throwaway_directory():
+    child_home = subprocess.run([sys.executable, "-c", "from pathlib import Path; print(Path.home())"],
+                                capture_output=True, text=True, env=dict(os.environ)).stdout.strip()
 
-    def test_default_state_dirs_land_in_the_fake_home_not_the_real_one(self):
-        sid = "iso-" + uuid.uuid4().hex
-        with tempfile.TemporaryDirectory() as tmp_dir:
-            root = make_project(Path(tmp_dir).resolve())
-            write(root / "qa-work/quality-runner/runs/r.md",
-                  f"---\nstatus: in-progress\nphases: [P5]\n---\n<!-- P5-PLAN session={sid} cards=2 -->\n")
-            # live-stop-gate: reminder counter (continuation stop writes it)
-            code, _, _ = run_script("live-stop-gate.py", [], cwd=root,
-                                 stdin={"kind": "turn.end", "session_id": sid, "cwd": str(root), "continuation": True})
-            self.assertEqual(code, 2)
-            # run-events: machine buffer
-            code, _, err = run_script("run-events.py", ["hook"], cwd=root,
-                                   stdin={"kind": "session.start", "session_id": sid, "cwd": str(root),
-                                          "data": {"source": "startup"}})
-            self.assertEqual(code, 0, err)
-        fake = Path(FAKE_HOME) / ".quality-runner"
-        self.assertTrue((fake / "stop-gate" / f"{sid}.json").is_file(), list(fake.rglob("*")))
-        self.assertTrue((fake / "run-events" / f"{sid}.jsonl").is_file())
-        real = Path(REAL_HOME) / ".quality-runner"
-        self.assertEqual(list(real.rglob(f"*{sid}*")) if real.is_dir() else [], [])
-
-    def test_test_session_files_in_the_real_home_are_untouched(self):
-        # Earlier, unisolated runs left files such as sess-1.json in the real ~/.quality-runner; whatever is there
-        # must not be created or modified by this run.
-        self.assertEqual(helpers.real_state_files(), helpers.REAL_STATE_AT_START)
+    assert os.path.realpath(REAL_HOME) != os.path.realpath(FAKE_HOME)
+    assert os.path.realpath(os.path.expanduser("~")) == os.path.realpath(FAKE_HOME)
+    assert os.path.realpath(child_home) == os.path.realpath(FAKE_HOME)
+    assert os.environ["QUALITY_RUNNER_HOME"].startswith(FAKE_HOME)
 
 
-if __name__ == "__main__":
-    unittest.main()
+@pytest.mark.parametrize("variable", OVERRIDES)
+def test_no_override_variable_leaks_in(variable):
+    assert variable not in os.environ
+
+
+def test_default_state_dirs_land_in_the_fake_home_not_the_real_one(root):
+    sid = "iso-" + uuid.uuid4().hex
+    write(root / "qa-work/quality-runner/runs/r.md",
+          f"---\nstatus: in-progress\nphases: [P5]\n---\n<!-- P5-PLAN session={sid} cards=2 -->\n")
+    stop_code, _, _ = run_script("live-stop-gate.py", [], cwd=root,       # a continuation stop writes the counter
+                                 stdin=events.turn_end(root, sid, continuation=True))
+    record_code, _, err = run_script("run-events.py", ["hook"], cwd=root, stdin=events.session_start(root, sid))
+    fake = Path(FAKE_HOME) / ".quality-runner"
+    real = Path(REAL_HOME) / ".quality-runner"
+
+    assert stop_code == 2
+    assert record_code == 0, err
+    assert (fake / "stop-gate" / f"{sid}.json").is_file(), list(fake.rglob("*"))
+    assert (fake / "run-events" / f"{sid}.jsonl").is_file()
+    assert (list(real.rglob(f"*{sid}*")) if real.is_dir() else []) == []
+
+
+def test_test_session_files_in_the_real_home_are_untouched():
+    # Earlier, unisolated runs left files such as sess-1.json in the real ~/.quality-runner; whatever is there must
+    # not be created or modified by this run.
+    assert helpers.real_state_files() == helpers.REAL_STATE_AT_START

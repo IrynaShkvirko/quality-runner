@@ -1,175 +1,177 @@
-"""transcript.py: extract / diff on a synthetic Claude Code transcript (tests/fixtures/claude)."""
+"""transcript.py: extract / diff on a synthetic Claude Code transcript (tests/data/claude)."""
 import json
-import shutil
-import subprocess
-import sys
-import tempfile
-import unittest
-from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from helpers import FIXTURES, REPO, make_project  # noqa: E402
+import pytest
+from factories.journal import read_rows, write_rows
+from fixtures.adapter import SESSION
+from support.adapter import json_lines, transcript
 
-TRANSCRIPT = REPO / "adapters" / "claude-code" / "transcript.py"
-SID = "aaaa1111-0000-0000-0000-000000000001"
-FIX = FIXTURES / "claude"
 JOURNAL = "qa-work/quality-runner/runs/2026-10-26-demo-web.md"
+EVENTS = JOURNAL.replace(".md", ".events.jsonl")
 
 
-def run(args, cwd, env=None):
-    import os
-    proc_env = dict(os.environ, PYTHONDONTWRITEBYTECODE="1")
-    proc_env.pop("QUALITY_RUNNER_CONFIG", None)
-    proc_env.update(env or {})
-    completed = subprocess.run([sys.executable, str(TRANSCRIPT), *args], capture_output=True, text=True, cwd=str(cwd), env=proc_env,
-                       timeout=120)
-    return completed.returncode, completed.stdout, completed.stderr
+def extract_into(project, journal=JOURNAL):
+    return transcript(["extract", str(project.main), "--into", journal], project.root, project.env)
 
 
-class Transcript(unittest.TestCase):
-    def setUp(self):
-        self._td = tempfile.TemporaryDirectory()
-        self.root = make_project(Path(self._td.name).resolve())
-        self.runs = self.root / "qa-work/quality-runner/runs"
-        self.runs.mkdir(parents=True)
-        self.fixture_copy = self.root / "t"                    # a copy of the fixture the tests can edit
-        shutil.copytree(FIX, self.fixture_copy)
-        self.main = self.fixture_copy / f"{SID}.jsonl"
-        self.projects = self.root / "projects" / "proj"
-        shutil.copytree(FIX, self.projects)
-        self.env = {"QA_CLAUDE_PROJECTS": str(self.root / "projects"), "QUALITY_RUNNER_HOME": str(self.root / "home")}
-
-    def tearDown(self):
-        self._td.cleanup()
-
-    def rows(self, text):
-        return [json.loads(line) for line in text.splitlines() if line.strip()]
-
-    def test_extract_to_stdout(self):
-        code, out, err = run(["extract", str(self.main)], self.root, self.env)
-        self.assertEqual(code, 0, err)
-        rows = self.rows(out)
-        self.assertTrue(rows and all(row["src"] == "transcript" for row in rows))
-        evs = [row["ev"] for row in rows]
-        for need in ("session", "prompt", "journal", "marker", "agent", "agent-start", "agent-end", "compact", "turn"):
-            self.assertIn(need, evs)
-        self.assertEqual(sum(1 for row in rows if row["ev"] == "prompt" and row["kind"] == "human"), 2)
-        self.assertEqual(next(row for row in rows if row["ev"] == "session")["branch"], "feature/demo")
-        self.assertIn("replayed_at", rows[0])
-        agent = next(row for row in rows if row["ev"] == "agent")
-        self.assertEqual((agent["type"], agent["model"], agent["tokens"]), ("live-verifier", "sonnet", 4200))
-        end = next(row for row in rows if row["ev"] == "agent-end")
-        self.assertEqual(end["tools"], {"rest": 1})
-        marker = next(row for row in rows if row["ev"] == "marker")
-        self.assertEqual((marker["phase"], marker["kind"], marker["n"]), ("P5", "PLAN", 2))
-        # the failed curl is counted as channel use of the main context (PostToolUseFailure)
-        self.assertEqual(next(row for row in rows if row["ev"] == "turn")["tools"], {"rest": 2})
-
-    def test_extract_by_session_prefix(self):
-        code, out, err = run(["extract", SID[:8]], self.root, self.env)
-        self.assertEqual(code, 0, err)
-        self.assertIn('"ev": "session"', out)
-
-    def test_extract_to_file(self):
-        dst = self.root / "out.jsonl"
-        code, out, err = run(["extract", str(self.main), "-o", str(dst)], self.root, self.env)
-        self.assertEqual(code, 0, err)
-        self.assertEqual(json.loads(out)["action"], "extract")
-        self.assertGreater(len(self.rows(dst.read_text())), 5)
-
-    def test_extract_refuses_event_file_as_output(self):
-        code, _, err = run(["extract", str(self.main), "-o", str(self.runs / "x.events.jsonl")], self.root, self.env)
-        self.assertEqual(code, 64)
-        self.assertIn("--into", err)
-
-    def test_extract_into_is_idempotent(self):
-        code, out, err = run(["extract", str(self.main), "--into", JOURNAL], self.root, self.env)
-        self.assertEqual(code, 0, err)
-        dst = self.root / JOURNAL.replace(".md", ".events.jsonl")
-        first = dst.read_text()
-        self.assertGreater(json.loads(out)["appended"], 5)
-        code, out, err = run(["extract", str(self.main), "--into", JOURNAL], self.root, self.env)
-        self.assertEqual(code, 0, err)
-        self.assertEqual(json.loads(out)["appended"], 0)
-        self.assertEqual(dst.read_text(), first)
-
-    def test_extract_into_is_idempotent_across_time(self):
-        """`replayed_at` is the moment of the replay: a later second replay must not append the rows again."""
-        code, out, err = run(["extract", str(self.main), "--into", JOURNAL], self.root, self.env)
-        self.assertEqual(code, 0, err)
-        dst = self.root / JOURNAL.replace(".md", ".events.jsonl")
-        rows = [json.loads(line) for line in dst.read_text().splitlines()]
-        replayed = [row for row in rows if row.get("replayed_at")]
-        self.assertTrue(replayed)
-        for row in replayed:                       # pretend the first replay happened a long time ago
-            row["replayed_at"] = "2020-01-01T00:00:00Z"
-        dst.write_text("".join(json.dumps(row, ensure_ascii=False) + "\n" for row in rows))
-        before = dst.read_text()
-        code, out, err = run(["extract", str(self.main), "--into", JOURNAL], self.root, self.env)
-        self.assertEqual(code, 0, err)
-        self.assertEqual(json.loads(out)["appended"], 0)
-        self.assertEqual(dst.read_text(), before)
-
-    def test_extract_into_other_journal_gets_nothing_before_the_switch(self):
-        code, out, err = run(["extract", str(self.main), "--into", "qa-work/quality-runner/runs/2026-10-27-other-web.md"],
-                          self.root, self.env)
-        self.assertEqual(code, 0, err)
-        self.assertEqual(json.loads(out)["appended"], 0)          # the session bound to a different journal
-
-    def test_extract_into_bad_path_is_usage_error(self):
-        code, _, err = run(["extract", str(self.main), "--into", "notes/not-a-run.md"], self.root, self.env)
-        self.assertEqual(code, 64)
-        self.assertIn("run journal", err)
-
-    def test_missing_transcript_is_input_error(self):
-        code, _, err = run(["extract", "no-such-session"], self.root, self.env)
-        self.assertEqual(code, 4)
-        self.assertIn("no transcript found", err)
-        code, _, err = run(["diff", str(self.runs / "none.events.jsonl"), str(self.main)], self.root, self.env)
-        self.assertEqual(code, 4)
-
-    def test_missing_config_is_config_error(self):
-        with tempfile.TemporaryDirectory() as tmp_dir:
-            code, _, err = run(["extract", str(self.main)], tmp_dir, self.env)
-            self.assertEqual(code, 3)
-
-    def test_diff_match_and_mismatch(self):
-        run(["extract", str(self.main), "--into", JOURNAL], self.root, self.env)
-        ev_file = self.root / JOURNAL.replace(".md", ".events.jsonl")
-        code, out, err = run(["diff", str(ev_file), str(self.main)], self.root, self.env)
-        self.assertEqual(code, 0, err)
-        result = json.loads(out)
-        self.assertEqual((result["status"], result["mismatches"]), ("pass", 0))
-        self.assertTrue(any(row["row"] == "channel rest: main" and row["transcript"] == 2 for row in result["rows"]))
-        kept = [line for line in ev_file.read_text().splitlines() if '"ev": "compact"' not in line]
-        ev_file.write_text("\n".join(kept) + "\n")
-        code, out, err = run(["diff", str(ev_file), str(self.main)], self.root, self.env)
-        self.assertEqual(code, 2)
-        self.assertEqual(json.loads(out)["mismatches"], 1)
-        self.assertIn("compactions", err)
-
-    def test_blocked_tool_call_is_not_counted(self):
-        # a tool result the PreToolUse hook blocked never ran: no event, and the direct count must agree
-        lines = [json.loads(line) for line in self.main.read_text().splitlines()]
-        for row in lines:
-            content = (row.get("message") or {}).get("content")
-            if row.get("type") == "user" and isinstance(content, list) and content[0].get("tool_use_id") == "t4":
-                content[0]["content"] = "PreToolUse:Bash hook blocked this call"
-        self.main.write_text("".join(json.dumps(row) + "\n" for row in lines))
-        content, out, err = run(["extract", str(self.main), "--into", JOURNAL], self.root, self.env)
-        self.assertEqual(content, 0, err)
-        ev_file = self.root / JOURNAL.replace(".md", ".events.jsonl")
-        content, out, err = run(["diff", str(ev_file), str(self.main)], self.root, self.env)
-        self.assertEqual(content, 0, err)
-        self.assertTrue(any(row["row"] == "channel rest: main" and row["transcript"] == 1 for row in json.loads(out)["rows"]))
-
-    def test_help_and_usage(self):
-        code, out, _ = run(["--help"], self.root)
-        self.assertEqual(code, 0)
-        self.assertIn("exit codes", out)
-        self.assertEqual(run([], self.root)[0], 64)
-        self.assertEqual(run(["extract"], self.root)[0], 64)
+def diff(project):
+    return transcript(["diff", str(project.root / EVENTS), str(project.main)], project.root, project.env)
 
 
-if __name__ == "__main__":
-    unittest.main()
+def rest_on_main(result):
+    return next(row["transcript"] for row in result["rows"] if row["row"] == "channel rest: main")
+
+
+def test_extract_to_stdout_marks_every_row_as_replayed(extracted):
+    assert extracted and all(row["src"] == "transcript" for row in extracted)
+    assert "replayed_at" in extracted[0]
+
+
+@pytest.mark.parametrize("event", ["session", "prompt", "journal", "marker", "agent", "agent-start", "agent-end", "compact", "turn"])
+def test_extract_finds_every_kind_of_row(extracted, event):
+    assert event in [row["ev"] for row in extracted]
+
+
+def test_extract_reads_prompts_session_agents_and_markers(extracted):
+    def first(event):
+        return next(row for row in extracted if row["ev"] == event)
+
+    assert sum(1 for row in extracted if row["ev"] == "prompt" and row["kind"] == "human") == 2
+    assert first("session")["branch"] == "feature/demo"
+    assert (first("agent")["type"], first("agent")["model"], first("agent")["tokens"]) == ("live-verifier", "sonnet", 4200)
+    assert first("agent-end")["tools"] == {"rest": 1}
+    assert (first("marker")["phase"], first("marker")["kind"], first("marker")["n"]) == ("P5", "PLAN", 2)
+    assert first("turn")["tools"] == {"rest": 2}      # the failed curl counts as channel use of the main context
+
+
+def test_extract_by_session_prefix(transcript_project):
+    code, out, err = transcript(["extract", SESSION[:8]], transcript_project.root, transcript_project.env)
+
+    assert code == 0, err
+    assert '"ev": "session"' in out
+
+
+def test_extract_to_file(transcript_project):
+    target = transcript_project.root / "out.jsonl"
+    code, out, err = transcript(["extract", str(transcript_project.main), "-o", str(target)], transcript_project.root,
+                                transcript_project.env)
+
+    assert code == 0, err
+    assert json.loads(out)["action"] == "extract"
+    assert len(json_lines(target.read_text())) > 5
+
+
+def test_extract_refuses_event_file_as_output(transcript_project):
+    code, _, err = transcript(["extract", str(transcript_project.main), "-o", str(transcript_project.runs / "x.events.jsonl")],
+                              transcript_project.root, transcript_project.env)
+
+    assert code == 64
+    assert "--into" in err
+
+
+def test_extract_into_is_idempotent(transcript_project):
+    code, out, err = extract_into(transcript_project)
+    first = (transcript_project.root / EVENTS).read_text()
+    again_code, again, again_err = extract_into(transcript_project)
+
+    assert code == 0, err
+    assert json.loads(out)["appended"] > 5
+    assert again_code == 0, again_err
+    assert json.loads(again)["appended"] == 0
+    assert (transcript_project.root / EVENTS).read_text() == first
+
+
+def test_extract_into_is_idempotent_across_time(transcript_project):
+    """`replayed_at` is the moment of the replay: a later second replay must not append the rows again."""
+    extract_into(transcript_project)
+    events_file = transcript_project.root / EVENTS
+    rows = read_rows(events_file)
+    replayed = [row for row in rows if row.get("replayed_at")]
+    for row in replayed:                                   # pretend the first replay happened a long time ago
+        row["replayed_at"] = "2020-01-01T00:00:00Z"
+    write_rows(events_file, rows)
+    before = events_file.read_text()
+    code, out, err = extract_into(transcript_project)
+
+    assert replayed
+    assert code == 0, err
+    assert json.loads(out)["appended"] == 0
+    assert events_file.read_text() == before
+
+
+def test_extract_into_other_journal_gets_nothing_before_the_switch(transcript_project):
+    code, out, err = extract_into(transcript_project, "qa-work/quality-runner/runs/2026-10-27-other-web.md")
+
+    assert code == 0, err
+    assert json.loads(out)["appended"] == 0              # the session was bound to a different journal
+
+
+def test_extract_into_bad_path_is_usage_error(transcript_project):
+    code, _, err = extract_into(transcript_project, "notes/not-a-run.md")
+
+    assert code == 64
+    assert "run journal" in err
+
+
+def test_missing_transcript_is_input_error(transcript_project):
+    code, _, err = transcript(["extract", "no-such-session"], transcript_project.root, transcript_project.env)
+    diff_code, _, _ = transcript(["diff", str(transcript_project.runs / "none.events.jsonl"), str(transcript_project.main)],
+                                 transcript_project.root, transcript_project.env)
+
+    assert code == 4
+    assert "no transcript found" in err
+    assert diff_code == 4
+
+
+def test_missing_config_is_config_error(transcript_project, bare_dir):
+    assert transcript(["extract", str(transcript_project.main)], bare_dir, transcript_project.env)[0] == 3
+
+
+def test_diff_match(transcript_project):
+    extract_into(transcript_project)
+    code, out, err = diff(transcript_project)
+    result = json.loads(out)
+
+    assert code == 0, err
+    assert (result["status"], result["mismatches"]) == ("pass", 0)
+    assert rest_on_main(result) == 2
+
+
+def test_diff_mismatch(transcript_project):
+    extract_into(transcript_project)
+    events_file = transcript_project.root / EVENTS
+    kept = [line for line in events_file.read_text().splitlines() if '"ev": "compact"' not in line]
+    events_file.write_text("\n".join(kept) + "\n")
+    code, out, err = diff(transcript_project)
+
+    assert code == 2
+    assert json.loads(out)["mismatches"] == 1
+    assert "compactions" in err
+
+
+def test_blocked_tool_call_is_not_counted(transcript_project):
+    # a tool result the PreToolUse hook blocked never ran: no event, and the direct count must agree
+    records = read_rows(transcript_project.main)
+    for record in records:
+        content = (record.get("message") or {}).get("content")
+        if record.get("type") == "user" and isinstance(content, list) and content[0].get("tool_use_id") == "t4":
+            content[0]["content"] = "PreToolUse:Bash hook blocked this call"
+    write_rows(transcript_project.main, records)
+    code, _, err = extract_into(transcript_project)
+    diff_code, out, diff_err = diff(transcript_project)
+
+    assert code == 0, err
+    assert diff_code == 0, diff_err
+    assert rest_on_main(json.loads(out)) == 1
+
+
+def test_help(transcript_project):
+    code, out, _ = transcript(["--help"], transcript_project.root)
+
+    assert code == 0
+    assert "exit codes" in out
+
+
+@pytest.mark.parametrize("args", [[], ["extract"]], ids=["no-command", "extract-without-a-source"])
+def test_usage_errors(transcript_project, args):
+    assert transcript(args, transcript_project.root)[0] == 64

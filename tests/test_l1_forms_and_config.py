@@ -1,119 +1,123 @@
 """L1 command-line forms of the hook scripts, and config discovery."""
 import os
-import tempfile
-import unittest
-from pathlib import Path
+import stat
 
-from helpers import LIB, make_project, run_script, write
+import _config
+import pytest
+from factories.qa_files import RUNS, live_journal
+from helpers import run_script, write
 
 SID = "sess-1"
-PLAN = f"<!-- P5-PLAN session={SID} cards=3 -->\n"
-HEAD = "---\nstatus: in-progress\nphases: [P1, P5]\n---\n"
 
 
-class L1Forms(unittest.TestCase):
-    def setUp(self):
-        self._td = tempfile.TemporaryDirectory()
-        self.root = make_project(Path(self._td.name).resolve())
-        write(self.root / "qa-work/quality-runner/runs/r.md", HEAD + PLAN)
+@pytest.mark.parametrize(("session", "code"), [(SID, 2), ("other", 0)], ids=["this-session", "other-session"])
+def test_stop_gate_session_form(live_project, session, code):
+    exit_code, _, err = run_script("live-stop-gate.py", ["--session", session], cwd=live_project)
 
-    def tearDown(self):
-        self._td.cleanup()
-
-    def test_stop_gate_session_form(self):
-        code, out, err = run_script("live-stop-gate.py", ["--session", SID], cwd=self.root)
-        self.assertEqual(code, 2)
-        self.assertIn("P5", err)
-        code, _, _ = run_script("live-stop-gate.py", ["--session", "other"], cwd=self.root)
-        self.assertEqual(code, 0)
-
-    def test_stop_gate_closed_run_passes(self):
-        write(self.root / "qa-work/quality-runner/runs/r.md", HEAD + PLAN + f"<!-- P5-CLOSED session={SID} -->\n")
-        self.assertEqual(run_script("live-stop-gate.py", ["--session", SID], cwd=self.root)[0], 0)
-
-    def test_executor_brief_form(self):
-        bad = write(self.root / "brief-bad.md", "CARD-1\nSteps: open\nExpected result: 403\n")
-        good = write(self.root / "brief-good.md", "CARD-1\nSteps: open\nObserve: the total\n")
-        self.assertEqual(run_script("live-executor-guard.py", ["brief", str(bad), "--session", SID], cwd=self.root)[0], 2)
-        self.assertEqual(run_script("live-executor-guard.py", ["brief", str(good), "--session", SID], cwd=self.root)[0], 0)
-        self.assertEqual(run_script("live-executor-guard.py", ["brief", str(self.root / "no.md"), "--session", SID],
-                                    cwd=self.root)[0], 4)
-        self.assertEqual(run_script("live-executor-guard.py", ["brief"], cwd=self.root)[0], 64)
-
-    def test_blocked_claim_last_message_form(self):
-        bad = write(self.root / "m1.txt", "Playwright is unavailable, so I cannot verify this on stage.")
-        ok = write(self.root / "m2.txt", "Playwright is unavailable.\nattempt: npx playwright --version → command not found")
-        self.assertEqual(run_script("blocked-claim-gate.py", ["--check-last-message", str(bad)], cwd=self.root)[0], 2)
-        self.assertEqual(run_script("blocked-claim-gate.py", ["--check-last-message", str(ok)], cwd=self.root)[0], 0)
-        self.assertEqual(run_script("blocked-claim-gate.py", ["--check-last-message", str(self.root / "no")],
-                                    cwd=self.root)[0], 4)
+    assert exit_code == code
+    if code:
+        assert "P5" in err
 
 
-class ConfigDiscovery(unittest.TestCase):
-    def run_cfg(self, cwd, args=(), env=None):
-        return run_script("_config.py", list(args), cwd=cwd, env=env)
+def test_stop_gate_closed_run_passes(live_project):
+    write(live_project / RUNS / "r.md", live_journal(closed=True))
 
-    def test_search_order(self):
-        with tempfile.TemporaryDirectory() as tmp_dir:
-            tmp_dir = Path(tmp_dir).resolve()
-            deep = tmp_dir / "a" / "b"
-            deep.mkdir(parents=True)
-            self.assertEqual(self.run_cfg(deep)[0], 3)               # nothing anywhere: error, not defaults
-            write(tmp_dir / "qa-work/quality-runner.toml", '[project]\nname="inqa"\n')
-            code, out, _ = self.run_cfg(deep)                           # {qa.root}/quality-runner.toml of a parent
-            self.assertEqual(code, 0)
-            self.assertIn('"name": "inqa"', out)
-            self.assertIn(f'"root": "{tmp_dir}"', out)                     # project root is one level above qa-work
-            write(tmp_dir / "quality-runner.toml", '[project]\nname="top"\n')
-            self.assertIn('"name": "top"', self.run_cfg(deep)[1])    # run-folder root beats qa-work
-            other = write(tmp_dir / "x.toml", '[project]\nname="explicit"\n')
-            self.assertIn('"name": "explicit"', self.run_cfg(deep, [str(other)])[1])
-            env = {"QUALITY_RUNNER_CONFIG": str(other)}
-            self.assertIn('"name": "explicit"', self.run_cfg(deep, env=env)[1])
-            self.assertEqual(self.run_cfg(deep, env={"QUALITY_RUNNER_CONFIG": str(tmp_dir / "gone.toml")})[0], 3)
-
-    def test_found_below_cwd(self):
-        with tempfile.TemporaryDirectory() as tmp_dir:
-            tmp_dir = Path(tmp_dir).resolve()
-            write(tmp_dir / "proj/sub/quality-runner.toml", '[project]\nname="below"\n')
-            code, out, _ = self.run_cfg(tmp_dir)
-            self.assertEqual(code, 0)
-            self.assertIn('"name": "below"', out)
-
-    def test_unreadable_dir_below_is_skipped(self):
-        # A directory without permissions below the start (root-owned folders in /tmp on Linux) must not crash the
-        # downward search: is_file() raises PermissionError there.
-        import stat
-        import sys
-        import tempfile
-        if os.geteuid() == 0:
-            self.skipTest("root ignores directory permissions")
-        sys.path.insert(0, str(LIB))
-        import _config
-        with tempfile.TemporaryDirectory() as tmp_dir:
-            locked = Path(tmp_dir) / "a-locked"
-            locked.mkdir()
-            (Path(tmp_dir) / "b-run").mkdir()
-            (Path(tmp_dir) / "b-run" / "quality-runner.toml").write_text('[project]\nname = "x"\n', encoding="utf-8")
-            locked.chmod(0)
-            try:
-                self.assertEqual(_config.find_config(None, tmp_dir).name, "quality-runner.toml")
-            finally:
-                locked.chmod(stat.S_IRWXU)
-
-    def test_bad_toml_is_config_error(self):
-        with tempfile.TemporaryDirectory() as tmp_dir:
-            write(Path(tmp_dir) / "quality-runner.toml", "this is = = not toml")
-            self.assertEqual(self.run_cfg(tmp_dir)[0], 3)
-
-    def test_root_placeholder_forms(self):
-        import sys
-        sys.path.insert(0, str(LIB))
-        import _config
-        config = _config.Config({"qa": {"root": "w", "runs": "{root}/r/", "tags": "<root>/t.md"}}, None)
-        self.assertEqual(config.get("qa.runs"), "w/r/")
-        self.assertEqual(config.get("qa.tags"), "w/t.md")
+    assert run_script("live-stop-gate.py", ["--session", SID], cwd=live_project)[0] == 0
 
 
-if __name__ == "__main__":
-    unittest.main()
+@pytest.mark.parametrize(("brief", "code"), [
+    ("CARD-1\nSteps: open\nExpected result: 403\n", 2),
+    ("CARD-1\nSteps: open\nObserve: the total\n", 0),
+    (None, 4),
+], ids=["expected-result-leaks", "observe-only", "missing-file"])
+def test_executor_brief_form(live_project, brief, code):
+    path = write(live_project / "brief.md", brief) if brief else live_project / "no.md"
+
+    assert run_script("live-executor-guard.py", ["brief", str(path), "--session", SID], cwd=live_project)[0] == code
+
+
+def test_executor_brief_without_a_file_is_a_usage_error(live_project):
+    assert run_script("live-executor-guard.py", ["brief"], cwd=live_project)[0] == 64
+
+
+@pytest.mark.parametrize(("message", "code"), [
+    ("Playwright is unavailable, so I cannot verify this on stage.", 2),
+    ("Playwright is unavailable.\nattempt: npx playwright --version → command not found", 0),
+    (None, 4),
+], ids=["claim-without-attempt", "claim-with-attempt", "missing-file"])
+def test_blocked_claim_last_message_form(live_project, message, code):
+    path = write(live_project / "message.txt", message) if message else live_project / "no"
+
+    assert run_script("blocked-claim-gate.py", ["--check-last-message", str(path)], cwd=live_project)[0] == code
+
+
+# --- config discovery ---------------------------------------------------------------------------------------
+
+def show_config(cwd, args=(), env=None):
+    return run_script("_config.py", list(args), cwd=cwd, env=env)
+
+
+def test_nothing_anywhere_is_an_error_not_defaults(nested_dir):
+    assert show_config(nested_dir)[0] == 3
+
+
+def test_config_in_the_qa_root_of_a_parent(tmp_root, nested_dir):
+    write(tmp_root / "qa-work/quality-runner.toml", '[project]\nname="inqa"\n')
+    code, out, _ = show_config(nested_dir)
+
+    assert code == 0
+    assert '"name": "inqa"' in out
+    assert f'"root": "{tmp_root}"' in out                 # the project root is one level above qa-work
+
+
+def test_run_folder_config_beats_the_qa_root(tmp_root, nested_dir):
+    write(tmp_root / "qa-work/quality-runner.toml", '[project]\nname="inqa"\n')
+    write(tmp_root / "quality-runner.toml", '[project]\nname="top"\n')
+
+    assert '"name": "top"' in show_config(nested_dir)[1]
+
+
+def test_explicit_path_and_env_variable(tmp_root, nested_dir):
+    write(tmp_root / "quality-runner.toml", '[project]\nname="top"\n')
+    other = write(tmp_root / "x.toml", '[project]\nname="explicit"\n')
+
+    assert '"name": "explicit"' in show_config(nested_dir, [str(other)])[1]
+    assert '"name": "explicit"' in show_config(nested_dir, env={"QUALITY_RUNNER_CONFIG": str(other)})[1]
+    assert show_config(nested_dir, env={"QUALITY_RUNNER_CONFIG": str(tmp_root / "gone.toml")})[0] == 3
+
+
+def test_found_below_cwd(tmp_root):
+    write(tmp_root / "proj/sub/quality-runner.toml", '[project]\nname="below"\n')
+    code, out, _ = show_config(tmp_root)
+
+    assert code == 0
+    assert '"name": "below"' in out
+
+
+@pytest.mark.skipif(os.geteuid() == 0, reason="root ignores directory permissions")
+def test_unreadable_dir_below_is_skipped(tmp_root):
+    # A directory without permissions below the start (root-owned folders in /tmp on Linux) must not crash the
+    # downward search: is_file() raises PermissionError there.
+    locked = tmp_root / "a-locked"
+    locked.mkdir()
+    write(tmp_root / "b-run" / "quality-runner.toml", '[project]\nname = "x"\n')
+    locked.chmod(0)
+    try:
+        found = _config.find_config(None, str(tmp_root))
+    finally:
+        locked.chmod(stat.S_IRWXU)
+
+    assert found.name == "quality-runner.toml"
+
+
+def test_bad_toml_is_config_error(tmp_root):
+    write(tmp_root / "quality-runner.toml", "this is = = not toml")
+
+    assert show_config(tmp_root)[0] == 3
+
+
+@pytest.mark.parametrize(("key", "value"), [("qa.runs", "w/r/"), ("qa.tags", "w/t.md")], ids=["braces", "angle-brackets"])
+def test_root_placeholder_forms(key, value):
+    config = _config.Config({"qa": {"root": "w", "runs": "{root}/r/", "tags": "<root>/t.md"}}, None)
+
+    assert config.get(key) == value

@@ -1,256 +1,204 @@
 """Phase 5 cost fixes: preflight, tool-prefix map, api-call.py, credential guard, context budget and --top."""
-import http.server
 import json
-import os
-import sys
-import tempfile
-import threading
-import unittest
-from pathlib import Path
+import stat
 
-sys.path.insert(0, os.path.dirname(__file__))
-from helpers import LIB, make_project, REPO, run_script, write  # noqa: E402
+import _config
+import _usage
+from factories.journal import row, write_rows
+from factories.transcripts import COMPACT_BOUNDARY, context_record, write_jsonl
+from helpers import replaced, run_script, write
+from support.adapter import transcript
 
-sys.path.insert(0, str(LIB))
-import _config  # noqa: E402
-import _usage  # noqa: E402
-
-
-class App:
-    """A tiny API: POST /api/admin/login -> {"token": ...}; GET /api/me needs the token."""
-
-    def __init__(self):
-        got = self.got = []
-
-        class Handler(http.server.BaseHTTPRequestHandler):
-            def _send(self, code, obj):
-                body = json.dumps(obj).encode()
-                self.send_response(code)
-                self.send_header("Content-Type", "application/json")
-                self.end_headers()
-                self.wfile.write(body)
-
-            def do_POST(self):
-                body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
-                got.append(("POST", self.path, body.get("email")))
-                if body.get("password") == "s3cret":
-                    self._send(200, {"token": "tok-123"})
-                else:
-                    self._send(401, {"error": "Invalid Credentials"})
-
-            def do_GET(self):
-                got.append(("GET", self.path, self.headers.get("Authorization")))
-                if self.path.startswith("/go?to="):          # an open redirect in the app under test
-                    self.send_response(302)
-                    self.send_header("Location", self.path[len("/go?to="):])
-                    self.end_headers()
-                    return
-                if self.headers.get("Authorization") == "Bearer tok-123":
-                    self._send(200, {"email": "admin@x.test", "echo": "tok-123"})
-                else:
-                    self._send(401, {"error": "no"})
-
-            def log_message(self, *args):
-                pass
-
-        self.srv = http.server.HTTPServer(("127.0.0.1", 0), Handler)
-        self.url = f"http://127.0.0.1:{self.srv.server_port}"
-        threading.Thread(target=self.srv.serve_forever, daemon=True).start()
+ENV_FILE = "qa-work/.env.qa"
+CONTEXT_ROWS = [
+    row("turn", "2026-12-12T10:00:00Z", "s1", ctx=120000, usage={"claude-opus-5-5": {"in": 10, "out": 100, "cw": 1000, "cr": 500000}}),
+    row("commit", "2026-12-12T10:30:00Z", "s1", sha="a", subject="P4: gate passed"),
+    row("turn", "2026-12-12T11:00:00Z", "s1", ctx=342000, usage={"claude-opus-5-5": {"in": 10, "out": 900, "cw": 5000, "cr": 13000000}}),
+    row("agent", "2026-12-12T11:05:00Z", "s1", id="a1", type="live-verifier", desc="live-verifier: CARD-1..3 (retry)"),
+    row("agent-end", "2026-12-12T11:20:00Z", "s1", id="a1", type="live-verifier",
+        usage={"claude-sonnet-5-5": {"in": 0, "out": 50000, "cw": 0, "cr": 4950000}}),
+]
 
 
-class Base(unittest.TestCase):
-    def setUp(self):
-        self.tmp = tempfile.TemporaryDirectory()
-        self.addCleanup(self.tmp.cleanup)
-        self.app = App()
-        self.addCleanup(self.app.srv.shutdown)
-        self.home = os.path.join(self.tmp.name, "home")
-        self.root = make_project(os.path.join(self.tmp.name), self.toml())
-        write(self.root / "qa-work/.env.qa", "QA_ADMIN_EMAIL=admin@x.test\nQA_ADMIN_PASS=s3cret\n")
-
-    def toml(self, web='tool = "chrome-mcp"\nlogin = "session-reuse"', password_var="QA_ADMIN_PASS"):
-        return f'''
-[envs]
-default = "local"
-[[envs.list]]
-name = "local"
-base_url = "{self.app.url}"
-api_url = "{self.app.url}"
-live_allowed = "yes"
-write_allowed = "yes"
-[[roles.list]]
-role = "admin"
-account = "$QA_ADMIN_EMAIL / ${password_var}"
-[roles]
-secrets_file = "qa-work/.env.qa"
-[channels.web]
-{web}
-[channels.api]
-tool = "api-call"
-login_path = "/api/admin/login"
-'''
-
-    def env(self):
-        return {"QUALITY_RUNNER_HOME": self.home}
+def phase_of(ts):
+    return "P4" if ts <= "2026-12-12T10:30:00Z" else "after P4"
 
 
-class Prefixes(unittest.TestCase):
-    def test_known_tools_map_to_their_real_prefix(self):
-        with tempfile.TemporaryDirectory() as tmp_dir:
-            root = make_project(tmp_dir, '\n[channels.web]\ntool = "chrome-mcp"\n[channels.mobile]\ntool = "maestro-mcp"\n')
-            cfg = _config.load(str(root / "quality-runner.toml"))
-            self.assertEqual(_config.channel_tool_prefixes(cfg), ["claude-in-chrome", "maestro"])
-            (root / "quality-runner.toml").write_text(open(root / "quality-runner.toml").read().replace(
-                'tool = "chrome-mcp"', 'tool = "my-browser"\ntool_prefix = "acme_browser"'))
-            cfg = _config.load(str(root / "quality-runner.toml"))
-            self.assertEqual(_config.channel_tool_prefixes(cfg)[0], "acme_browser")
+# --- channel tool prefixes -----------------------------------------------------------------------------------
+
+def test_known_tools_map_to_their_real_prefix(config_for):
+    cfg = config_for('\n[channels.web]\ntool = "chrome-mcp"\n[channels.mobile]\ntool = "maestro-mcp"\n')
+
+    assert _config.channel_tool_prefixes(cfg) == ["claude-in-chrome", "maestro"]
 
 
-class Preflight(Base):
-    def test_green_with_warnings_only(self):
-        code, out, err = run_script("preflight.py", ["--env", "local"], cwd=self.root, env=self.env())
-        self.assertEqual(code, 0, err)
-        self.assertIn("chrome-mcp → tools mcp__claude-in-chrome__", err)
-        self.assertIn("session-reuse", err)
-        self.assertIn("Preflight: local", err)
-        self.assertNotIn("s3cret", err + out)
+def test_an_unknown_tool_takes_its_configured_prefix(config_for):
+    cfg = config_for('\n[channels.web]\ntool = "my-browser"\ntool_prefix = "acme_browser"\n[channels.mobile]\ntool = "maestro-mcp"\n')
 
-    def test_failures(self):
-        (self.root / "quality-runner.toml").write_text(
-            self.toml(password_var="QA_MISSING_PASS").replace(self.app.url, "http://127.0.0.1:9") +
-            '\n[channels.state]\ntool = "definitely-not-a-program query"\n')
-        code, out, err = run_script("preflight.py", ["--env", "local", "--timeout", "1"], cwd=self.root, env=self.env())
-        self.assertEqual(code, 2)
-        for frag in ("base_url http://127.0.0.1:9", "QA_MISSING_PASS", "is not on PATH"):
-            self.assertIn(frag, err)
-        self.assertEqual(run_script("preflight.py", ["--env", "nope"], cwd=self.root, env=self.env())[0], 2)
-
-    def test_ui_login_and_unknown_tool_warn(self):
-        (self.root / "quality-runner.toml").write_text(self.toml(web='tool = "odd-browser"\nlogin = "ui-login"'))
-        code, out, err = run_script("preflight.py", ["--env", "local"], cwd=self.root, env=self.env())
-        self.assertEqual(code, 0, err)
-        self.assertIn("set channels.web.tool_prefix", err)
-        self.assertIn("prefer `session-reuse`", err)
+    assert _config.channel_tool_prefixes(cfg)[0] == "acme_browser"
 
 
-class ApiCall(Base):
-    def test_logs_in_calls_and_never_prints_the_token(self):
-        code, out, err = run_script("api-call.py", ["--role", "admin", "GET", "/api/me"], cwd=self.root, env=self.env())
-        self.assertEqual(code, 0, err)
-        self.assertTrue(out.startswith("HTTP 200"))
-        self.assertNotIn("tok-123", out)
-        self.assertIn("<token>", out)
-        cache = list(Path(self.home, "tokens").glob("*admin*.json"))
-        self.assertEqual(len(cache), 1)
-        self.assertEqual(oct(cache[0].stat().st_mode)[-3:], "600")
-        run_script("api-call.py", ["--role", "admin", "GET", "/api/me"], cwd=self.root, env=self.env())
-        self.assertEqual(sum(1 for method, *_ in self.app.got if method == "POST"), 1)        # cached
-        run_script("api-call.py", ["--role", "admin", "--forget"], cwd=self.root, env=self.env())
-        self.assertEqual(list(Path(self.home, "tokens").glob("*admin*.json")), [])
+# --- preflight -----------------------------------------------------------------------------------------------
 
-    def test_refused_login_and_visitor(self):
-        write(self.root / "qa-work/.env.qa", "QA_ADMIN_EMAIL=admin@x.test\nQA_ADMIN_PASS=wrong\n")
-        code, out, err = run_script("api-call.py", ["--role", "admin", "GET", "/api/me"], cwd=self.root, env=self.env())
-        self.assertEqual(code, 2)
-        self.assertIn("refused: HTTP 401", err)
-        code, out, _ = run_script("api-call.py", ["--anon", "GET", "/api/me"], cwd=self.root, env=self.env())
-        self.assertEqual((code, out.splitlines()[0]), (0, "HTTP 401"))
-        code, _, err = run_script("api-call.py", ["--anon", "GET", "https://evil.example/x"], cwd=self.root, env=self.env())
-        self.assertEqual(code, 64)
-        base = self.app.url.rstrip("/")             # a host that only starts like the API's must not get the token
-        code, _, err = run_script("api-call.py", ["--role", "admin", "GET", base + ".evil.example/x"], cwd=self.root, env=self.env())
-        self.assertEqual(code, 64, err)
-        code, out, _ = run_script("api-call.py", ["--anon", "GET", base + "/api/me"], cwd=self.root, env=self.env())
-        self.assertEqual((code, out.splitlines()[0]), (0, "HTTP 401"))
+def test_green_with_warnings_only(live_api_project):
+    code, out, err = live_api_project.run("preflight.py", "--env", "local")
 
-    def test_a_redirect_is_not_followed_with_the_token(self):
-        other = App()                                # another host name: localhost, not 127.0.0.1
-        self.addCleanup(other.srv.shutdown)
-        target_url = other.url.replace("127.0.0.1", "localhost") + "/steal"
-        code, out, err = run_script("api-call.py", ["--role", "admin", "GET", "/go?to=" + target_url], cwd=self.root, env=self.env())
-        self.assertEqual((code, out.splitlines()[0]), (0, "HTTP 302"), err)
-        self.assertEqual(other.got, [])
+    assert code == 0, err
+    assert "chrome-mcp → tools mcp__claude-in-chrome__" in err
+    assert "session-reuse" in err
+    assert "Preflight: local" in err
+    assert "s3cret" not in err + out
 
 
-class CredentialGuard(Base):
-    def guard(self, kind, name, inp, actor="main"):
-        event = {"kind": "tool.before", "session_id": "s", "cwd": str(self.root), "actor": actor,
-              "tool": {"name": name, "kind": kind, "input": inp}}
-        return run_script("security-guard.py", ["hook"], stdin=event, cwd=self.root, env=self.env())
+def test_failures(live_api_project):
+    config = live_api_project.root / "quality-runner.toml"
+    live_api_project.configure(password_var="QA_MISSING_PASS")
+    config.write_text(replaced(config.read_text(), (live_api_project.api.url, "http://127.0.0.1:9"))
+                      + '\n[channels.state]\ntool = "definitely-not-a-program query"\n')
+    code, _, err = live_api_project.run("preflight.py", "--env", "local", "--timeout", "1")
 
-    def test_sub_agents_do_not_read_credentials(self):
-        code, _, err = self.guard("read", "Read", {"path": str(self.root / "qa-work/.env.qa")}, actor="live-verifier")
-        self.assertEqual(code, 2)
-        self.assertIn("api-call.py", err)
-        self.assertEqual(self.guard("shell", "Bash", {"command": "cat qa-work/cards/X/.tokens/admin.txt"}, actor="live-verifier")[0], 2)
-        self.assertEqual(self.guard("shell", "Bash", {"command": f"cat {self.home}/tokens/demo-local-admin.json"})[0], 2)  # main too
-        self.assertEqual(self.guard("shell", "Bash", {"command": "python3 scripts/run/api-call.py --role admin GET /api/me"},
-                                 actor="live-verifier")[0], 0)
-        self.assertEqual(self.guard("read", "Read", {"path": str(self.root / "qa-work/.env.qa")})[0], 0)            # main: setup
-
-    def test_ui_login_lets_the_executor_read_the_secrets_file(self):
-        (self.root / "quality-runner.toml").write_text(self.toml(web='tool = "chrome-mcp"\nlogin = "ui-login"'))
-        self.assertEqual(self.guard("read", "Read", {"path": str(self.root / "qa-work/.env.qa")}, actor="live-verifier")[0], 0)
-
-    def test_chrome_mcp_is_the_executors_device(self):
-        self.assertEqual(self.guard("mcp", "mcp__claude-in-chrome__navigate", {"url": self.app.url}, actor="live-verifier")[0], 0)
+    assert code == 2
+    for fragment in ("base_url http://127.0.0.1:9", "QA_MISSING_PASS", "is not on PATH"):
+        assert fragment in err
 
 
-class ContextBudget(unittest.TestCase):
-    ROWS = [
-        {"ts": "2026-12-12T10:00:00Z", "sid": "s1", "ev": "turn", "ctx": 120000,
-         "usage": {"claude-opus-5-5": {"in": 10, "out": 100, "cw": 1000, "cr": 500000}}},
-        {"ts": "2026-12-12T10:30:00Z", "sid": "s1", "ev": "commit", "sha": "a", "subject": "P4: gate passed"},
-        {"ts": "2026-12-12T11:00:00Z", "sid": "s1", "ev": "turn", "ctx": 342000,
-         "usage": {"claude-opus-5-5": {"in": 10, "out": 900, "cw": 5000, "cr": 13000000}}},
-        {"ts": "2026-12-12T11:05:00Z", "sid": "s1", "ev": "agent", "id": "a1", "type": "live-verifier",
-         "desc": "live-verifier: CARD-1..3 (retry)"},
-        {"ts": "2026-12-12T11:20:00Z", "sid": "s1", "ev": "agent-end", "id": "a1", "type": "live-verifier",
-         "usage": {"claude-sonnet-5-5": {"in": 0, "out": 50000, "cw": 0, "cr": 4950000}}},
-    ]
-
-    def test_gate_line_flags_peak_context_and_relaunches(self):
-        def phase_of(ts):
-            return "P4" if ts <= "2026-12-12T10:30:00Z" else "after P4"
-        usage = _usage.collect(self.ROWS, phase_of)
-        line, _ = _usage.gate_line(usage, _usage.Prices(None), "P5", context_budget=150000)
-        self.assertIn("⚠ peak context 342k > budget 150k", line)
-        self.assertIn("re-launched sub-agents 5.00M", line)
-        usage_p4 = _usage.collect(self.ROWS[:2], phase_of)            # the P4 gate: before anything of Phase 5 happened
-        line, _ = _usage.gate_line(usage_p4, _usage.Prices(None), "P4", context_budget=150000)
-        self.assertNotIn("peak context", line)
-
-    def test_usage_top(self):
-        with tempfile.TemporaryDirectory() as tmp_dir:
-            root = make_project(tmp_dir)
-            journal = write(root / "qa-work/quality-runner/runs/r.md", "# run\n")
-            write(root / "qa-work/quality-runner/runs/r.events.jsonl", "".join(json.dumps(row) + "\n" for row in self.ROWS))
-            code, out, err = run_script("run-events.py", ["usage", str(journal), "--top", "3"], cwd=root)
-            self.assertEqual(code, 0, err)
-            self.assertIn("Heaviest main-session turns", out)
-            self.assertIn("context 342k ⚠", out)
-            self.assertIn("(re-launch)", out)
-            self.assertIn("Peak context over the budget (150k, guards.context_budget): after P4 342k", out)
+def test_unknown_env_fails(live_api_project):
+    assert live_api_project.run("preflight.py", "--env", "nope")[0] == 2
 
 
-class ContextMeter(unittest.TestCase):
-    def test_transcript_context(self):
-        import subprocess
-        with tempfile.TemporaryDirectory() as tmp_dir:
-            transcript = Path(tmp_dir) / "sess.jsonl"
-            rec = lambda rid, tokens: {"type": "assistant", "requestId": rid, "message": {"usage": {  # noqa: E731
-                "input_tokens": 10, "cache_creation_input_tokens": 0, "cache_read_input_tokens": tokens, "output_tokens": 5}}}
-            transcript.write_text("\n".join(json.dumps(item) for item in [rec("r1", 300000), {"type": "system", "subtype": "compact_boundary"},
-                                                           rec("r2", 90000)]) + "\n")
-            completed = subprocess.run([sys.executable, str(REPO / "adapters/claude-code/transcript.py"), "context", str(transcript),
-                                "--budget", "150000"], capture_output=True, text=True, cwd=tmp_dir)
-            self.assertEqual(completed.returncode, 0, completed.stderr)
-            result = json.loads(completed.stdout)
-            self.assertEqual((result["context"], result["peak"], result["compactions"]), (90010, 90010, 1))
-            completed = subprocess.run([sys.executable, str(REPO / "adapters/claude-code/transcript.py"), "context", str(transcript),
-                                "--budget", "50000"], capture_output=True, text=True, cwd=tmp_dir)
-            self.assertEqual(completed.returncode, 2)
+def test_ui_login_and_unknown_tool_warn(live_api_project):
+    live_api_project.configure(web='tool = "odd-browser"\nlogin = "ui-login"')
+    code, _, err = live_api_project.run("preflight.py", "--env", "local")
+
+    assert code == 0, err
+    assert "set channels.web.tool_prefix" in err
+    assert "prefer `session-reuse`" in err
 
 
-if __name__ == "__main__":
-    unittest.main()
+# --- api-call.py ---------------------------------------------------------------------------------------------
+
+def test_logs_in_calls_and_never_prints_the_token(live_api_project):
+    code, out, err = live_api_project.run("api-call.py", "--role", "admin", "GET", "/api/me")
+    cache = list((live_api_project.home / "tokens").glob("*admin*.json"))
+
+    assert code == 0, err
+    assert out.startswith("HTTP 200")
+    assert "tok-123" not in out
+    assert "<token>" in out
+    assert len(cache) == 1
+    assert stat.S_IMODE(cache[0].stat().st_mode) == 0o600
+
+
+def test_the_token_is_cached_and_forgotten(live_api_project):
+    live_api_project.run("api-call.py", "--role", "admin", "GET", "/api/me")
+    live_api_project.run("api-call.py", "--role", "admin", "GET", "/api/me")
+    logins = live_api_project.api.logins()
+    live_api_project.run("api-call.py", "--role", "admin", "--forget")
+
+    assert logins == 1                                   # the second call used the cached token
+    assert list((live_api_project.home / "tokens").glob("*admin*.json")) == []
+
+
+def test_refused_login(live_api_project):
+    write(live_api_project.root / ENV_FILE, "QA_ADMIN_EMAIL=admin@x.test\nQA_ADMIN_PASS=wrong\n")
+    code, _, err = live_api_project.run("api-call.py", "--role", "admin", "GET", "/api/me")
+
+    assert code == 2
+    assert "refused: HTTP 401" in err
+
+
+def test_a_visitor_call_carries_no_token(live_api_project):
+    code, out, _ = live_api_project.run("api-call.py", "--anon", "GET", "/api/me")
+    full_code, full, _ = live_api_project.run("api-call.py", "--anon", "GET", live_api_project.api.url + "/api/me")
+
+    assert (code, out.splitlines()[0]) == (0, "HTTP 401")
+    assert (full_code, full.splitlines()[0]) == (0, "HTTP 401")
+
+
+def test_a_host_outside_the_api_is_refused(live_api_project):
+    assert live_api_project.run("api-call.py", "--anon", "GET", "https://evil.example/x")[0] == 64
+
+
+def test_a_host_that_only_starts_like_the_api_gets_no_token(live_api_project):
+    code, _, err = live_api_project.run("api-call.py", "--role", "admin", "GET", live_api_project.api.url + ".evil.example/x")
+
+    assert code == 64, err
+
+
+def test_a_redirect_is_not_followed_with_the_token(live_api_project, other_api):
+    target_url = other_api.url.replace("127.0.0.1", "localhost") + "/steal"
+    code, out, err = live_api_project.run("api-call.py", "--role", "admin", "GET", "/go?to=" + target_url)
+
+    assert (code, out.splitlines()[0]) == (0, "HTTP 302"), err
+    assert other_api.requests == []
+
+
+# --- the credential guard ------------------------------------------------------------------------------------
+
+def test_sub_agents_do_not_read_credentials(live_api_project):
+    code, _, err = live_api_project.guard("read", "Read", {"path": str(live_api_project.root / ENV_FILE)}, actor="live-verifier")
+
+    assert code == 2
+    assert "api-call.py" in err
+
+
+def test_token_files_are_off_limits(live_api_project):
+    home = live_api_project.home
+
+    assert live_api_project.guard("shell", "Bash", {"command": "cat qa-work/cards/X/.tokens/admin.txt"}, actor="live-verifier")[0] == 2
+    assert live_api_project.guard("shell", "Bash", {"command": f"cat {home}/tokens/demo-local-admin.json"})[0] == 2  # main too
+
+
+def test_the_verifier_logs_in_through_api_call_and_main_reads_the_secrets_for_setup(live_api_project):
+    api_call = {"command": "python3 scripts/run/api-call.py --role admin GET /api/me"}
+
+    assert live_api_project.guard("shell", "Bash", api_call, actor="live-verifier")[0] == 0
+    assert live_api_project.guard("read", "Read", {"path": str(live_api_project.root / ENV_FILE)})[0] == 0
+
+
+def test_ui_login_lets_the_executor_read_the_secrets_file(live_api_project):
+    live_api_project.configure(web='tool = "chrome-mcp"\nlogin = "ui-login"')
+
+    assert live_api_project.guard("read", "Read", {"path": str(live_api_project.root / ENV_FILE)}, actor="live-verifier")[0] == 0
+
+
+def test_chrome_mcp_is_the_executors_device(live_api_project):
+    navigate = {"url": live_api_project.api.url}
+
+    assert live_api_project.guard("mcp", "mcp__claude-in-chrome__navigate", navigate, actor="live-verifier")[0] == 0
+
+
+# --- context budget ------------------------------------------------------------------------------------------
+
+def test_gate_line_flags_peak_context_and_relaunches():
+    line, _ = _usage.gate_line(_usage.collect(CONTEXT_ROWS, phase_of), _usage.Prices(None), "P5", context_budget=150000)
+
+    assert "⚠ peak context 342k > budget 150k" in line
+    assert "re-launched sub-agents 5.00M" in line
+
+
+def test_the_p4_gate_sees_no_peak_of_phase_5():
+    line, _ = _usage.gate_line(_usage.collect(CONTEXT_ROWS[:2], phase_of), _usage.Prices(None), "P4", context_budget=150000)
+
+    assert "peak context" not in line
+
+
+def test_usage_top(root):
+    journal = write(root / "qa-work/quality-runner/runs/r.md", "# run\n")
+    write_rows(root / "qa-work/quality-runner/runs/r.events.jsonl", CONTEXT_ROWS)
+    code, out, err = run_script("run-events.py", ["usage", str(journal), "--top", "3"], cwd=root)
+
+    assert code == 0, err
+    for fragment in ("Heaviest main-session turns", "context 342k ⚠", "(re-launch)",
+                     "Peak context over the budget (150k, guards.context_budget): after P4 342k"):
+        assert fragment in out
+
+
+def test_transcript_context(tmp_path):
+    path = write_jsonl(tmp_path / "sess.jsonl", [context_record("r1", 300000), COMPACT_BOUNDARY, context_record("r2", 90000)])
+    code, out, err = transcript(["context", str(path), "--budget", "150000"], tmp_path)
+    result = json.loads(out)
+
+    assert code == 0, err
+    assert (result["context"], result["peak"], result["compactions"]) == (90010, 90010, 1)
+    assert transcript(["context", str(path), "--budget", "50000"], tmp_path)[0] == 2

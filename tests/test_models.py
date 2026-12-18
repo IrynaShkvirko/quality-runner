@@ -1,45 +1,48 @@
 """models.py: sub-agent models per role and the recommended model per phase."""
-import json
-import tempfile
-import unittest
-
-from helpers import make_project, run_script
+import pytest
+from helpers import run_json
 
 SCRIPT = "models.py"
+OVERRIDES = '\n[models]\nstrong = "fable"\n\n[models.roles]\ncode-mapper = "haiku"\n\n[models.effort]\nstatic-verifier = "medium"\n'
 
 
-class Models(unittest.TestCase):
-    def setUp(self):
-        self.tmp = tempfile.TemporaryDirectory()
-        self.addCleanup(self.tmp.cleanup)
+@pytest.mark.parametrize(("args", "field", "expected"), [
+    (["resolve", "live-verifier"], "model", "sonnet"),
+    (["phase", "P2"], "model", "opus"),
+    (["phase", "P3"], "model", None),
+])
+def test_defaults(project, args, field, expected):
+    _, result, _ = run_json(SCRIPT, args, cwd=project())
 
-    def run_it(self, extra, *args):
-        root = make_project(tempfile.mkdtemp(dir=self.tmp.name), extra)
-        code, out, err = run_script(SCRIPT, list(args), cwd=root)
-        return code, (json.loads(out) if out.strip() else {}), err
-
-    def test_defaults(self):
-        code, result, err = self.run_it("", "resolve", "static-verifier")
-        self.assertEqual((code, result["model"], result["tier"], result["effort"]), (0, "opus", "strong", None), err)
-        self.assertEqual(self.run_it("", "resolve", "live-verifier")[1]["model"], "sonnet")
-        self.assertEqual(self.run_it("", "phase", "P2")[1]["model"], "opus")
-        self.assertEqual(self.run_it("", "phase", "P3")[1]["model"], None)
-
-    def test_project_overrides_effort_and_unknown_role(self):
-        extra = '\n[models]\nstrong = "fable"\n\n[models.roles]\ncode-mapper = "haiku"\n\n[models.effort]\nstatic-verifier = "medium"\n'
-        result = self.run_it(extra, "resolve", "static-verifier")[1]
-        self.assertEqual((result["model"], result["effort"]), ("fable", "medium"))
-        self.assertEqual(self.run_it(extra, "resolve", "code-mapper")[1], {"role": "code-mapper", "model": "haiku", "tier": None, "effort": None})
-        self.assertEqual(self.run_it(extra, "resolve", "rules-skeptic")[1]["model"], "fable")   # other roles keep their default
-        self.assertEqual(self.run_it("", "resolve", "nobody")[0], 3)
-        self.assertEqual(self.run_it("", "phase", "P9")[0], 64)
-
-    def test_list(self):
-        code, result, _ = self.run_it("", "list")
-        self.assertEqual(code, 0)
-        self.assertEqual(sorted(item["role"] for item in result["roles"]),
-                         ["code-mapper", "context-collector", "live-verifier", "rules-skeptic", "static-verifier"])
+    assert result[field] == expected
 
 
-if __name__ == "__main__":
-    unittest.main()
+def test_default_static_verifier_is_the_strong_tier(project):
+    code, result, err = run_json(SCRIPT, ["resolve", "static-verifier"], cwd=project())
+
+    assert (code, result["model"], result["tier"], result["effort"]) == (0, "opus", "strong", None), err
+
+
+def test_project_overrides_tier_role_and_effort(project):
+    root = project(OVERRIDES)
+    _, static, _ = run_json(SCRIPT, ["resolve", "static-verifier"], cwd=root)
+    _, mapper, _ = run_json(SCRIPT, ["resolve", "code-mapper"], cwd=root)
+    _, skeptic, _ = run_json(SCRIPT, ["resolve", "rules-skeptic"], cwd=root)
+
+    assert (static["model"], static["effort"]) == ("fable", "medium")
+    assert mapper == {"role": "code-mapper", "model": "haiku", "tier": None, "effort": None}
+    assert skeptic["model"] == "fable"                     # other roles keep their default tier
+
+
+@pytest.mark.parametrize(("args", "code"), [(["resolve", "nobody"], 3), (["phase", "P9"], 64)],
+                         ids=["unknown-role", "unknown-phase"])
+def test_unknown_names_are_refused(project, args, code):
+    assert run_json(SCRIPT, args, cwd=project())[0] == code
+
+
+def test_list(project):
+    code, result, _ = run_json(SCRIPT, ["list"], cwd=project())
+
+    assert code == 0
+    assert sorted(item["role"] for item in result["roles"]) == \
+        ["code-mapper", "context-collector", "live-verifier", "rules-skeptic", "static-verifier"]

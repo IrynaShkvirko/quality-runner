@@ -1,94 +1,76 @@
 """Script layout: commands in scripts/{run,guards,checks,cases}, shared modules in scripts/lib, nothing at the top of
 scripts/, every import resolvable, every documented script path real."""
-import ast
-import os
 import re
 import subprocess
 import sys
-import unittest
-from pathlib import Path
 
-sys.path.insert(0, os.path.dirname(__file__))
-from helpers import COMMAND_DIRS, LIB, REPO, SCRIPTS, commands, script  # noqa: E402
+import _claude
+import pytest
+from helpers import ADAPTER, COMMAND_DIRS, LIB, REPO, SCRIPTS, commands, load_module, script
+from support.layout import documented_script_paths, imports
 
-ADAPTER = REPO / "adapters" / "claude-code"
 STDLIB = set(sys.stdlib_module_names)
 OPTIONAL = {"yaml"}             # agent-model-guard reads agent front matter with PyYAML when present, else by hand
+LOCAL = {path.stem for path in LIB.glob("*.py")} | {path.stem for path in ADAPTER.glob("_*.py")} | {"normalize"}
+PYTHON_FILES = commands() + sorted(LIB.glob("*.py")) + sorted(ADAPTER.glob("*.py"))
 
 
-def imports(path: Path) -> set[str]:
-    tree = ast.parse(path.read_text(encoding="utf-8"))
-    out = set()
-    for node in ast.walk(tree):
-        if isinstance(node, ast.Import):
-            out |= {alias.name.split(".")[0] for alias in node.names}
-        elif isinstance(node, ast.ImportFrom) and node.module and node.level == 0:
-            out.add(node.module.split(".")[0])
-    return out - {"__future__"}
+def file_id(path):
+    return str(path.relative_to(REPO))
 
 
-class Layout(unittest.TestCase):
-    def test_names_are_unique_and_lib_is_modules_only(self):
-        names = [path.name for path in commands()]
-        self.assertEqual(len(names), len(set(names)), "a command name exists in two groups")
-        self.assertTrue(all(path.name.startswith("_") for path in LIB.glob("*.py")))
-        self.assertFalse([path.name for path in commands() if path.name.startswith("_")])
+def test_command_names_are_unique():
+    names = [path.name for path in commands()]
 
-    def test_every_import_resolves(self):
-        local = {path.stem for path in LIB.glob("*.py")} | {path.stem for path in ADAPTER.glob("_*.py")} | {"normalize"}
-        files = commands() + sorted(LIB.glob("*.py")) + sorted(ADAPTER.glob("*.py"))
-        for path in files:
-            with self.subTest(file=str(path.relative_to(REPO))):
-                unknown = imports(path) - STDLIB - local - OPTIONAL
-                self.assertEqual(unknown, set())
-
-    def test_every_command_and_module_loads(self):
-        """Import each lib module and run each command's --help in a fresh interpreter: a missing path breaks here."""
-        for module in sorted(LIB.glob("_*.py")):
-            with self.subTest(module=module.name):
-                completed = subprocess.run([sys.executable, "-c", f"import sys; sys.path.insert(0, {str(LIB)!r}); import {module.stem}"],
-                                   capture_output=True, text=True, timeout=60)
-                self.assertEqual(completed.returncode, 0, completed.stderr)
-        for command in commands():
-            with self.subTest(command=command.name):
-                completed = subprocess.run([sys.executable, str(command), "--help"], capture_output=True, text=True, timeout=60,
-                                   cwd=str(REPO.parent))
-                self.assertEqual(completed.returncode, 0, completed.stderr[-400:])
-
-    def test_nothing_at_the_top_of_scripts(self):
-        """Every script lives in a group folder or lib/; a file directly in scripts/ is a leftover (the old paths)."""
-        self.assertEqual(sorted(path.name for path in SCRIPTS.glob("*.py")), [])
-
-    def test_security_guard_refuses_the_old_top_level_path(self):
-        sys.path.insert(0, str(LIB))
-        import importlib.util
-        spec = importlib.util.spec_from_file_location("sg", script("security-guard.py"))
-        guard_module = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(guard_module)
-        self.assertNotIn(SCRIPTS.resolve(), guard_module.COMMAND_DIRS)
-        self.assertIn((SCRIPTS / "run").resolve(), guard_module.COMMAND_DIRS)
-
-    def test_documented_script_paths_exist(self):
-        pat = re.compile(r"scripts/((?:" + "|".join(COMMAND_DIRS) + r"|lib)/[\w-]+\.py)")
-        bad = []
-        for root in (REPO / "skills", REPO / "agents", REPO / "adapters", REPO / "examples", REPO / "docs"):
-            for path in root.rglob("*"):
-                if path.suffix in (".md", ".py", ".json", ".yml") and "IMPROVEMENTS" not in path.name:
-                    for match in pat.finditer(path.read_text(encoding="utf-8", errors="replace")):
-                        if not (SCRIPTS / match.group(1)).is_file():
-                            bad.append(f"{path.relative_to(REPO)}: scripts/{match.group(1)}")
-        for file_name in ("README.md", "CONTRIBUTING.md"):
-            for match in pat.finditer((REPO / file_name).read_text(encoding="utf-8")):
-                if not (SCRIPTS / match.group(1)).is_file():
-                    bad.append(f"{file_name}: scripts/{match.group(1)}")
-        self.assertEqual(bad, [])
-
-    def test_adapter_finds_hook_scripts_by_name(self):
-        sys.path.insert(0, str(ADAPTER))
-        import _claude
-        for name in ("run-events.py", "security-guard.py", "gate-wait-hook.py", "live-stop-gate.py"):
-            self.assertEqual(_claude.script_path(name), script(name))
+    assert len(names) == len(set(names)), "a command name exists in two groups"
 
 
-if __name__ == "__main__":
-    unittest.main()
+def test_lib_is_modules_only_and_commands_are_not_modules():
+    assert all(path.name.startswith("_") for path in LIB.glob("*.py"))
+    assert [path.name for path in commands() if path.name.startswith("_")] == []
+
+
+@pytest.mark.parametrize("path", PYTHON_FILES, ids=file_id)
+def test_every_import_resolves(path):
+    assert imports(path) - STDLIB - LOCAL - OPTIONAL == set()
+
+
+@pytest.mark.parametrize("module", sorted(LIB.glob("_*.py")), ids=lambda path: path.name)
+def test_every_module_loads(module):
+    completed = subprocess.run([sys.executable, "-c", f"import sys; sys.path.insert(0, {str(LIB)!r}); import {module.stem}"],
+                               capture_output=True, text=True, timeout=60)
+
+    assert completed.returncode == 0, completed.stderr
+
+
+@pytest.mark.parametrize("command", commands(), ids=lambda path: path.name)
+def test_every_command_runs_its_help(command):
+    """A fresh interpreter, outside the repository: a missing import path breaks here."""
+    completed = subprocess.run([sys.executable, str(command), "--help"], capture_output=True, text=True, timeout=60,
+                               cwd=str(REPO.parent))
+
+    assert completed.returncode == 0, completed.stderr[-400:]
+
+
+def test_nothing_at_the_top_of_scripts():
+    """Every script lives in a group folder or lib/; a file directly in scripts/ is a leftover (the old paths)."""
+    assert sorted(path.name for path in SCRIPTS.glob("*.py")) == []
+
+
+def test_security_guard_refuses_the_old_top_level_path():
+    guard_module = load_module(script("security-guard.py"), "security_guard_layout")
+
+    assert SCRIPTS.resolve() not in guard_module.COMMAND_DIRS
+    assert (SCRIPTS / "run").resolve() in guard_module.COMMAND_DIRS
+
+
+def test_documented_script_paths_exist():
+    pattern = re.compile(r"scripts/((?:" + "|".join(COMMAND_DIRS) + r"|lib)/[\w-]+\.py)")
+
+    assert [f"{where}: scripts/{path}" for where, path in documented_script_paths(pattern)
+            if not (SCRIPTS / path).is_file()] == []
+
+
+@pytest.mark.parametrize("name", ["run-events.py", "security-guard.py", "gate-wait-hook.py", "live-stop-gate.py"])
+def test_adapter_finds_hook_scripts_by_name(name):
+    assert _claude.script_path(name) == script(name)

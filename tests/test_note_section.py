@@ -1,75 +1,88 @@
-import unittest
+"""note-section.py: print a feature note's sections by number, title, phase or as Read ranges."""
+import re
 
-from helpers import FIXTURES, run_script
+import pytest
+from helpers import DATA, run_script
 
-FIXTURE_DIR = FIXTURES / "note-section"
-NOTE = str(FIXTURE_DIR / "note.md")
-ENV = {"QUALITY_RUNNER_SKILL_MD": str(FIXTURE_DIR / "SKILL.md")}
-
-
-def note_section(*args, env=None):
-    return run_script("note-section.py", list(args), env=env)
-
-
-class NoteSection(unittest.TestCase):
-    def test_toc_ignores_headings_in_code_blocks(self):
-        code, out, _ = note_section(NOTE, "--toc")
-        self.assertEqual(code, 0)
-        self.assertIn("1. Purpose", out)
-        self.assertIn("  Entry points", out)
-        self.assertNotIn("not a heading", out)
-
-    def test_sections_by_number_and_title_and_left_out_report(self):
-        code, out, _ = note_section(NOTE, "3")
-        self.assertEqual(code, 0)
-        self.assertIn("rules text", out)
-        self.assertIn("decision text", out)           # un-numbered ## belongs to §3
-        self.assertNotIn("purpose text", out)
-        self.assertIn("not printed", out)
-        self.assertIn("§1", out)
-        code, out, _ = note_section(NOTE, "decision list", "nonsense")
-        self.assertIn("decision text", out)
-        self.assertIn("not in the note: nonsense", out)
-
-    def test_phase_map(self):
-        code, out, _ = note_section(NOTE, "--phase", "P2", env=ENV)
-        self.assertEqual(code, 0)
-        self.assertIn("header", out)
-        self.assertIn("Status: draft", out)
-        self.assertIn("rules text", out)
-        self.assertIn("purpose text", out)
-        self.assertNotIn("flows text", out)
-        code, out, _ = note_section(NOTE, "--phase", "dispatcher", env=ENV)
-        self.assertIn("flows text", out)
-
-    def test_ranges(self):
-        code, out, _ = note_section(NOTE, "4", "--ranges")
-        self.assertEqual(code, 0)
-        self.assertRegex(out, r"Read .*note\.md offset=\d+ limit=\d+")
-        self.assertNotIn("flows text", out)
-
-    def test_nothing_found_is_a_violation_not_a_pass(self):
-        code, out, err = note_section(NOTE, "nonsense")
-        self.assertEqual(code, 2)
-        self.assertIn("not in the note", out)
-
-    def test_missing_inputs(self):
-        code, _, err = note_section(str(FIXTURE_DIR / "none.md"), "--toc")
-        self.assertEqual(code, 4)
-        self.assertIn("does not exist", err)
-        code, _, err = note_section(NOTE, "--phase", "P2", env={"QUALITY_RUNNER_SKILL_MD": str(FIXTURE_DIR / "missing-skill.md")})
-        self.assertEqual(code, 4)
-        code, _, err = note_section(NOTE, "--phase", "P6", env=ENV)         # no such row in the map
-        self.assertEqual(code, 4)
-        self.assertIn("no row", err)
-
-    def test_usage(self):
-        self.assertEqual(note_section()[0], 64)
-        self.assertEqual(note_section(NOTE, "--phase")[0], 64)
-        code, out, _ = note_section("--help")
-        self.assertEqual(code, 0)
-        self.assertIn("exit codes", out)
+NOTES = DATA / "note-section"
+NOTE = str(NOTES / "note.md")
+SKILL_MD = {"QUALITY_RUNNER_SKILL_MD": str(NOTES / "SKILL.md")}
+SCRIPT = "note-section.py"
 
 
-if __name__ == "__main__":
-    unittest.main()
+def test_toc_ignores_headings_in_code_blocks():
+    code, out, _ = run_script(SCRIPT, [NOTE, "--toc"])
+
+    assert code == 0
+    assert "1. Purpose" in out
+    assert "  Entry points" in out
+    assert "not a heading" not in out
+
+
+def test_section_by_number_and_left_out_report():
+    code, out, _ = run_script(SCRIPT, [NOTE, "3"])
+
+    assert code == 0
+    assert "rules text" in out
+    assert "decision text" in out                    # an un-numbered ## belongs to §3
+    assert "purpose text" not in out
+    assert "not printed" in out
+    assert "§1" in out
+
+
+def test_section_by_title_and_unknown_names_reported():
+    _, out, _ = run_script(SCRIPT, [NOTE, "decision list", "nonsense"])
+
+    assert "decision text" in out
+    assert "not in the note: nonsense" in out
+
+
+def test_phase_map():
+    code, out, _ = run_script(SCRIPT, [NOTE, "--phase", "P2"], env=SKILL_MD)
+    _, dispatcher, _ = run_script(SCRIPT, [NOTE, "--phase", "dispatcher"], env=SKILL_MD)
+
+    assert code == 0
+    for text in ("header", "Status: draft", "rules text", "purpose text"):
+        assert text in out
+    assert "flows text" not in out
+    assert "flows text" in dispatcher
+
+
+def test_ranges():
+    code, out, _ = run_script(SCRIPT, [NOTE, "4", "--ranges"])
+
+    assert code == 0
+    assert re.search(r"Read .*note\.md offset=\d+ limit=\d+", out)
+    assert "flows text" not in out
+
+
+def test_nothing_found_is_a_violation_not_a_pass():
+    code, out, _ = run_script(SCRIPT, [NOTE, "nonsense"])
+
+    assert code == 2
+    assert "not in the note" in out
+
+
+@pytest.mark.parametrize(("args", "env", "message"), [
+    ([str(NOTES / "none.md"), "--toc"], None, "does not exist"),
+    ([NOTE, "--phase", "P2"], {"QUALITY_RUNNER_SKILL_MD": str(NOTES / "missing-skill.md")}, None),
+    ([NOTE, "--phase", "P6"], SKILL_MD, "no row"),                    # no such row in the map
+], ids=["missing-note", "missing-skill-md", "phase-without-a-row"])
+def test_missing_inputs(args, env, message):
+    code, _, err = run_script(SCRIPT, args, env=env)
+
+    assert code == 4
+    if message:
+        assert message in err
+
+
+@pytest.mark.parametrize("args", [[], [NOTE, "--phase"]], ids=["no-args", "phase-without-value"])
+def test_usage_errors(args):
+    assert run_script(SCRIPT, args)[0] == 64
+
+
+def test_help():
+    code, out, _ = run_script(SCRIPT, ["--help"])
+
+    assert code == 0
+    assert "exit codes" in out

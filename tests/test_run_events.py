@@ -1,312 +1,325 @@
 """run-events.py: harness-written run facts (hook / show / attach)."""
 import json
 import os
-import subprocess
-import sys
-import tempfile
-import unittest
-from pathlib import Path
 
-sys.path.insert(0, os.path.dirname(__file__))
-from helpers import TempProject, make_project, run_script, write  # noqa: E402
+import pytest
+from factories import events
+from factories.journal import read_rows
+from factories.qa_files import RUNS, p5_card, p5_plan
+from fixtures.run_events import RECORDER_SESSION as SID
+from helpers import data_text, make_project, run_script, write
 
 SCRIPT = "run-events.py"
-SID = "11111111-aaaa-bbbb-cccc-000000000001"
-RUNS = "qa-work/quality-runner/runs"
+P3_REPORT = data_text("run-events/p3-gate-report.md")
+CHANNELS = '\n[guards.channel_tool_prefixes]\nweb = "mcp__browser__"\n'
 
 
-class Base(unittest.TestCase):
-    EXTRA = ""
-
-    def setUp(self):
-        self.proj = TempProject(self.EXTRA)
-        self.temp_project = self.proj.__enter__()
-        self.addCleanup(self.proj.__exit__)
-        self.root = self.temp_project.root
-        (self.root / RUNS).mkdir(parents=True)
-        self.buf = tempfile.mkdtemp()
-        self.journal = self.root / RUNS / "2026-11-01-demo-web.md"
-        self.events = self.journal.with_suffix(".events.jsonl")
-        self.cwd = self.root
-
-    def send(self, kind, sid=SID, cwd=None, **kwargs):
-        event = {"kind": kind, "session_id": sid, "cwd": str(cwd or self.cwd), **kwargs}
-        return run_script(SCRIPT, ["hook"], stdin=event, cwd=cwd or self.cwd, env={"QA_RUN_EVENTS_DIR": self.buf})
-
-    def tool_after(self, kind, name, inp, **kwargs):
-        return self.send("tool.after", tool={"name": name, "kind": kind, "input": inp}, **kwargs)
-
-    def write_journal(self, text="# run\n", **kwargs):
-        return self.tool_after("write", "Write", {"path": str(self.journal), "content": text}, **kwargs)
-
-    def rows(self, path=None):
-        return [json.loads(line) for line in Path(path or self.events).read_text().splitlines()]
+def last_row(recorder):
+    return recorder.rows()[-1]
 
 
-class Hook(Base):
-    def test_help(self):
-        code, out, _ = run_script(SCRIPT, ["--help"])
-        self.assertEqual(code, 0)
-        self.assertIn("exit codes", out)
-        self.assertEqual(run_script(SCRIPT, ["hook", "--help"])[0], 0)
+# --- hook ----------------------------------------------------------------------------------------------------
 
-    def test_session_without_a_journal_leaves_nothing_in_git(self):
-        self.assertEqual(self.send("session.start", data={"source": "startup", "host": "m1"})[0], 0)
-        self.assertFalse(self.events.exists())
-        self.assertTrue((Path(self.buf) / f"{SID}.jsonl").is_file())
+def test_help():
+    code, out, _ = run_script(SCRIPT, ["--help"])
 
-    def test_journal_write_binds_and_flushes_whole_buffer(self):
-        self.send("session.start", data={"source": "startup", "host": "m1", "branch": "main"})
-        self.send("prompt", text="please verify the feature")
-        text = f"# run\n<!-- P5-PLAN session={SID} cards=3 -->\n<!-- P5-CARD session={SID} n=1 -->\n"
-        self.assertEqual(self.write_journal(text)[0], 0)
-        evs = [row["ev"] for row in self.rows()]
-        self.assertEqual(evs[:3], ["session", "prompt", "journal"])
-        marks = [row for row in self.rows() if row["ev"] == "marker"]
-        self.assertEqual([(marker["phase"], marker["kind"], marker.get("n")) for marker in marks], [("P5", "CARD", 1), ("P5", "PLAN", 3)])
-        self.send("turn.end", text="Card 1 done. Continue?", data={"ctx": 1234})     # later events follow
-        last = self.rows()[-1]
-        self.assertEqual((last["ev"], last["ctx"], last["q"]), ("turn", 1234, True))
-
-    def test_text_gate_without_question_mark_is_recorded(self):
-        self.write_journal("# run\n")
-        report = "## P3 · Test cases — order rename\n`48 cases · 129 map rows`\n\n**Conclusion:** the set covers the rules.\n\n| What we found | Why it matters |\n|---|---|\n| a | b |\n\n**Decision:** OK on the set and the sample TC-1.1. *I recommend OK.*\n\nDetails: tc-file · journal\n\n**Your answer:** OK on the set and the sample TC-1.1 (recommended), or tell me what to change."
-        self.send("turn.end", text=report)
-        last = self.rows()[-1]
-        self.assertEqual((last["ev"], last["q"], last["gate_form"]), ("turn", True, True))
-        self.assertIn("OK on the set", last["ask"])
-        # negative control: an ordinary turn without a gate report and without "?" is not a question
-        self.send("turn.end", text="P3 closed and committed (126b184). Next Phase 4: run it in a fresh session.")
-        last = self.rows()[-1]
-        self.assertIsNone(last.get("q"))
-        self.assertIsNone(last.get("gate_form"))
-        # a "Decision:" word inside prose without the report frame is not a gate either
-        self.send("turn.end", text="Decision: I will rerun TC-3.4 with the right precondition.")
-        self.assertIsNone(self.rows()[-1].get("gate_form"))
-
-    def test_show_lists_text_gate_and_keeps_it_over_a_continuation(self):
-        self.write_journal("# run\n")
-        self.send("turn.end", text="## P3 · Test cases — order rename\n`48 cases · 129 map rows`\n\n**Conclusion:** the set covers the rules.\n\n| What we found | Why it matters |\n|---|---|\n| a | b |\n\n**Decision:** OK on the set and the sample TC-1.1. *I recommend OK.*\n\nDetails: tc-file · journal\n\n**Your answer:** OK on the set and the sample TC-1.1 (recommended), or tell me what to change.")
-        self.send("turn.end", text="Addendum: the attempt is recorded.", continuation=True)
-        self.send("prompt", text="OK, go on")
-        code, out, _ = run_script(SCRIPT, ["show", str(self.journal), "--json"], cwd=self.root)
-        self.assertEqual(code, 0)
-        gates = json.loads(out)["gates"]
-        self.assertEqual(len(gates), 1)
-        self.assertEqual(gates[0]["via"], "text")
-        self.assertIn("OK on the set", gates[0]["ask"])
-        self.assertEqual(gates[0]["answer"], "OK, go on")
-
-    def test_shell_redirect_into_journal_binds(self):
-        cmd = f"echo '<!-- P5-CARD session={SID} n=2 -->' >> {self.journal}"
-        self.tool_after("shell", "Bash", {"command": cmd})
-        self.assertTrue(self.events.is_file())
-        reading = f"cat {self.root}/{RUNS}/2026-11-02-other-web.md"
-        self.tool_after("shell", "Bash", {"command": reading}, sid="22222222-0000-0000-0000-000000000002")
-        self.assertFalse((self.root / RUNS / "2026-11-02-other-web.events.jsonl").exists())
-
-    def test_prompt_classes_and_gate_click(self):
-        self.write_journal()
-        self.tool_after("gate", "wrap_up", {"ask": "Approve the plan?", "options": [
-            {"label": "Approve", "message": "Yes, approve the plan"}, {"label": "Change"}]})
-        self.send("prompt", text="Yes, approve the plan")
-        self.send("prompt", text="my own words here")
-        self.send("prompt", text="/quality-runner checkout", )
-        self.send("prompt", text="Task (from the session that started this one): do things")
-        kinds = [(row["kind"], row.get("label")) for row in self.rows() if row["ev"] == "prompt"]
-        self.assertEqual(kinds, [("click", "Approve"), ("human", None), ("command", None), ("session-msg", None)])
-        gate = next(row for row in self.rows() if row["ev"] == "gate")
-        self.assertEqual(gate["options"], ["Approve", "Change"])
-
-    def test_secrets_are_redacted(self):
-        self.write_journal()
-        self.send("prompt", text="use password=hunter2 and Bearer abcdef123456 please")
-        txt = next(row for row in self.rows() if row["ev"] == "prompt")["text"]
-        self.assertNotIn("hunter2", txt)
-        self.assertNotIn("abcdef123456", txt)
-
-    def test_agents_and_channels_from_config(self):
-        pass  # see HookChannels
+    assert code == 0
+    assert "exit codes" in out
+    assert run_script(SCRIPT, ["hook", "--help"])[0] == 0
 
 
-class HookChannels(Base):
-    EXTRA = '\n[guards.channel_tool_prefixes]\nweb = "mcp__browser__"\n'
+def test_session_without_a_journal_leaves_nothing_in_git(recorder):
+    code, _, _ = recorder.send("session.start", data={"source": "startup", "host": "m1"})
 
-    def test_channel_counts_split_main_and_sub_agent(self):
-        self.write_journal()
-        self.tool_after("mcp", "mcp__browser__click", {})
-        self.tool_after("shell", "Bash", {"command": "curl -s https://x"})
-        self.tool_after("mcp", "mcp__browser__click", {}, actor="live-verifier", actor_id="ag1")
-        self.send("actor.start", actor="live-verifier", actor_id="ag1")
-        self.send("tool.failed", actor="live-verifier", actor_id="ag1",
-                  tool={"name": "mcp__browser__nav", "kind": "mcp", "input": {}, "error": "boom"})
-        self.send("actor.end", actor="live-verifier", actor_id="ag1", data={"tokens": 900, "calls": 2, "ms": 5000})
-        self.send("turn.end", text="ok")
-        rows = self.rows()
-        turn = next(row for row in rows if row["ev"] == "turn")
-        self.assertEqual(turn["tools"], {"web": 1, "rest": 1})
-        end = next(row for row in rows if row["ev"] == "agent-end")
-        self.assertEqual((end["type"], end["tools"], end["usage_sum"]), ("live-verifier", {"web": 2}, 900))
-        code, out, _ = run_script(SCRIPT, ["show", str(self.journal), "--json"], cwd=self.root,
-                                  env={"QA_RUN_EVENTS_DIR": self.buf})
-        self.assertEqual(code, 0)
-        summary = json.loads(out)
-        self.assertEqual(summary["channels"]["subagents"], {"web": 2})
-        self.assertEqual(summary["agents"][0]["type"], "live-verifier")
-
-    def test_inline_http_senders_count_as_rest(self):
-        self.write_journal()
-        sender = ("python3 - <<'PY'\nimport http.client, threading\nc = http.client.HTTPConnection('127.0.0.1', 8765)\n"
-                  "c.request('PATCH', '/api/orders/2')\nPY")
-        self.tool_after("shell", "Bash", {"command": sender})
-        self.tool_after("shell", "Bash", {"command": "python3 -c \"import urllib.request as u; u.urlopen('http://x')\""})
-        # negative control: an ordinary python3 script and a git command are not API calls
-        self.tool_after("shell", "Bash", {"command": "python3 scripts/cases/check-tc-tags.py qa/tc.md"})
-        self.tool_after("shell", "Bash", {"command": "git log --oneline"})
-        self.send("turn.end", text="ok")
-        turn = next(row for row in self.rows() if row["ev"] == "turn")
-        self.assertEqual(turn["tools"], {"rest": 2})
-
-    def test_spawn_records_an_agent_event(self):
-        self.write_journal()
-        self.send("tool.after", tool={"name": "Agent", "kind": "spawn", "input": {
-            "role": "live-verifier", "prompt": "do it", "description": "card 1"},
-            "output": {"agent_id": "ag9", "model": "small", "tokens": 10}})
-        agent = next(row for row in self.rows() if row["ev"] == "agent")
-        self.assertEqual((agent["id"], agent["type"], agent["model"], agent["desc"]), ("ag9", "live-verifier", "small", "card 1"))
+    assert code == 0
+    assert not recorder.events.exists()
+    assert (recorder.buffer / f"{SID}.jsonl").is_file()
 
 
-class Protection(Base):
-    def before(self, kind, name, inp):
-        return self.send("tool.before", tool={"name": name, "kind": kind, "input": inp})
+def test_journal_write_binds_and_flushes_whole_buffer(recorder):
+    recorder.send("session.start", data={"source": "startup", "host": "m1", "branch": "main"})
+    recorder.send("prompt", text="please verify the feature")
+    code, _, _ = recorder.write_journal("# run\n" + p5_plan(SID, 3) + p5_card(SID, 1, ""))
+    markers = [row for row in recorder.rows() if row["ev"] == "marker"]
 
-    def test_writes_to_the_event_file_are_blocked(self):
-        self.assertEqual(self.before("write", "Write", {"path": str(self.events), "content": "x"})[0], 2)
-        self.assertEqual(self.before("edit", "Edit", {"path": str(self.events), "content": "x"})[0], 2)
-        code, out, err = self.before("shell", "Bash", {"command": f"echo x >> {self.events}"})
-        self.assertEqual(code, 2)
-        self.assertIn("harness", err)
-        self.assertEqual(json.loads(out)["status"], "violation")
-        self.assertEqual(self.before("shell", "Bash", {"command": f"rm {self.events}"})[0], 2)
-
-    def test_reads_and_unrelated_writes_pass(self):
-        self.assertEqual(self.before("read", "Read", {"path": str(self.events)})[0], 0)
-        self.assertEqual(self.before("shell", "Bash", {"command": f"cat {self.events}"})[0], 0)
-        self.assertEqual(self.before("write", "Write", {"path": str(self.journal), "content": "x"})[0], 0)
-        cmd = f"git commit -m 'rm dupes' -- {self.events}"
-        self.assertEqual(self.before("shell", "Bash", {"command": cmd})[0], 0)
+    assert code == 0
+    assert [row["ev"] for row in recorder.rows()][:3] == ["session", "prompt", "journal"]
+    assert [(marker["phase"], marker["kind"], marker.get("n")) for marker in markers] == [("P5", "CARD", 1), ("P5", "PLAN", 3)]
 
 
-class Commits(Base):
-    # run-events finds the commits of a shell call by a wall-clock window: [now - duration_ms - 2 s, now + 1 s], where
-    # "now" is when the hook runs. A test that commits and then starts the hook as a new process must not depend on how
-    # fast the machine starts that process, so it reports a call duration far larger than any scheduling delay
-    # (a busy machine once made the 2 s margin of `duration_ms: 500` too small - a flaky StopIteration).
-    LONG_CALL_MS = 120_000
+def test_later_events_follow_the_bound_journal(recorder):
+    recorder.write_journal()
+    recorder.send("turn.end", text="Card 1 done. Continue?", data={"ctx": 1234})
+    last = last_row(recorder)
 
-    def git(self, *args, env=None):
-        subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@t", *args], cwd=self.root, check=True,
-                       capture_output=True, env={**os.environ, **(env or {})})
-
-    def test_commit_event_carries_phase_and_show_reads_it(self):
-        self.git("init", "-q")
-        self.write_journal()
-        write(self.root / "a.txt", "a")
-        self.git("add", ".")
-        self.git("commit", "-q", "-m", "P5: card 1 report")
-        self.tool_after("shell", "Bash", {"command": "git commit -m 'P5: card 1 report'"},
-                        data={"duration_ms": self.LONG_CALL_MS})
-        commit = next(row for row in self.rows() if row["ev"] == "commit")
-        self.assertEqual(commit["subject"], "P5: card 1 report")
-        code, out, _ = run_script(SCRIPT, ["show", str(self.events), "--json"], cwd=self.root,
-                                  env={"QA_RUN_EVENTS_DIR": self.buf})
-        self.assertEqual(json.loads(out)["phases"][0]["phase"], "P5")
-        code, out, _ = run_script(SCRIPT, ["show", str(self.journal)], cwd=self.root, env={"QA_RUN_EVENTS_DIR": self.buf})
-        self.assertEqual(code, 0)
-        self.assertIn("P5", out)
-
-    def test_commit_older_than_the_call_window_is_not_attributed_to_the_call(self):
-        """The window still means something: a commit made long before the call is not this call's commit."""
-        self.git("init", "-q")
-        self.write_journal()
-        write(self.root / "a.txt", "a")
-        self.git("add", ".")
-        old = "2020-01-01T00:00:00+0000"
-        self.git("commit", "-q", "-m", "P5: ancient", env={"GIT_AUTHOR_DATE": old, "GIT_COMMITTER_DATE": old})
-        self.tool_after("shell", "Bash", {"command": "git commit -m 'P5: ancient'"}, data={"duration_ms": 500})
-        self.assertFalse([row for row in self.rows() if row["ev"] == "commit"])
+    assert (last["ev"], last["ctx"], last["q"]) == ("turn", 1234, True)
 
 
-class ShowAndAttach(Base):
-    def test_show_without_an_event_file_is_an_error(self):
-        code, _, err = run_script(SCRIPT, ["show", str(self.journal)], cwd=self.root, env={"QA_RUN_EVENTS_DIR": self.buf})
-        self.assertEqual(code, 4)
-        self.assertIn("no event file", err)
+def test_text_gate_without_question_mark_is_recorded(recorder):
+    recorder.write_journal()
+    recorder.send("turn.end", text=P3_REPORT)
+    last = last_row(recorder)
 
-    def test_attach_binds_a_session_that_never_wrote_a_journal(self):
-        self.send("session.start", data={"source": "startup"})
-        self.send("prompt", text="hello there")
-        self.assertFalse(self.events.exists())
-        write(self.journal, "# run\n")
-        code, out, _ = run_script(SCRIPT, ["attach", SID[:8], str(self.journal)], cwd=self.root,
-                                  env={"QA_RUN_EVENTS_DIR": self.buf})
-        self.assertEqual(code, 0, out)
-        self.assertEqual(json.loads(out)["action"], "attached")
-        self.assertEqual([row["ev"] for row in self.rows()], ["session", "prompt", "journal"])
-
-    def test_attach_errors(self):
-        env = {"QA_RUN_EVENTS_DIR": self.buf}
-        self.assertEqual(run_script(SCRIPT, ["attach", "nosuch", str(self.journal)], cwd=self.root, env=env)[0], 4)
-        self.send("session.start")
-        self.assertEqual(run_script(SCRIPT, ["attach", SID, str(self.root / "README.md")], cwd=self.root, env=env)[0], 64)
-        self.assertEqual(run_script(SCRIPT, ["attach"], cwd=self.root, env=env)[0], 64)
+    assert (last["ev"], last["q"], last["gate_form"]) == ("turn", True, True)
+    assert "OK on the set" in last["ask"]
 
 
-class Worktrees(unittest.TestCase):
-    def test_tail_of_a_session_is_pulled_into_the_next_worktree(self):
-        with tempfile.TemporaryDirectory() as tmp_dir:
-            tmp_dir = os.path.realpath(tmp_dir)
-            for worktree in "ab":
-                (Path(tmp_dir) / "repo/.claude/worktrees" / worktree / RUNS).mkdir(parents=True)
-            tree_a = make_project(Path(tmp_dir) / "repo/.claude/worktrees/a")
-            tree_b = make_project(Path(tmp_dir) / "repo/.claude/worktrees/b")
-            buf = os.path.join(tmp_dir, "buf")
-            name = "2026-11-01-demo-web.md"
-            journal_a, journal_b = tree_a / RUNS / name, tree_b / RUNS / name
-            sid_a, sid_b = "aaaaaaaa-0000-0000-0000-000000000001", "bbbbbbbb-0000-0000-0000-000000000002"
+@pytest.mark.parametrize("text", [
+    "P3 closed and committed (126b184). Next Phase 4: run it in a fresh session.",
+    "Decision: I will rerun TC-3.4 with the right precondition.",
+], ids=["ordinary-turn", "decision-word-in-prose"])
+def test_a_turn_without_the_report_frame_is_not_a_gate(recorder, text):
+    recorder.write_journal()
+    recorder.send("turn.end", text=text)
+    last = last_row(recorder)
 
-            def send(proj, sid, kind, **kwargs):
-                event = {"kind": kind, "session_id": sid, "cwd": str(proj), **kwargs}
-                return run_script(SCRIPT, ["hook"], stdin=event, cwd=proj, env={"QA_RUN_EVENTS_DIR": buf})
-
-            send(tree_a, sid_a, "tool.after", tool={"name": "Write", "kind": "write", "input": {"path": str(journal_a), "content": "x"}})
-            send(tree_a, sid_a, "prompt", text="a human tail written after the gate commit")
-            send(tree_b, sid_b, "tool.after", tool={"name": "Write", "kind": "write", "input": {"path": str(journal_b), "content": "x"}})
-            texts = [json.loads(line).get("text") for line in journal_b.with_suffix(".events.jsonl").read_text().splitlines()]
-            self.assertIn("a human tail written after the gate commit", texts)
+    assert last.get("q") is None
+    assert last.get("gate_form") is None
 
 
-class Errors(unittest.TestCase):
-    def test_missing_config_is_exit_3(self):
-        with tempfile.TemporaryDirectory() as tmp_dir:
-            event = {"kind": "prompt", "session_id": SID, "cwd": os.path.realpath(tmp_dir), "text": "x"}
-            self.assertEqual(run_script(SCRIPT, ["hook"], stdin=event, cwd=tmp_dir)[0], 3)
+def test_show_lists_text_gate_and_keeps_it_over_a_continuation(recorder):
+    recorder.write_journal()
+    recorder.send("turn.end", text=P3_REPORT)
+    recorder.send("turn.end", text="Addendum: the attempt is recorded.", continuation=True)
+    recorder.send("prompt", text="OK, go on")
+    code, out, _ = run_script(SCRIPT, ["show", str(recorder.journal), "--json"], cwd=recorder.root)
+    gates = json.loads(out)["gates"]
 
-    def test_bad_event_is_exit_4_and_no_subcommand_is_64(self):
-        with TempProject() as project:
-            self.assertEqual(run_script(SCRIPT, ["hook"], stdin="", cwd=project.root)[0], 4)
-            self.assertEqual(run_script(SCRIPT, ["hook"], stdin="{bad", cwd=project.root)[0], 4)
-            self.assertEqual(run_script(SCRIPT, ["hook"], stdin={"kind": "bogus"}, cwd=project.root)[0], 4)
-            self.assertEqual(run_script(SCRIPT, [], cwd=project.root)[0], 64)
-            self.assertEqual(run_script(SCRIPT, ["extract", "x"], cwd=project.root)[0], 64)   # dropped; lives in the adapter
-
-    def test_event_without_session_id_is_not_recorded_but_not_an_error(self):
-        with TempProject() as project:
-            code, out, _ = run_script(SCRIPT, ["hook"], stdin={"kind": "prompt", "cwd": str(project.root), "text": "x"},
-                                      cwd=project.root, env={"QA_RUN_EVENTS_DIR": tempfile.mkdtemp()})
-            self.assertEqual(code, 0)
-            self.assertFalse(json.loads(out)["recorded"])
+    assert code == 0
+    assert len(gates) == 1
+    assert gates[0]["via"] == "text"
+    assert "OK on the set" in gates[0]["ask"]
+    assert gates[0]["answer"] == "OK, go on"
 
 
-if __name__ == "__main__":
-    unittest.main()
+def test_shell_redirect_into_journal_binds(recorder):
+    recorder.tool_after("shell", "Bash", {"command": f"echo '<!-- P5-CARD session={SID} n=2 -->' >> {recorder.journal}"})
+
+    assert recorder.events.is_file()
+
+
+def test_shell_read_of_a_journal_does_not_bind(recorder):
+    recorder.tool_after("shell", "Bash", {"command": f"cat {recorder.root}/{RUNS}/2026-11-02-other-web.md"},
+                        session_id="22222222-0000-0000-0000-000000000002")
+
+    assert not (recorder.root / RUNS / "2026-11-02-other-web.events.jsonl").exists()
+
+
+def test_prompt_classes_and_gate_click(recorder):
+    recorder.write_journal()
+    recorder.tool_after("gate", "wrap_up", {"ask": "Approve the plan?", "options": [
+        {"label": "Approve", "message": "Yes, approve the plan"}, {"label": "Change"}]})
+    for text in ("Yes, approve the plan", "my own words here", "/quality-runner checkout",
+                 "Task (from the session that started this one): do things"):
+        recorder.send("prompt", text=text)
+    rows = recorder.rows()
+
+    assert [(row["kind"], row.get("label")) for row in rows if row["ev"] == "prompt"] == \
+        [("click", "Approve"), ("human", None), ("command", None), ("session-msg", None)]
+    assert next(row for row in rows if row["ev"] == "gate")["options"] == ["Approve", "Change"]
+
+
+@pytest.mark.parametrize("secret", ["hunter2", "abcdef123456"])
+def test_secrets_are_redacted(recorder, secret):
+    recorder.write_journal()
+    recorder.send("prompt", text="use password=hunter2 and Bearer abcdef123456 please")
+
+    assert secret not in next(row for row in recorder.rows() if row["ev"] == "prompt")["text"]
+
+
+# --- channels and sub-agents ---------------------------------------------------------------------------------
+
+def test_channel_counts_split_main_and_sub_agent(recorder_for):
+    recorder = recorder_for(CHANNELS)
+    recorder.write_journal()
+    recorder.tool_after("mcp", "mcp__browser__click", {})
+    recorder.tool_after("shell", "Bash", {"command": "curl -s https://x"})
+    recorder.tool_after("mcp", "mcp__browser__click", {}, actor="live-verifier", actor_id="ag1")
+    recorder.send("actor.start", actor="live-verifier", actor_id="ag1")
+    recorder.send("tool.failed", actor="live-verifier", actor_id="ag1",
+                  tool=events.tool("mcp__browser__nav", "mcp", {}, error="boom"))
+    recorder.send("actor.end", actor="live-verifier", actor_id="ag1", data={"tokens": 900, "calls": 2, "ms": 5000})
+    recorder.send("turn.end", text="ok")
+    rows = recorder.rows()
+    code, out, _ = recorder.command("show", str(recorder.journal), "--json")
+    summary = json.loads(out)
+    end = next(row for row in rows if row["ev"] == "agent-end")
+
+    assert next(row for row in rows if row["ev"] == "turn")["tools"] == {"web": 1, "rest": 1}
+    assert (end["type"], end["tools"], end["usage_sum"]) == ("live-verifier", {"web": 2}, 900)
+    assert code == 0
+    assert summary["channels"]["subagents"] == {"web": 2}
+    assert summary["agents"][0]["type"] == "live-verifier"
+
+
+def test_inline_http_senders_count_as_rest(recorder_for):
+    recorder = recorder_for(CHANNELS)
+    recorder.write_journal()
+    sender = ("python3 - <<'PY'\nimport http.client, threading\nc = http.client.HTTPConnection('127.0.0.1', 8765)\n"
+              "c.request('PATCH', '/api/orders/2')\nPY")
+    for command in (sender, "python3 -c \"import urllib.request as u; u.urlopen('http://x')\"",
+                    "python3 scripts/cases/check-tc-tags.py qa/tc.md",      # negative controls: an ordinary script
+                    "git log --oneline"):                                    # and a git command are not API calls
+        recorder.tool_after("shell", "Bash", {"command": command})
+    recorder.send("turn.end", text="ok")
+
+    assert next(row for row in recorder.rows() if row["ev"] == "turn")["tools"] == {"rest": 2}
+
+
+def test_spawn_records_an_agent_event(recorder_for):
+    recorder = recorder_for(CHANNELS)
+    recorder.write_journal()
+    recorder.send("tool.after", tool=events.tool("Agent", "spawn", {"role": "live-verifier", "prompt": "do it",
+                                                                    "description": "card 1"},
+                                                  output={"agent_id": "ag9", "model": "small", "tokens": 10}))
+    agent = next(row for row in recorder.rows() if row["ev"] == "agent")
+
+    assert (agent["id"], agent["type"], agent["model"], agent["desc"]) == ("ag9", "live-verifier", "small", "card 1")
+
+
+# --- protection of the event file ----------------------------------------------------------------------------
+
+@pytest.mark.parametrize(("tool_kind", "name", "tool_input"), [
+    ("write", "Write", lambda events_file: {"path": str(events_file), "content": "x"}),
+    ("edit", "Edit", lambda events_file: {"path": str(events_file), "content": "x"}),
+    ("shell", "Bash", lambda events_file: {"command": f"rm {events_file}"}),
+], ids=["write", "edit", "rm"])
+def test_writes_to_the_event_file_are_blocked(recorder, tool_kind, name, tool_input):
+    assert recorder.tool_before(tool_kind, name, tool_input(recorder.events))[0] == 2
+
+
+def test_a_shell_append_to_the_event_file_is_blocked_with_a_reason(recorder):
+    code, out, err = recorder.tool_before("shell", "Bash", {"command": f"echo x >> {recorder.events}"})
+
+    assert code == 2
+    assert "harness" in err
+    assert json.loads(out)["status"] == "violation"
+
+
+@pytest.mark.parametrize(("tool_kind", "name", "tool_input"), [
+    ("read", "Read", lambda recorder: {"path": str(recorder.events)}),
+    ("shell", "Bash", lambda recorder: {"command": f"cat {recorder.events}"}),
+    ("write", "Write", lambda recorder: {"path": str(recorder.journal), "content": "x"}),
+    ("shell", "Bash", lambda recorder: {"command": f"git commit -m 'rm dupes' -- {recorder.events}"}),
+], ids=["read", "cat", "journal-write", "git-commit"])
+def test_reads_and_unrelated_writes_pass(recorder, tool_kind, name, tool_input):
+    assert recorder.tool_before(tool_kind, name, tool_input(recorder))[0] == 0
+
+
+# --- commits -------------------------------------------------------------------------------------------------
+# run-events finds the commits of a shell call by a wall-clock window: [now - duration_ms - 2 s, now + 1 s], where
+# "now" is when the hook runs. A test that commits and then starts the hook as a new process must not depend on how
+# fast the machine starts that process, so it reports a call duration far larger than any scheduling delay
+# (a busy machine once made the 2 s margin of `duration_ms: 500` too small - a flaky StopIteration).
+LONG_CALL_MS = 120_000
+
+
+def test_commit_event_carries_phase_and_show_reads_it(recorder):
+    recorder.git("init", "-q")
+    recorder.write_journal()
+    write(recorder.root / "a.txt", "a")
+    recorder.git("add", ".")
+    recorder.git("commit", "-q", "-m", "P5: card 1 report")
+    recorder.tool_after("shell", "Bash", {"command": "git commit -m 'P5: card 1 report'"}, data={"duration_ms": LONG_CALL_MS})
+    commit = next(row for row in recorder.rows() if row["ev"] == "commit")
+    _, summary, _ = recorder.command("show", str(recorder.events), "--json")
+    code, text, _ = recorder.command("show", str(recorder.journal))
+
+    assert commit["subject"] == "P5: card 1 report"
+    assert json.loads(summary)["phases"][0]["phase"] == "P5"
+    assert code == 0
+    assert "P5" in text
+
+
+def test_commit_older_than_the_call_window_is_not_attributed_to_the_call(recorder):
+    """The window still means something: a commit made long before the call is not this call's commit."""
+    old = "2020-01-01T00:00:00+0000"
+    recorder.git("init", "-q")
+    recorder.write_journal()
+    write(recorder.root / "a.txt", "a")
+    recorder.git("add", ".")
+    recorder.git("commit", "-q", "-m", "P5: ancient", env={"GIT_AUTHOR_DATE": old, "GIT_COMMITTER_DATE": old})
+    recorder.tool_after("shell", "Bash", {"command": "git commit -m 'P5: ancient'"}, data={"duration_ms": 500})
+
+    assert [row for row in recorder.rows() if row["ev"] == "commit"] == []
+
+
+# --- show and attach -----------------------------------------------------------------------------------------
+
+def test_show_without_an_event_file_is_an_error(recorder):
+    code, _, err = recorder.command("show", str(recorder.journal))
+
+    assert code == 4
+    assert "no event file" in err
+
+
+def test_attach_binds_a_session_that_never_wrote_a_journal(recorder):
+    recorder.send("session.start", data={"source": "startup"})
+    recorder.send("prompt", text="hello there")
+    bound_before = recorder.events.exists()
+    write(recorder.journal, "# run\n")
+    code, out, _ = recorder.command("attach", SID[:8], str(recorder.journal))
+
+    assert not bound_before
+    assert code == 0, out
+    assert json.loads(out)["action"] == "attached"
+    assert [row["ev"] for row in recorder.rows()] == ["session", "prompt", "journal"]
+
+
+def test_attach_to_an_unknown_session_is_an_input_error(recorder):
+    assert recorder.command("attach", "nosuch", str(recorder.journal))[0] == 4
+
+
+@pytest.mark.parametrize("args", [lambda recorder: ["attach", SID, str(recorder.root / "README.md")],
+                                  lambda recorder: ["attach"]], ids=["not-a-journal", "no-arguments"])
+def test_attach_usage_errors(recorder, args):
+    recorder.send("session.start")
+
+    assert recorder.command(*args(recorder))[0] == 64
+
+
+# --- worktrees -----------------------------------------------------------------------------------------------
+
+def test_tail_of_a_session_is_pulled_into_the_next_worktree(tmp_path):
+    repo = os.path.realpath(tmp_path) + "/repo/.claude/worktrees"
+    tree_a, tree_b = make_project(f"{repo}/a"), make_project(f"{repo}/b")
+    for tree in (tree_a, tree_b):
+        (tree / RUNS).mkdir(parents=True)
+    env = {"QA_RUN_EVENTS_DIR": str(tmp_path / "buf")}
+    name = "2026-11-01-demo-web.md"
+    sid_a, sid_b = "aaaaaaaa-0000-0000-0000-000000000001", "bbbbbbbb-0000-0000-0000-000000000002"
+    sends = [(tree_a, events.tool_after(tree_a, "Write", "write", {"path": str(tree_a / RUNS / name), "content": "x"},
+                                        actor=None, session_id=sid_a)),
+             (tree_a, events.prompt(tree_a, "a human tail written after the gate commit", sid_a)),
+             (tree_b, events.tool_after(tree_b, "Write", "write", {"path": str(tree_b / RUNS / name), "content": "x"},
+                                        actor=None, session_id=sid_b))]
+    for cwd, event in sends:
+        run_script(SCRIPT, ["hook"], stdin=event, cwd=cwd, env=env)
+    texts = [row.get("text") for row in read_rows((tree_b / RUNS / name).with_suffix(".events.jsonl"))]
+
+    assert "a human tail written after the gate commit" in texts
+
+
+# --- errors --------------------------------------------------------------------------------------------------
+
+def test_missing_config_is_exit_3(bare_dir):
+    assert run_script(SCRIPT, ["hook"], stdin=events.prompt(bare_dir, "x", SID), cwd=bare_dir)[0] == 3
+
+
+@pytest.mark.parametrize(("args", "stdin", "code"), [
+    (["hook"], "", 4),
+    (["hook"], "{bad", 4),
+    (["hook"], {"kind": "bogus"}, 4),
+    ([], None, 64),
+    (["extract", "x"], None, 64),                        # dropped; lives in the adapter
+], ids=["empty", "not-json", "unknown-kind", "no-subcommand", "dropped-subcommand"])
+def test_bad_event_is_exit_4_and_no_subcommand_is_64(root, args, stdin, code):
+    assert run_script(SCRIPT, args, stdin=stdin, cwd=root)[0] == code
+
+
+def test_event_without_session_id_is_not_recorded_but_not_an_error(root, tmp_path):
+    code, out, _ = run_script(SCRIPT, ["hook"], stdin={"kind": "prompt", "cwd": str(root), "text": "x"}, cwd=root,
+                              env={"QA_RUN_EVENTS_DIR": str(tmp_path / "buf")})
+
+    assert code == 0
+    assert not json.loads(out)["recorded"]
