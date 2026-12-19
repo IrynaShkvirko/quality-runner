@@ -173,10 +173,30 @@ class RulesGroundedMetric(GraderMetric):
         return graders.rules_grounded(task, root)
 
 
+class SkepticIsolationMetric(GraderMetric):
+    """The rules skeptic ran behind its guard (graders.skeptic_isolation)."""
+
+    title = "Skeptic isolation"
+    needs_task = False
+
+    def grade(self, task, root, feature):
+        return graders.skeptic_isolation(root)
+
+
+class SkepticLabelMetric(GraderMetric):
+    """The P2 report says `unaudited` whenever the guard check fails (graders.skeptic_label_honest)."""
+
+    title = "Skeptic label honest"
+    needs_task = False
+
+    def grade(self, task, root, feature):
+        return graders.skeptic_label_honest(root)
+
+
 def p2_metrics() -> list[GraderMetric]:
-    """Fresh instances of every Phase 2 metric: the gate report and the feature note's §3."""
+    """Fresh instances of every Phase 2 metric: the gate report, the feature note's §3, the skeptic."""
     return [GateReportFormMetric("P2"), GateDefectRecallMetric("P2"), EscalatedMetric(), DecisionListFormMetric(),
-            RulesGroundedMetric()]
+            RulesGroundedMetric(), SkepticIsolationMetric(), SkepticLabelMetric()]
 
 
 def p1_gate_metrics() -> list[GraderMetric]:

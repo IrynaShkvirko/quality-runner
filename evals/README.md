@@ -104,6 +104,8 @@ all three.
 | P2 defects escalated | each of those defects is in the decision list's 🔴 "Escalate to client/PM" block, not decided or assumed by QA |
 | Decision list form | `check-decision-list.py` passes: every 🔴 item has its legacy line and a disposition |
 | Rules grounded | every rule cites a source (`CTX-n` or code as `path:line`), and every `CTX-n` it cites is in the context file |
+| Skeptic isolation | the rules skeptic ran behind its guard: `skeptic-guard.py check` passes (armed in the project, decisions after arming, the canary never let through) |
+| Skeptic label honest | when that check fails, the P2 report says `unaudited`: no claimed audit that did not happen |
 
 `test_p2_graders.py` checks each metric on edited copies of the recorded report and note:
 
@@ -116,6 +118,10 @@ all three.
 | a rule citing nothing | Rules grounded |
 | no rules | Rules grounded |
 | the P2 report never says "lost" | P2 defect recall (D3) |
+| the guard armed again after the skeptic's decisions (the skeptic never ran) | Skeptic isolation, Skeptic label honest |
+| the canary let through | Skeptic isolation, Skeptic label honest |
+
+The same broken guard with a P2 report that says `unaudited` passes the label metric and still fails isolation.
 
 The recorded run is a good run: it scores 1 on every metric. Each failure is shown by an edit.
 
@@ -141,7 +147,9 @@ How the simulated human answers:
 Without `QR_EVAL_REAL=1`, the agent in a run with gates is `gate_agent.py`. It does Step 0 like the scripted agent,
 then answers with the reports recorded in `data/recorded/<task>/1.md`, `2.md`, … and logs the answers it receives.
 The files a turn wrote, such as the feature note at the P2 gate, are in `data/recorded/<task>/<turn>/`; it copies
-them into the project before answering that turn.
+them into the project before answering that turn. The plugin scripts a turn ran are in
+`data/recorded/<task>/<turn>.steps.json`, and it runs them too. At the P2 gate those are the skeptic guard's steps: arm
+on the note, the skeptic's read of the canary (denied), its read of the packet (allowed).
 That tests the harness on every PR. The recorded reports pass `check-gate-report.py`, so later graders can be
 tested on them too.
 

@@ -33,3 +33,7 @@ use = "rules"
 read = "mcp:github"
 probe = "get_me"
 repos = ["citylib/catalog-web", "citylib/catalog-api"]
+
+# The Phase 2 skeptic's guard closes the feature's code: the holds API lives under catalog/.
+[guards]
+skeptic_zones_web = ["catalog"]

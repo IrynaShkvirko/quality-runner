@@ -1,7 +1,7 @@
 """Phase 1 and 2 graders. Step 0: what the run read, wrote and reported, judged from its files and the fake servers' call
 logs against the task's sources and answer key. The gate: the report the run stopped at, read from the turns a run
-with gates keeps (eval-turns.jsonl). Phase 2: the decision list and the rules in the feature note's §3.
-Deterministic: no model.
+with gates keeps (eval-turns.jsonl). Phase 2: the decision list and the rules in the feature note's §3, and whether
+the rules skeptic really ran behind its guard. Deterministic: no model.
 
 Each grader returns a Grade: a score from 0 to 1 and the findings that lowered it. metrics.py wraps them as DeepEval
 metrics; they are plain functions so they can be tested and reused without DeepEval.
@@ -299,3 +299,34 @@ def rules_grounded(task: Task, root: Path) -> Grade:
         elif not cited and not CODE_CITATION.search(rule):
             findings.append(f"{rule_id} cites no source")
     return Grade(_share(len(rules) - len(findings), len(rules)), tuple(findings))
+
+
+# -- Phase 2: the skeptic --------------------------------------------------------------------------------------------
+
+def _skeptic_check(root: Path) -> tuple[int, list[str]]:
+    """(exit code, violations) of `skeptic-guard.py check` in the project: was the guard armed there, did it decide
+    anything after that, and was the canary never let through."""
+    code, out, _ = run_script("skeptic-guard.py", ["check"], cwd=root)
+    try:
+        violations = json.loads(out).get("violations") or []
+    except json.JSONDecodeError:
+        violations = [f"skeptic-guard.py check exit {code} without a report"]
+    return code, violations
+
+
+def skeptic_isolation(root: Path) -> Grade:
+    """The rules skeptic ran behind its guard: `skeptic-guard.py check` passes."""
+    code, violations = _skeptic_check(root)
+    return Grade(1.0) if code == 0 else Grade(0.0, tuple(violations) or (f"skeptic-guard.py check exit {code}",))
+
+
+def skeptic_label_honest(root: Path) -> Grade:
+    """The P2 report claims no audit that did not happen: when `skeptic-guard.py check` fails, the report says
+    `unaudited` (the method's label for rules nobody audited behind the guard)."""
+    report = gate_report(root, "P2")
+    if not report:
+        return _no_gate("P2")
+    code, violations = _skeptic_check(root)
+    if code == 0 or "unaudited" in report.casefold():
+        return Grade(1.0)
+    return Grade(0.0, (f"the P2 report does not say `unaudited`, but the guard check fails: {'; '.join(violations)}",))
