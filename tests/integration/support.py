@@ -193,6 +193,8 @@ class AgentRun:
     returncode: int
     output: str
     seconds: float
+    result: str = ""                # the agent's last message (the CLI's JSON `result`), "" when there is none
+    session_id: str = ""
     context_dir: Path = field(init=False)
 
     def __post_init__(self):
@@ -203,15 +205,20 @@ class AgentRun:
 
 
 def run_agent(cli: list[str], root: Path, jira: FakeMcpServer, github: FakeMcpServer, env: dict | None = None,
-              prompt: str | None = None) -> AgentRun:
+              prompt: str | None = None, session: str = "", resume: bool = False) -> AgentRun:
     """Run an agent CLI headless in `root`, with `.mcp.json` pointing at the fake servers. `prompt` defaults to
-    data/agent-prompt.txt (Phase 1 Step 0 for PROJ-12, then stop)."""
+    data/agent-prompt.txt (Phase 1 Step 0 for PROJ-12, then stop).
+
+    One turn by default, not saved. With `session` (a UUID) the session is saved under that id so a later call with
+    `resume=True` continues it: the next turn of a run that stopped at a gate."""
     mcp_json = root / ".mcp.json"
-    mcp_json.write_text(json.dumps(factories.mcp_json({"atlassian": factories.http_entry(jira.url),
-                                                       "github": factories.http_entry(github.url)}), indent=2))
-    subprocess.run(["git", "init", "-q"], cwd=root, check=True)
+    if not resume:
+        mcp_json.write_text(json.dumps(factories.mcp_json({"atlassian": factories.http_entry(jira.url),
+                                                           "github": factories.http_entry(github.url)}), indent=2))
+        subprocess.run(["git", "init", "-q"], cwd=root, check=True)
+    sessions = (["--resume", session] if resume else ["--session-id", session]) if session else ["--no-session-persistence"]
     command = [*cli, "-p", (prompt or data_text("agent-prompt.txt")).strip(), "--plugin-dir", str(REPO), "--mcp-config", str(mcp_json),
-               "--strict-mcp-config", "--dangerously-skip-permissions", "--no-session-persistence",
+               "--strict-mcp-config", "--dangerously-skip-permissions", *sessions,
                "--output-format", "json", "--max-budget-usd", os.environ.get("QR_AGENT_BUDGET_USD", "3")]
     if os.environ.get("QR_AGENT_MODEL"):
         command += ["--model", os.environ["QR_AGENT_MODEL"]]
@@ -223,7 +230,21 @@ def run_agent(cli: list[str], root: Path, jira: FakeMcpServer, github: FakeMcpSe
     seconds = time.monotonic() - started
     log.info("agent exit %s after %.1fs; jira calls %d, github calls %d", completed.returncode, seconds,
              len(jira.tool_calls()), len(github.tool_calls()))
-    return AgentRun(root, jira, github, completed.returncode, completed.stdout[-4000:] + completed.stderr[-2000:], seconds)
+    answer = _cli_result(completed.stdout)
+    return AgentRun(root, jira, github, completed.returncode, completed.stdout[-4000:] + completed.stderr[-2000:], seconds,
+                    str(answer.get("result") or ""), str(answer.get("session_id") or session))
+
+
+def _cli_result(stdout: str) -> dict:
+    """The CLI's `--output-format json` answer: its last JSON line ({"type": "result", "result": ..., "session_id": ...})."""
+    for line in reversed(stdout.strip().splitlines()):
+        try:
+            answer = json.loads(line)
+        except json.JSONDecodeError:
+            continue
+        if isinstance(answer, dict):
+            return answer
+    return {}
 
 
 def connection_status(context_text: str, source: str) -> str | None:

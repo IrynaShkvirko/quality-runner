@@ -69,6 +69,30 @@ Precision is also checked against reads added to the call log: an unrelated pull
 nothing scores 0 recall. Precision is 1 for such a run, because it read nothing outside the feature; recall is the
 metric that catches it.
 
+## Runs with gates
+
+A phase ends at a gate: the agent shows a report and asks the human for a decision, then ends its turn.
+`episodes.run_dialogue` plays the human. Each time a turn stops at a gate, `human.SimulatedHuman` answers and the
+same session continues (`claude -p --session-id`, then `--resume`). The run ends at the first turn that stops
+without a gate, or after `max_turns`. Every turn is appended to `eval-turns.jsonl` in the project: the prompt, the
+agent's last message, the gate, the answer and the defects it covered.
+
+How the simulated human answers:
+
+- **What counts as a gate:** a message with the `## P{N} · ` heading and the `**Decision:**` block
+  (`assets/output/_gate-report.md`).
+- **Planted defects:** for each one the report raises, meaning every one of its `signals` appears in the report in
+  any letter case, the human gives that defect's `human_answer`, once per run.
+- **The gate itself:** then it adds the task's `[gates]` answer for that phase.
+- **What it never does:** answer a defect the report did not raise. A missed defect stays missed, as with a real
+  person, so its cost shows up in the later phases.
+- **Outside the task's phases:** at a gate of a phase the task does not cover, it tells the agent to stop.
+
+Without `QR_EVAL_REAL=1`, the agent in a run with gates is `gate_agent.py`. It does Step 0 like the scripted agent,
+then answers with the reports recorded in `data/recorded/<task>/1.md`, `2.md`, … and logs the answers it receives.
+That tests the harness on every PR. The recorded reports pass `check-gate-report.py`, so later graders can be
+tested on them too.
+
 ## Run
 
 ```bash
@@ -97,6 +121,9 @@ tracked file: both files are in `.gitignore`. DeepEval sends anonymous usage dat
 | `graders.py` | the deterministic graders: plain functions over the episode's files and call logs |
 | `metrics.py` | the metrics: DeepEval wrappers around the graders and check scripts |
 | `tasks.py` | eval tasks: the format, the loader and its checks |
+| `human.py` | the simulated human that answers the gates |
+| `gate_agent.py` | the model-free agent for runs with gates: recorded reports, logged answers |
+| `data/recorded/` | the recorded gate reports, one folder per task |
 | `data/tasks/` | the tasks |
 | `test_metrics.py` | each metric on recorded outputs: it passes a good one and fails each broken one |
 | `test_*.py` | the evals |

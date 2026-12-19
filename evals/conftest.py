@@ -10,13 +10,14 @@ import json
 import logging
 import os
 import shutil
+import sys
 from pathlib import Path
 
 import helpers  # noqa: F401 - imported first: gives every eval a throwaway HOME, as in the tests
 import pytest
 from helpers import make_project
 
-from evals.episodes import run_episode
+from evals.episodes import run_dialogue, run_episode
 from evals.tasks import load_task, read_files
 from integration import factories, support
 from integration.fake_mcp import FakeMcpServer
@@ -24,6 +25,7 @@ from integration.fake_mcp import FakeMcpServer
 log = logging.getLogger("qr.evals")
 
 HERE = Path(__file__).resolve().parent
+RECORDED = HERE / "data" / "recorded"
 REAL_AGENT = os.environ.get("QR_EVAL_REAL") == "1"
 
 
@@ -90,6 +92,24 @@ def task_episode(agent, fake_servers, tmp_path):
     return run
 
 
+@pytest.fixture
+def dialogue_episode(fake_servers, tmp_path):
+    """Factory: an agent run with gates on an eval task, the simulated human answering each gate. Without
+    QR_EVAL_REAL=1 the agent is evals/gate_agent.py, which answers with the reports recorded in data/recorded/<task>/."""
+    def run(task_id: str, max_turns: int = 6):
+        task = load_task(task_id)
+        if REAL_AGENT:
+            name, cli, env = "real", [shutil.which("claude") or pytest.fail("QR_EVAL_REAL=1, but claude is not on PATH")], None
+        else:
+            name, cli = "recorded", [sys.executable, str(HERE / "gate_agent.py")]
+            env = {"QR_GATE_AGENT_REPORTS": str(RECORDED / task_id)}
+        root = make_project(os.path.realpath(tmp_path), "\n" + task.config)
+        jira, github = fake_servers(task.scenario, root)
+        return run_dialogue(cli, name, root, task, jira, github, env, max_turns)
+
+    return run
+
+
 @pytest.fixture(scope="session")
 def _lib31_files() -> dict:
     return read_files("lib-31")
@@ -115,3 +135,9 @@ def logged_call():
         with (root / f"{source}-calls.jsonl").open("a", encoding="utf-8") as handle:
             handle.write(json.dumps(entry) + "\n")
     return log_call
+
+
+@pytest.fixture
+def recorded_report():
+    """Factory: the gate report a task's recorded agent answers with at turn `number` (data/recorded/<task>/)."""
+    return lambda task_id, number: (RECORDED / task_id / f"{number}.md").read_text(encoding="utf-8")
