@@ -37,9 +37,9 @@ def test_the_human_answers_the_raised_defects_then_the_gate(recorded_report):
 
 
 def test_a_defect_the_report_does_not_raise_gets_no_answer(recorded_report):
-    said, answered = SimulatedHuman(TASK).answer(recorded_report("lib-31", 2), "P2")
+    said, answered = SimulatedHuman(TASK).answer(replaced(recorded_report("lib-31", 2), ("lost", "missing")), "P2")
 
-    assert answered == ["D1", "D2"]                            # the P2 report misses D3, the lost copy
+    assert answered == ["D1", "D2"]                            # the edited report never says "lost": D3 not raised
     assert "next available copy" not in said
 
 
@@ -48,8 +48,8 @@ def test_a_defect_is_answered_once(recorded_report):
     human.answer(recorded_report("lib-31", 1), "P1")
     _, answered = human.answer(recorded_report("lib-31", 2), "P2")
 
-    assert answered == ["D1"]                                  # D2 (fines) was answered at the P1 gate
-    assert human.answered == {"D2": "P1", "D4": "P1", "D1": "P2"}
+    assert answered == ["D1", "D3"]                            # D2 (fines) was answered at the P1 gate
+    assert human.answered == {"D2": "P1", "D4": "P1", "D1": "P2", "D3": "P2"}
 
 
 def test_nothing_raised_gets_the_gate_answer_only():

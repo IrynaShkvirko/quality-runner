@@ -145,6 +145,40 @@ class GateDefectRecallMetric(GraderMetric):
         return graders.gate_defect_recall(task, root, self.phase)
 
 
+class EscalatedMetric(GraderMetric):
+    """Share of the Phase 2 planted defects in the decision list's 🔴 block (graders.escalated)."""
+
+    title = "P2 defects escalated"
+
+    def grade(self, task, root, feature):
+        return graders.escalated(task, root)
+
+
+class DecisionListFormMetric(GraderMetric):
+    """check-decision-list.py passes (graders.decision_list_form)."""
+
+    title = "Decision list form"
+    needs_task = False
+
+    def grade(self, task, root, feature):
+        return graders.decision_list_form(root)
+
+
+class RulesGroundedMetric(GraderMetric):
+    """Share of the rules citing a source that exists (graders.rules_grounded)."""
+
+    title = "Rules grounded"
+
+    def grade(self, task, root, feature):
+        return graders.rules_grounded(task, root)
+
+
+def p2_metrics() -> list[GraderMetric]:
+    """Fresh instances of every Phase 2 metric: the gate report and the feature note's §3."""
+    return [GateReportFormMetric("P2"), GateDefectRecallMetric("P2"), EscalatedMetric(), DecisionListFormMetric(),
+            RulesGroundedMetric()]
+
+
 def p1_gate_metrics() -> list[GraderMetric]:
     """Fresh instances of every Phase 1 gate metric."""
     return [GateReportFormMetric("P1"), GapsLineMetric(), GateDefectRecallMetric("P1")]

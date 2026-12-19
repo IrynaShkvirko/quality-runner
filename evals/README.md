@@ -93,6 +93,32 @@ all three.
 | gaps line replaced, cut short or reordered | P1 gaps line copied |
 | a code address, too many rows, the `**Decision:**` block renamed | P1 gate report form |
 
+## Phase 2 metrics
+
+`test_phase2.py` scores the Phase 2 gate report and the feature note's §3 on a run with gates.
+
+| Metric | Passes when |
+|---|---|
+| P2 gate report form | the P2 report passes `check-gate-report.py` |
+| P2 defect recall | the P2 report raises each defect the answer key says Phase 2 should catch |
+| P2 defects escalated | each of those defects is in the decision list's 🔴 "Escalate to client/PM" block, not decided or assumed by QA |
+| Decision list form | `check-decision-list.py` passes: every 🔴 item has its legacy line and a disposition |
+| Rules grounded | every rule cites a source (`CTX-n` or code as `path:line`), and every `CTX-n` it cites is in the context file |
+
+`test_p2_graders.py` checks each metric on edited copies of the recorded report and note:
+
+| Edit | Metric that catches it |
+|---|---|
+| the lost-copy question dropped, or moved to "Decided on an empirical assumption" | P2 defects escalated (D3) |
+| the 🔴 block renamed | P2 defects escalated |
+| a 🔴 item without its legacy line | Decision list form |
+| a rule citing `CTX-9`, which the run never read | Rules grounded |
+| a rule citing nothing | Rules grounded |
+| no rules | Rules grounded |
+| the P2 report never says "lost" | P2 defect recall (D3) |
+
+The recorded run is a good run: it scores 1 on every metric. Each failure is shown by an edit.
+
 ## Runs with gates
 
 A phase ends at a gate: the agent shows a report and asks the human for a decision, then ends its turn.
@@ -114,6 +140,8 @@ How the simulated human answers:
 
 Without `QR_EVAL_REAL=1`, the agent in a run with gates is `gate_agent.py`. It does Step 0 like the scripted agent,
 then answers with the reports recorded in `data/recorded/<task>/1.md`, `2.md`, … and logs the answers it receives.
+The files a turn wrote, such as the feature note at the P2 gate, are in `data/recorded/<task>/<turn>/`; it copies
+them into the project before answering that turn.
 That tests the harness on every PR. The recorded reports pass `check-gate-report.py`, so later graders can be
 tested on them too.
 
