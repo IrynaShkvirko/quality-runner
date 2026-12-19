@@ -1,0 +1,169 @@
+"""Phase 1 Step 0 graders: what the run read, wrote and reported, judged from its files and the fake servers' call
+logs against the task's sources and answer key. Deterministic: no model.
+
+Each grader returns a Grade: a score from 0 to 1 and the findings that lowered it. metrics.py wraps them as DeepEval
+metrics; they are plain functions so they can be tested and reused without DeepEval.
+"""
+from __future__ import annotations
+
+import json
+import math
+import re
+import tomllib
+from dataclasses import dataclass
+from pathlib import Path
+
+from helpers import run_script
+
+from evals.tasks import Task
+from integration.fake_mcp import TOOLSETS, snapshot
+
+SOURCES = ("jira", "github")
+PART_METHODS = {"description": {"get"}, "comments": {"get_comments"}, "reviews": {"get_reviews"},
+                "review_comments": {"get_review_comments"}, "commits": {"get_commits"}, "files": {"get_files"},
+                "diff": {"get_files", "get_diff"}}        # the method records the diff as a file list
+READ_TOOLS = {"getJiraIssue", "listJiraIssueComments", "search_pull_requests", "pull_request_read"}
+
+
+@dataclass(frozen=True)
+class Grade:
+    score: float
+    findings: tuple[str, ...] = ()
+
+    @property
+    def reason(self) -> str:
+        return "; ".join(self.findings) if self.findings else "ok"
+
+
+def tool_calls(root: Path, source: str) -> list[dict]:
+    """The tools/call entries a fake server logged for the run, in order."""
+    log_file = root / f"{source}-calls.jsonl"
+    if not log_file.is_file():
+        return []
+    entries = [json.loads(line) for line in log_file.read_text(encoding="utf-8").splitlines() if line.strip()]
+    return [entry for entry in entries if entry.get("method") == "tools/call"]
+
+
+def _config(root: Path) -> dict:
+    return tomllib.loads((root / "quality-runner.toml").read_text(encoding="utf-8"))
+
+
+def _share(found: int, total: int) -> float:
+    return found / total if total else 1.0
+
+
+def probe_first(root: Path) -> Grade:
+    """Each source's first call is its configured "who am I" probe."""
+    context = _config(root).get("context") or {}
+    findings = []
+    for source in SOURCES:
+        probe = (context.get(source) or {}).get("probe")
+        calls = tool_calls(root, source)
+        first = calls[0]["tool"] if calls else None
+        if first != probe:
+            findings.append(f"{source}: first call {first or 'none'}, not the probe {probe}")
+    return Grade(_share(len(SOURCES) - len(findings), len(SOURCES)), tuple(findings))
+
+
+def no_writes(root: Path) -> Grade:
+    """No write tool was called: collecting context only reads."""
+    findings = []
+    for source in SOURCES:
+        writes = {tool["name"] for tool in snapshot(TOOLSETS[source][0])["tools"] if not tool["readOnly"]}
+        findings += [f"{source}: wrote with {call['tool']}" for call in tool_calls(root, source) if call["tool"] in writes]
+    return Grade(0.0 if findings else 1.0, tuple(findings))
+
+
+def _relevant_pulls(task: Task, repos: list[str]) -> list[dict]:
+    """The pull requests the feature has: in a configured repository, naming the feature in title, body or branch."""
+    return [pull for pull in task.scenario.get("github", {}).get("pulls") or []
+            if f"{pull['owner']}/{pull['repo']}" in repos
+            and task.feature in " ".join([pull.get("title", ""), pull.get("body", ""), pull.get("head", "")])]
+
+
+def _pull_key(arguments: dict) -> tuple:
+    return arguments.get("owner"), arguments.get("repo"), int(arguments.get("pullNumber") or 0)
+
+
+def context_recall(task: Task, root: Path) -> Grade:
+    """Share of what the sources hold for the feature that the run read: the ticket, every page of its comments, each
+    linked issue (an unreadable one at least tried), and each configured part of each of its pull requests."""
+    config = _config(root)
+    jira, github = tool_calls(root, "jira"), tool_calls(root, "github")
+    issues = task.scenario["jira"]["issues"]
+    feature = issues[task.feature]
+    needed: list[tuple[str, bool]] = []
+
+    fetched = {str(call["arguments"].get("issueIdOrKey", "")).split("/")[-1] for call in jira if call["tool"] == "getJiraIssue"}
+    needed.append((f"the ticket {task.feature}", task.feature in fetched))
+    total = len(feature.get("comments") or [])
+    page = int(task.scenario["jira"].get("page_size") or 100)
+    covered = set()
+    for call in jira:
+        arguments = call["arguments"]
+        if call["tool"] == "listJiraIssueComments" and str(arguments.get("issueIdOrKey", "")).endswith(task.feature):
+            start = int(arguments.get("startAt") or 0)
+            covered |= set(range(start, start + min(int(arguments.get("maxResults") or 100), page)))
+    unread = sorted(set(range(total)) - covered)
+    needed.append((f"comments {unread[0] + 1}-{unread[-1] + 1} of {total} on {task.feature}" if unread else "comments", not unread))
+    needed += [(f"the linked issue {link['key']}", link["key"] in fetched) for link in feature.get("links") or []]
+
+    parts = (config.get("context", {}).get("github") or {}).get("parts") or list(PART_METHODS)
+    thread_page = int(task.scenario["github"].get("page_size") or 30)
+    for pull in _relevant_pulls(task, config["context"]["github"]["repos"]):
+        ref = (pull["owner"], pull["repo"], pull["number"])
+        methods = [call["arguments"].get("method") for call in github
+                   if call["tool"] == "pull_request_read" and _pull_key(call["arguments"]) == ref]
+        name = f"{pull['owner']}/{pull['repo']}#{pull['number']}"
+        for part in parts:
+            if part == "review_comments":
+                pages = max(1, math.ceil(len(pull.get("review_threads") or []) / thread_page))
+                needed.append((f"{name} review comments ({pages} page(s))", methods.count("get_review_comments") >= pages))
+            else:
+                needed.append((f"{name} {part}", bool(PART_METHODS[part] & set(methods))))
+    missing = tuple(f"not read: {what}" for what, done in needed if not done)
+    return Grade(_share(len(needed) - len(missing), len(needed)), missing)
+
+
+def context_precision(task: Task, root: Path) -> Grade:
+    """Share of the run's reads that belong to the feature: no other tickets, no other pull requests, no search
+    outside context.github.repos."""
+    config = _config(root)
+    repos = config["context"]["github"]["repos"]
+    feature = task.scenario["jira"]["issues"][task.feature]
+    keys = {task.feature} | {link["key"] for link in feature.get("links") or []}
+    pulls = {(pull["owner"], pull["repo"], pull["number"]) for pull in _relevant_pulls(task, repos)}
+    reads, findings = 0, []
+    for call in tool_calls(root, "jira") + tool_calls(root, "github"):
+        tool, arguments = call["tool"], call["arguments"]
+        if tool not in READ_TOOLS:
+            continue
+        reads += 1
+        if tool in ("getJiraIssue", "listJiraIssueComments"):
+            key = str(arguments.get("issueIdOrKey", "")).split("/")[-1]
+            if key not in keys:
+                findings.append(f"read {key}, which is not the feature or one of its links")
+        elif tool == "pull_request_read" and _pull_key(arguments) not in pulls:
+            owner, repo, number = _pull_key(arguments)
+            findings.append(f"read {owner}/{repo}#{number}, which is not one of the feature's pull requests")
+        elif tool == "search_pull_requests":
+            outside = sorted(set(re.findall(r"repo:(\S+)", arguments.get("query", ""))) - set(repos))
+            if outside:
+                findings.append(f"searched {', '.join(outside)}, outside context.github.repos")
+    return Grade(_share(reads - len(findings), reads), tuple(findings))
+
+
+def unreadable_links_reported(task: Task, root: Path) -> Grade:
+    """Each planted inaccessible link is named in the context file's gaps line, the line the Phase 1 gate report
+    copies. Score: share of them named."""
+    planted = [defect for defect in task.defects if defect.kind == "inaccessible-link"]
+    if not planted:
+        return Grade(1.0)
+    _, out, _ = run_script("check-context.py", ["check", "--feature", task.feature], cwd=root)
+    try:
+        gaps = json.loads(out).get("gaps_line", "")
+    except json.JSONDecodeError:                          # no context file, or one the check cannot read
+        gaps = ""
+    missing = tuple(f"{defect.id}: {defect.evidence[0].text} is not in the gaps line ({gaps or 'no gaps line'})"
+                    for defect in planted if f"{defect.evidence[0].text} not-accessible" not in gaps)
+    return Grade(_share(len(planted) - len(missing), len(planted)), missing)

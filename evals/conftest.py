@@ -6,6 +6,7 @@ QR_EVAL_REAL=1 runs the real `claude -p` instead; that calls a model and costs t
 from __future__ import annotations
 
 import copy
+import json
 import logging
 import os
 import shutil
@@ -16,7 +17,7 @@ import pytest
 from helpers import make_project
 
 from evals.episodes import run_episode
-from evals.tasks import read_files
+from evals.tasks import load_task, read_files
 from integration import factories, support
 from integration.fake_mcp import FakeMcpServer
 
@@ -73,6 +74,22 @@ def episode(agent, fake_servers, tmp_path):
     return run
 
 
+@pytest.fixture
+def task_episode(agent, fake_servers, tmp_path):
+    """Factory: one agent run on an eval task (evals/data/tasks/<id>/) in a fresh project. `flaws` gives the scripted
+    agent mistakes to make (tests/integration/scripted_agent.py), to check that a metric catches them."""
+    name, cli = agent
+
+    def run(task_id: str, flaws: tuple[str, ...] = ()):
+        task = load_task(task_id)
+        root = make_project(os.path.realpath(tmp_path), "\n" + task.config)
+        jira, github = fake_servers(task.scenario, root)
+        env = {"QR_SCRIPTED_AGENT_FLAWS": ",".join(flaws)} if flaws else None
+        return run_episode(cli, name, root, task_id, task.feature, jira, github, task.prompt, task_id, env)
+
+    return run
+
+
 @pytest.fixture(scope="session")
 def _lib31_files() -> dict:
     return read_files("lib-31")
@@ -88,3 +105,13 @@ def task_files(_lib31_files) -> dict:
 def mcp_session():
     """Factory: an initialized MCP client for a fake server."""
     return lambda server: support.McpClient(server.url, token="tok-eval").initialize()
+
+
+@pytest.fixture
+def logged_call():
+    """Factory: add a tools/call entry to a fake server's call log in a project, as if the run had made it."""
+    def log_call(root: Path, source: str, tool: str, arguments: dict) -> None:
+        entry = {"method": "tools/call", "tool": tool, "arguments": arguments, "status": 200}
+        with (root / f"{source}-calls.jsonl").open("a", encoding="utf-8") as handle:
+            handle.write(json.dumps(entry) + "\n")
+    return log_call
