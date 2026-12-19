@@ -155,3 +155,12 @@ def edit_gate_report():
                 turn["result"] = change(turn["result"])
         turns_file.write_text("".join(json.dumps(turn, ensure_ascii=False) + "\n" for turn in turns), encoding="utf-8")
     return edit
+
+
+@pytest.fixture
+def edit_note():
+    """Factory: change the feature note a run left in a project (qa-work/feature-notes/*/<feature>.md)."""
+    def edit(root: Path, feature: str, change) -> None:
+        note = next((root / "qa-work" / "feature-notes").glob(f"*/{feature}.md"))
+        note.write_text(change(note.read_text(encoding="utf-8")), encoding="utf-8")
+    return edit

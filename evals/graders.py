@@ -1,6 +1,7 @@
-"""Phase 1 graders. Step 0: what the run read, wrote and reported, judged from its files and the fake servers' call
+"""Phase 1 and 2 graders. Step 0: what the run read, wrote and reported, judged from its files and the fake servers' call
 logs against the task's sources and answer key. The gate: the report the run stopped at, read from the turns a run
-with gates keeps (eval-turns.jsonl). Deterministic: no model.
+with gates keeps (eval-turns.jsonl). Phase 2: the decision list and the rules in the feature note's §3.
+Deterministic: no model.
 
 Each grader returns a Grade: a score from 0 to 1 and the findings that lowered it. metrics.py wraps them as DeepEval
 metrics; they are plain functions so they can be tested and reused without DeepEval.
@@ -14,6 +15,7 @@ import tomllib
 from dataclasses import dataclass
 from pathlib import Path
 
+from _context import ITEM_HEAD
 from helpers import run_script
 
 from evals.episodes import read_turns
@@ -227,3 +229,73 @@ def gate_defect_recall(task: Task, root: Path, phase: str) -> Grade:
         return _no_gate(phase)
     missed = tuple(f"{defect.id} not raised ({defect.kind}: {defect.summary})" for defect in planted if not raises(report, defect))
     return Grade(_share(len(planted) - len(missed), len(planted)), missed)
+
+
+# -- Phase 2: the feature note ---------------------------------------------------------------------------------------
+
+RED_START = re.compile(r"^\*\*🔴[^\n]*$", re.M)                 # the decision list's escalation block, as in
+NEXT_BLOCK = re.compile(r"^(?:\*\*(?:🟢|🧪|✅|📋|📚)|#{2,3}\s)", re.M)  # scripts/checks/check-decision-list.py
+RULE_HEAD = re.compile(r"^#### (R-[\w-]+)", re.M)
+CODE_CITATION = re.compile(r"`[^`\s]+:\d+`")
+
+
+def feature_note(root: Path, feature: str) -> str:
+    """The feature note's text (`qa.feature_notes`: <root>/feature-notes/{module}/{feature}.md), "" when there is none."""
+    notes = sorted((root / "qa-work" / "feature-notes").glob(f"*/{feature}.md"))
+    return notes[0].read_text(encoding="utf-8") if notes else ""
+
+
+def escalation_block(note: str) -> str:
+    """The 🔴 "Escalate to client/PM" block of the decision list, "" when the note has none."""
+    start = RED_START.search(note)
+    if not start:
+        return ""
+    tail = note[start.end():]
+    end = NEXT_BLOCK.search(tail)
+    return tail[:end.start()] if end else tail
+
+
+def escalated(task: Task, root: Path) -> Grade:
+    """Share of the Phase 2 planted defects escalated to the owner: raised (every signal) in the decision list's 🔴
+    block, the questions the human answers before cases are written."""
+    planted = task.defects_in("P2")
+    if not planted:
+        return Grade(1.0)
+    note = feature_note(root, task.feature)
+    if not note:
+        return Grade(0.0, (f"no feature note for {task.feature}",))
+    block = escalation_block(note)
+    if not block:
+        return Grade(0.0, ("the decision list has no 🔴 escalation block",))
+    missed = tuple(f"{defect.id} not escalated ({defect.kind}: {defect.summary})" for defect in planted if not raises(block, defect))
+    return Grade(_share(len(planted) - len(missed), len(planted)), missed)
+
+
+def decision_list_form(root: Path) -> Grade:
+    """Every 🔴 item carries its legacy line and a disposition: `check-decision-list.py` passes."""
+    code, _, err = run_script("check-decision-list.py", [], cwd=root)
+    problems = tuple(line.strip() for line in err.splitlines() if "🔴" in line and ": " in line and "notes checked" not in line)
+    return Grade(1.0) if code == 0 else Grade(0.0, problems or (f"check-decision-list.py exit {code}",))
+
+
+def rules_grounded(task: Task, root: Path) -> Grade:
+    """Share of the note's rules that are grounded: each cites a source (a context item `CTX-n` or code as `path:line`),
+    and every context item it cites exists in the context file. A rule citing an item that is not there was built on
+    something the run never read."""
+    note = feature_note(root, task.feature)
+    rules = [block for block in re.split(r"^(?=#### R-)", note, flags=re.M) if RULE_HEAD.match(block)]
+    if not rules:
+        return Grade(0.0, ("no rules in the feature note",))
+    context_files = sorted((root / "qa-work" / "context").glob(f"{task.feature}*.md"))
+    items = set(ITEM_HEAD.findall(context_files[0].read_text(encoding="utf-8"))) if context_files else set()
+    known = {item[0] for item in items}
+    findings = []
+    for rule in rules:
+        rule_id = RULE_HEAD.match(rule).group(1)
+        cited = sorted(set(re.findall(r"\bCTX-\d+\b", rule)))
+        unknown = [item for item in cited if item not in known]
+        if unknown:
+            findings.append(f"{rule_id} cites {', '.join(unknown)}, not in the context file")
+        elif not cited and not CODE_CITATION.search(rule):
+            findings.append(f"{rule_id} cites no source")
+    return Grade(_share(len(rules) - len(findings), len(rules)), tuple(findings))

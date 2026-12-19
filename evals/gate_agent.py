@@ -4,7 +4,8 @@
 The first turn (`--session-id`) does Step 0 like tests/integration/scripted_agent.py, then answers with recorded gate
 report 1. Each resumed turn (`--resume`) logs the prompt it got, the simulated human's answer, and answers with the
 next recorded report; when they run out it says it stopped, with no gate. The reports are QR_GATE_AGENT_REPORTS/1.md,
-2.md, ...; the received answers go to .gate-agent-answers.jsonl in the project.
+2.md, ...; the files a turn wrote (a feature note, ...) are QR_GATE_AGENT_REPORTS/<turn>/, copied into the project
+before the turn answers. The received answers go to .gate-agent-answers.jsonl in the project.
 
 It prints the CLI's `--output-format json` answer: {"type": "result", "result": ..., "session_id": ...}.
 """
@@ -12,6 +13,7 @@ from __future__ import annotations
 
 import json
 import os
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -34,7 +36,10 @@ def main(argv: list[str]) -> int:
             sys.stderr.write(step0.stderr)
             return step0.returncode
     turn = 1 + (len(answers.read_text(encoding="utf-8").splitlines()) if answers.is_file() else 0)
-    report = Path(os.environ["QR_GATE_AGENT_REPORTS"]) / f"{turn}.md"
+    recorded = Path(os.environ["QR_GATE_AGENT_REPORTS"])
+    if (recorded / str(turn)).is_dir():
+        shutil.copytree(recorded / str(turn), Path.cwd(), dirs_exist_ok=True)
+    report = recorded / f"{turn}.md"
     result = report.read_text(encoding="utf-8") if report.is_file() else "Phases done; stopping before the next phase."
     print(json.dumps({"type": "result", "result": result, "session_id": session}))
     return 0

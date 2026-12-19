@@ -12,7 +12,7 @@ def test_each_gate_is_answered_and_the_run_ends_without_one(dialogue_episode):
     episode = dialogue_episode("lib-31")
 
     assert [(turn.number, turn.gate, turn.answered) for turn in episode.turns] == [(1, "P1", ["D2", "D4"]),
-                                                                                  (2, "P2", ["D1"]),
+                                                                                  (2, "P2", ["D1", "D3"]),
                                                                                   (3, None, [])]
     assert episode.turns[0].prompt == TASK.prompt
     assert [turn.prompt for turn in episode.turns[1:]] == [turn.answer for turn in episode.turns[:2]]
