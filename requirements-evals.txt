@@ -2,3 +2,4 @@
 # pytest matches the version CI pins for the tests.
 deepeval==4.3.7
 pytest==9.2.0
+pyyaml==6.0.5
