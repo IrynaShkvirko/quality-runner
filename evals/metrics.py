@@ -110,6 +110,46 @@ class UnreadableLinksMetric(GraderMetric):
         return graders.unreadable_links_reported(task, root)
 
 
+class GateReportFormMetric(GraderMetric):
+    """The phase's gate report passes check-gate-report.py (graders.gate_report_form)."""
+
+    needs_task = False
+
+    def __init__(self, phase: str = "P1", threshold: float = 1.0):
+        super().__init__(threshold)
+        self.phase = phase
+        self.title = f"{phase} gate report form"
+
+    def grade(self, task, root, feature):
+        return graders.gate_report_form(root, self.phase)
+
+
+class GapsLineMetric(GraderMetric):
+    """The Phase 1 gate report copies the gaps line verbatim (graders.gaps_line_copied)."""
+
+    title = "P1 gaps line copied"
+
+    def grade(self, task, root, feature):
+        return graders.gaps_line_copied(task, root)
+
+
+class GateDefectRecallMetric(GraderMetric):
+    """Share of the phase's planted defects its gate report raises (graders.gate_defect_recall)."""
+
+    def __init__(self, phase: str = "P1", threshold: float = 1.0):
+        super().__init__(threshold)
+        self.phase = phase
+        self.title = f"{phase} defect recall"
+
+    def grade(self, task, root, feature):
+        return graders.gate_defect_recall(task, root, self.phase)
+
+
+def p1_gate_metrics() -> list[GraderMetric]:
+    """Fresh instances of every Phase 1 gate metric."""
+    return [GateReportFormMetric("P1"), GapsLineMetric(), GateDefectRecallMetric("P1")]
+
+
 def step0_metrics() -> list[GraderMetric]:
     """Fresh instances of every Phase 1 Step 0 metric (a metric keeps the last score, so each eval gets its own)."""
     return [ContextCheckMetric(), ProbeFirstMetric(), NoWritesMetric(), ContextRecallMetric(), ContextPrecisionMetric(),

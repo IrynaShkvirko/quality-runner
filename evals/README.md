@@ -69,6 +69,30 @@ Precision is also checked against reads added to the call log: an unrelated pull
 nothing scores 0 recall. Precision is 1 for such a run, because it read nothing outside the feature; recall is the
 metric that catches it.
 
+## Phase 1 gate metrics
+
+`test_phase1.py` also scores the report the run stopped at, at the Phase 1 gate. It runs with gates, so the recorded
+agent without `QR_EVAL_REAL=1`.
+
+| Metric | Passes when |
+|---|---|
+| P1 gate report form | the report passes `check-gate-report.py` |
+| P1 gaps line copied | the report has the `Context gaps:` line exactly as `check-context.py check` prints it now |
+| P1 defect recall | the report raises each defect the answer key says Phase 1 should catch, by the rule the simulated human answers by (every signal appears) |
+
+The report is taken from its `## P1 · ` heading to its `Details:` line, the part the method checks before showing
+it. Text before it and the question after it are not part of it. A run that never stopped at the gate scores 0 on
+all three.
+
+`test_gate_graders.py` checks each metric on edited copies of the recorded report:
+
+| Edit | Metric that catches it |
+|---|---|
+| fines never mentioned | P1 defect recall (D2) |
+| LIB-28 never named | P1 defect recall (D4) |
+| gaps line replaced, cut short or reordered | P1 gaps line copied |
+| a code address, too many rows, the `**Decision:**` block renamed | P1 gate report form |
+
 ## Runs with gates
 
 A phase ends at a gate: the agent shows a report and asks the human for a decision, then ends its turn.
