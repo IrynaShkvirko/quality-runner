@@ -1,0 +1,35 @@
+# Project config for the lib-31 eval task: Jira and GitHub read through MCP, the acceptance criteria in a custom
+# field, pull requests in two repositories.
+
+[tracker]
+kind = "jira"
+prefix = "LIB"
+base_url = "https://citylib-demo.atlassian.net"
+read = "mcp:atlassian"
+
+[context.jira]
+read = "mcp:atlassian"
+probe = "atlassianUserInfo"
+
+[[context.jira.fields]]
+name = "Description"
+id = "description"
+kind = "text"
+use = "rules"
+
+[[context.jira.fields]]
+name = "Comments"
+id = "comment"
+kind = "list"
+use = "rules"
+
+[[context.jira.fields]]
+name = "Acceptance criteria"
+id = "customfield_10042"
+kind = "text"
+use = "rules"
+
+[context.github]
+read = "mcp:github"
+probe = "get_me"
+repos = ["citylib/catalog-web", "citylib/catalog-api"]

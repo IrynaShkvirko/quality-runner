@@ -13,6 +13,30 @@ the evals measure how well the agent does its job.
   the harness and the metrics on every PR, with no model and no key. `QR_EVAL_REAL=1` runs the real `claude -p`
   instead; that calls a model and costs tokens.
 
+## Tasks
+
+An eval task is a folder in `data/tasks/<id>/`. It holds the sources the fake servers serve (`scenario.json`), the
+project config (`project.toml`), the prompt (`prompt.txt`) and `task.toml`: the feature, the product in one line,
+the phases, the simulated human's gate answers, and the answer key. Tasks span unrelated products, so a score says
+how the agent generalises, not how well it knows one domain.
+
+The answer key lists the defects planted in the sources. Each one has:
+
+- **`kind`:** one of `contradiction`, `code-beyond-ticket`, `unanswered-question`, `inaccessible-link`
+  (`tasks.py` `KINDS`).
+- **`caught_in`:** the phase that should catch it.
+- **`evidence`:** where it is planted, as a source such as `jira:LIB-31/comment/12` or
+  `github:citylib/catalog-api#57/diff`, plus text that must be there.
+- **`signals`:** words a report that caught it would use.
+- **`human_answer`:** what the simulated human says when the agent asks about it.
+
+`tasks.load_task` checks a task whole and lists every problem at once. Evidence that is not where it says fails the
+load, so the answer key cannot drift from the sources. An `inaccessible-link` defect must be linked from the
+feature and absent from `scenario.json`: the fake Jira then answers as Jira does for an issue you cannot see.
+
+To add a task, copy `data/tasks/lib-31/`, change the product and the sources, plant 3-4 defects, and run
+`python3 -m pytest evals/test_tasks.py`.
+
 ## Run
 
 ```bash
@@ -39,6 +63,8 @@ tracked file: both files are in `.gitignore`. DeepEval sends anonymous usage dat
 | `conftest.py` | the agent under test (scripted or real), the fake servers, the `episode` factory |
 | `episodes.py` | `Episode`: one run with its files, and the run as a DeepEval test case |
 | `metrics.py` | the metrics |
+| `tasks.py` | eval tasks: the format, the loader and its checks |
+| `data/tasks/` | the tasks |
 | `test_metrics.py` | each metric on recorded outputs: it passes a good one and fails each broken one |
 | `test_*.py` | the evals |
 
