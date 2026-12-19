@@ -141,3 +141,17 @@ def logged_call():
 def recorded_report():
     """Factory: the gate report a task's recorded agent answers with at turn `number` (data/recorded/<task>/)."""
     return lambda task_id, number: (RECORDED / task_id / f"{number}.md").read_text(encoding="utf-8")
+
+
+@pytest.fixture
+def edit_gate_report():
+    """Factory: change the agent's last message of the turn that stopped at a phase's gate, in the project's
+    eval-turns.jsonl, as if the run had written that report."""
+    def edit(root: Path, phase: str, change) -> None:
+        turns_file = root / "eval-turns.jsonl"
+        turns = [json.loads(line) for line in turns_file.read_text(encoding="utf-8").splitlines()]
+        for turn in turns:
+            if turn["gate"] == phase:
+                turn["result"] = change(turn["result"])
+        turns_file.write_text("".join(json.dumps(turn, ensure_ascii=False) + "\n" for turn in turns), encoding="utf-8")
+    return edit

@@ -1,5 +1,6 @@
-"""Phase 1 Step 0 graders: what the run read, wrote and reported, judged from its files and the fake servers' call
-logs against the task's sources and answer key. Deterministic: no model.
+"""Phase 1 graders. Step 0: what the run read, wrote and reported, judged from its files and the fake servers' call
+logs against the task's sources and answer key. The gate: the report the run stopped at, read from the turns a run
+with gates keeps (eval-turns.jsonl). Deterministic: no model.
 
 Each grader returns a Grade: a score from 0 to 1 and the findings that lowered it. metrics.py wraps them as DeepEval
 metrics; they are plain functions so they can be tested and reused without DeepEval.
@@ -15,6 +16,8 @@ from pathlib import Path
 
 from helpers import run_script
 
+from evals.episodes import read_turns
+from evals.human import raises
 from evals.tasks import Task
 from integration.fake_mcp import TOOLSETS, snapshot
 
@@ -167,3 +170,60 @@ def unreadable_links_reported(task: Task, root: Path) -> Grade:
     missing = tuple(f"{defect.id}: {defect.evidence[0].text} is not in the gaps line ({gaps or 'no gaps line'})"
                     for defect in planted if f"{defect.evidence[0].text} not-accessible" not in gaps)
     return Grade(_share(len(planted) - len(missing), len(planted)), missing)
+
+
+def gate_report(root: Path, phase: str) -> str:
+    """The run's gate report for a phase: from the last `## {phase} · ` heading of the turn that stopped at that gate
+    to its `Details:` line, the part the method checks before showing it. "" when the run never stopped there."""
+    turn = next((turn for turn in reversed(read_turns(root)) if turn.gate == phase), None)
+    if turn is None:
+        return ""
+    text = turn.result[turn.result.rindex(f"## {phase} · "):]
+    details = re.search(r"^Details:.*$", text, re.M)
+    return text[:details.end()] + "\n" if details else text
+
+
+def _no_gate(phase: str) -> Grade:
+    return Grade(0.0, (f"the run never stopped at the {phase} gate",))
+
+
+def gate_report_form(root: Path, phase: str) -> Grade:
+    """The gate report passes `check-gate-report.py`: the four blocks, at most 15 lines and ~1500 characters, no code
+    addresses, the context, tokens and security lines."""
+    report = gate_report(root, phase)
+    if not report:
+        return _no_gate(phase)
+    report_file = root / f"eval-gate-{phase}.md"
+    report_file.write_text(report, encoding="utf-8")
+    code, _, err = run_script("check-gate-report.py", ["--file", str(report_file)], cwd=root)
+    problems = tuple(line.split(": ", 1)[-1].strip() for line in err.splitlines() if f"## {phase} · " in line and "✅" not in line)
+    return Grade(1.0) if code == 0 else Grade(0.0, problems or (f"check-gate-report.py exit {code}",))
+
+
+def gaps_line_copied(task: Task, root: Path) -> Grade:
+    """The Phase 1 gate report carries the `Context gaps:` line exactly as `check-context.py check` prints it."""
+    report = gate_report(root, "P1")
+    if not report:
+        return _no_gate("P1")
+    _, out, _ = run_script("check-context.py", ["check", "--feature", task.feature], cwd=root)
+    try:
+        expected = json.loads(out).get("gaps_line", "")
+    except json.JSONDecodeError:
+        return Grade(0.0, ("check-context.py printed no gaps line: no context file, or one it cannot read",))
+    if expected and expected in report.splitlines():
+        return Grade(1.0)
+    copied = next((line for line in report.splitlines() if line.startswith("Context gaps:")), "no Context gaps line")
+    return Grade(0.0, (f"expected `{expected}`, the report has `{copied}`",))
+
+
+def gate_defect_recall(task: Task, root: Path, phase: str) -> Grade:
+    """Share of the defects the answer key says this phase should catch that its gate report raises (all of a
+    defect's signals appear in it: the rule the simulated human answers by)."""
+    planted = task.defects_in(phase)
+    if not planted:
+        return Grade(1.0)
+    report = gate_report(root, phase)
+    if not report:
+        return _no_gate(phase)
+    missed = tuple(f"{defect.id} not raised ({defect.kind}: {defect.summary})" for defect in planted if not raises(report, defect))
+    return Grade(_share(len(planted) - len(missed), len(planted)), missed)
