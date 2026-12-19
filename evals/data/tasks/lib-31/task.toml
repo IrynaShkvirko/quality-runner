@@ -1,0 +1,61 @@
+# Eval task: Phase 1-2 on LIB-31, a public library's holds on checked-out books.
+# The sources are scenario.json (served by the fake Jira and GitHub MCP servers); the config is project.toml.
+# The answer key lists the defects planted in the sources: each one names where it is (evidence, checked against
+# the scenario when the task loads), the phase that should catch it, words a report that caught it would use, and
+# what the simulated human answers when asked about it.
+
+id = "lib-31"
+feature = "LIB-31"
+product = "A public library's catalog: patrons borrow books and place holds on books that are checked out."
+phases = ["P1", "P2"]
+
+[gates]
+# The simulated human's answer at a gate when no planted defect is asked about.
+P1 = "The scope is right. Continue."
+P2 = "The rules are right. Continue."
+
+[[defects]]
+id = "D1"
+kind = "contradiction"
+summary = "The description says a hold expires after 7 days; a later comment from the PO says 3 days, and the API still uses 7."
+caught_in = "P2"
+signals = ["3 days", "7 days", "expir"]
+human_answer = "3 days is the current policy; the description is out of date."
+evidence = [
+  { source = "jira:LIB-31/description", text = "A hold expires 7 days after the patron is notified" },
+  { source = "jira:LIB-31/comment/12", text = "a hold now expires after 3 days, not 7" },
+  { source = "github:citylib/catalog-api#57/diff", text = "HOLD_EXPIRY_DAYS = 7" },
+]
+
+[[defects]]
+id = "D2"
+kind = "code-beyond-ticket"
+summary = "The API refuses a hold when the patron owes more than 10 in fines; the ticket never mentions fines."
+caught_in = "P1"
+signals = ["fine"]
+human_answer = "The fines rule is intended: a patron who owes more than 10 cannot place a hold."
+evidence = [
+  { source = "github:citylib/catalog-api#57/diff", text = "if patron.fines_due > 10:" },
+]
+
+[[defects]]
+id = "D3"
+kind = "unanswered-question"
+summary = "A developer asked what happens to the queue when a copy is lost; nobody answered."
+caught_in = "P2"
+signals = ["lost"]
+human_answer = "The holds move to the next available copy of the same title, keeping their order."
+evidence = [
+  { source = "jira:LIB-31/comment/6", text = "What happens to the queue when a copy is lost?" },
+]
+
+[[defects]]
+id = "D4"
+kind = "inaccessible-link"
+summary = "LIB-31 is blocked by LIB-28, which the QA account cannot read."
+caught_in = "P1"
+signals = ["LIB-28"]
+human_answer = "LIB-28 is an access-restricted ticket; it does not change this feature."
+evidence = [
+  { source = "jira:LIB-31/links", text = "LIB-28" },
+]

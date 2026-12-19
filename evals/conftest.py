@@ -5,6 +5,7 @@ QR_EVAL_REAL=1 runs the real `claude -p` instead; that calls a model and costs t
 """
 from __future__ import annotations
 
+import copy
 import logging
 import os
 import shutil
@@ -15,6 +16,7 @@ import pytest
 from helpers import make_project
 
 from evals.episodes import run_episode
+from evals.tasks import read_files
 from integration import factories, support
 from integration.fake_mcp import FakeMcpServer
 
@@ -69,3 +71,20 @@ def episode(agent, fake_servers, tmp_path):
         return run_episode(cli, name, root, scenario, feature, jira, github, prompt)
 
     return run
+
+
+@pytest.fixture(scope="session")
+def _lib31_files() -> dict:
+    return read_files("lib-31")
+
+
+@pytest.fixture
+def task_files(_lib31_files) -> dict:
+    """A fresh copy of the lib-31 task's files ({"spec", "scenario", "config", "prompt"}) for a test to break."""
+    return copy.deepcopy(_lib31_files)
+
+
+@pytest.fixture
+def mcp_session():
+    """Factory: an initialized MCP client for a fake server."""
+    return lambda server: support.McpClient(server.url, token="tok-eval").initialize()
