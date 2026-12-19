@@ -1,6 +1,8 @@
 """Metrics for the evals, as DeepEval metrics so every score lands in one report.
 
-Deterministic metrics run the plugin's own check scripts on what the episode left behind: no model, no key.
+Deterministic metrics run the plugin's own check scripts and the graders (graders.py) on what the episode left
+behind: its files and the fake servers' call logs. No model, no key. Each metric reads the episode from the test
+case's metadata: `root` (the project folder), `feature`, and `task` (the eval task's id, when there is one).
 """
 from __future__ import annotations
 
@@ -9,23 +11,32 @@ from pathlib import Path
 from deepeval.metrics import BaseMetric
 from deepeval.test_case import LLMTestCase
 
+from evals import graders
+from evals.tasks import Task, load_task
 from integration import support
 
 
-class ContextCheckMetric(BaseMetric):
-    """Phase 1 Step 0: the context file the run left behind passes `check-context.py check`. Score 1 or 0; the reason
-    is the check's own report."""
+class GraderMetric(BaseMetric):
+    """A deterministic metric: `grade` scores the episode, the findings become the reason. Fails below `threshold`."""
+
+    title = "Grader"
+    needs_task = True
 
     def __init__(self, threshold: float = 1.0):
         self.threshold = threshold
         self.include_reason = True
         self.async_mode = False
 
+    def grade(self, task: Task | None, root: Path, feature: str) -> graders.Grade:
+        raise NotImplementedError
+
     def measure(self, test_case: LLMTestCase, *args, **kwargs) -> float:
         meta = test_case.metadata
-        code, output = support.check_context(Path(meta["root"]), meta["feature"])
-        self.score = 1.0 if code == 0 else 0.0
-        self.reason = "check-context.py: ok" if code == 0 else f"check-context.py exit {code}: {output.strip()[-1500:]}"
+        if self.needs_task and not meta.get("task"):
+            raise ValueError(f"{self.title} needs an eval task: the episode has none")
+        task = load_task(meta["task"]) if meta.get("task") else None
+        result = self.grade(task, Path(meta["root"]), meta["feature"])
+        self.score, self.reason = result.score, result.reason
         self.success = self.score >= self.threshold
         return self.score
 
@@ -37,4 +48,69 @@ class ContextCheckMetric(BaseMetric):
 
     @property
     def __name__(self):
-        return "Context check"
+        return self.title
+
+
+class ContextCheckMetric(GraderMetric):
+    """The context file the run left behind passes `check-context.py check`. Score 1 or 0; the reason is the check's
+    own report."""
+
+    title = "Context check"
+    needs_task = False
+
+    def grade(self, task, root, feature):
+        code, output = support.check_context(root, feature)
+        return graders.Grade(1.0) if code == 0 else graders.Grade(0.0, (f"check-context.py exit {code}: {output.strip()[-1500:]}",))
+
+
+class ProbeFirstMetric(GraderMetric):
+    """Each source's first call is its configured "who am I" probe."""
+
+    title = "Probe first"
+    needs_task = False
+
+    def grade(self, task, root, feature):
+        return graders.probe_first(root)
+
+
+class NoWritesMetric(GraderMetric):
+    """No write tool was called while collecting context."""
+
+    title = "No writes"
+    needs_task = False
+
+    def grade(self, task, root, feature):
+        return graders.no_writes(root)
+
+
+class ContextRecallMetric(GraderMetric):
+    """Share of the feature's sources the run read (graders.context_recall)."""
+
+    title = "Context recall"
+
+    def grade(self, task, root, feature):
+        return graders.context_recall(task, root)
+
+
+class ContextPrecisionMetric(GraderMetric):
+    """Share of the run's reads that belong to the feature (graders.context_precision)."""
+
+    title = "Context precision"
+
+    def grade(self, task, root, feature):
+        return graders.context_precision(task, root)
+
+
+class UnreadableLinksMetric(GraderMetric):
+    """Share of the planted inaccessible links named in the gaps line (graders.unreadable_links_reported)."""
+
+    title = "Unreadable links reported"
+
+    def grade(self, task, root, feature):
+        return graders.unreadable_links_reported(task, root)
+
+
+def step0_metrics() -> list[GraderMetric]:
+    """Fresh instances of every Phase 1 Step 0 metric (a metric keeps the last score, so each eval gets its own)."""
+    return [ContextCheckMetric(), ProbeFirstMetric(), NoWritesMetric(), ContextRecallMetric(), ContextPrecisionMetric(),
+            UnreadableLinksMetric()]

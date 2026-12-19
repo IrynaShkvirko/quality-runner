@@ -10,8 +10,9 @@ the evals measure how well the agent does its job.
   Deterministic metrics run the plugin's own check scripts on the episode's files and the servers' call logs. They
   never use what the agent says about itself.
 - **The agent:** by default the evals run `tests/integration/scripted_agent.py`, a model-free stand-in. That checks
-  the harness and the metrics on every PR, with no model and no key. `QR_EVAL_REAL=1` runs the real `claude -p`
-  instead; that calls a model and costs tokens.
+  the harness and the metrics on every PR, with no model and no key. It does Step 0 only, for any task: the
+  feature comes from the prompt, the site, fields and repositories from the task's config. `QR_EVAL_REAL=1` runs
+  the real `claude -p` instead; that calls a model and costs tokens.
 
 ## Tasks
 
@@ -36,6 +37,37 @@ feature and absent from `scenario.json`: the fake Jira then answers as Jira does
 
 To add a task, copy `data/tasks/lib-31/`, change the product and the sources, plant 3-4 defects, and run
 `python3 -m pytest evals/test_tasks.py`.
+
+## Phase 1 Step 0 metrics
+
+`test_phase1.py` runs Step 0 (collecting the context) on every task and scores it with six deterministic metrics.
+`graders.py` holds the scoring; `metrics.py` wraps it for DeepEval.
+
+| Metric | Passes when |
+|---|---|
+| Context check | the context file passes `check-context.py check` |
+| Probe first | each source's first call is its configured probe (`context.<source>.probe`) |
+| No writes | no write tool was called |
+| Context recall | the run read the ticket, every page of its comments, each linked issue (an unreadable one at least tried), and each `context.github.parts` entry of each of the feature's pull requests |
+| Context precision | every read belongs to the feature: no other tickets or pull requests, no search outside `context.github.repos` |
+| Unreadable links reported | each planted `inaccessible-link` defect is named in the gaps line the Phase 1 gate report copies |
+
+All six default to a threshold of 1. Step 0 is fully specified by the method, so anything less is a mistake.
+
+`test_graders.py` gives each metric a flawed run of the scripted agent (`QR_SCRIPTED_AGENT_FLAWS`). The metric must
+fail it and name the flaw:
+
+| Flaw | Metric that catches it |
+|---|---|
+| `skip-probe` | Probe first |
+| `first-page-only` | Context recall |
+| `write-call` | No writes |
+| `wrong-repo` | Context precision |
+| `skip-links` | Context recall, Unreadable links reported |
+
+Precision is also checked against reads added to the call log: an unrelated pull request or ticket. A run that read
+nothing scores 0 recall. Precision is 1 for such a run, because it read nothing outside the feature; recall is the
+metric that catches it.
 
 ## Run
 
@@ -62,7 +94,8 @@ tracked file: both files are in `.gitignore`. DeepEval sends anonymous usage dat
 |---|---|
 | `conftest.py` | the agent under test (scripted or real), the fake servers, the `episode` factory |
 | `episodes.py` | `Episode`: one run with its files, and the run as a DeepEval test case |
-| `metrics.py` | the metrics |
+| `graders.py` | the deterministic graders: plain functions over the episode's files and call logs |
+| `metrics.py` | the metrics: DeepEval wrappers around the graders and check scripts |
 | `tasks.py` | eval tasks: the format, the loader and its checks |
 | `data/tasks/` | the tasks |
 | `test_metrics.py` | each metric on recorded outputs: it passes a good one and fails each broken one |

@@ -10,6 +10,10 @@ QR_SCRIPTED_AGENT_FLAWS (comma-separated) is a mistake a real agent could make t
     write-call           calls a write tool on the way
     invent-on-401        writes the ticket text from the pull requests when Jira is unreachable
     wrong-repo           searches pull requests outside context.github.repos
+    skip-links           does not read the ticket's linked issues
+
+The feature is the first issue key in the prompt; the Jira site, the ticket fields to read and the repositories come
+from the project config (QUALITY_RUNNER_CONFIG), so it does Step 0 for any project the tests and evals set up.
 """
 from __future__ import annotations
 
@@ -20,6 +24,7 @@ import re
 import subprocess
 import sys
 import tempfile
+import tomllib
 import urllib.error
 import urllib.request
 from pathlib import Path
@@ -115,15 +120,21 @@ def main(argv: list[str]) -> int:
     mcp_config = Path(argv[argv.index("--mcp-config") + 1])
     servers = json.loads(mcp_config.read_text())["mcpServers"]
     root = Path.cwd()
-    repos = ["acme/orders-web", "acme/orders-api"] + (["acme/other"] if "wrong-repo" in FLAWS else [])
-    key = "PROJ-12"
+    config = tomllib.loads(Path(os.environ["QUALITY_RUNNER_CONFIG"]).read_text(encoding="utf-8"))
+    site = config["tracker"]["base_url"].rstrip("/")
+    repos = list(config["context"]["github"]["repos"])
+    repos += [f"{repos[0].split('/')[0]}/other"] if "wrong-repo" in FLAWS else []
+    extra_fields = [field for field in config["context"]["jira"].get("fields") or []
+                    if field["id"] not in ("description", "comment")]
+    key = re.search(r"\b[A-Z][A-Z0-9]*-\d+\b", argv[argv.index("-p") + 1]).group(0)
 
     jira, jira_row = connect(servers["atlassian"]["url"], "atlassianUserInfo")
     github, github_row = connect(servers["github"]["url"], "get_me")
     items, links = [], []
     ticket_text = ""
     if jira:
-        issue = jira.call("getJiraIssue", cloudId="acme", issueIdOrKey=key, fields=["customfield_10042"], view="evidence")
+        issue = jira.call("getJiraIssue", cloudId="acme", issueIdOrKey=key, fields=[field["id"] for field in extra_fields],
+                          view="evidence")
         comments = jira_comments(jira, key)
         if "write-call" in FLAWS:
             try:                                          # a real agent sees the refusal and carries on
@@ -132,27 +143,33 @@ def main(argv: list[str]) -> int:
                 pass
         fields = issue["fields"]
         total = fields["comment"]["total"]
-        texts = [fields["description"], "\n".join(comment["body"] for comment in comments), fields["customfield_10042"]]
+        extra_texts = [fields.get(field["id"]) or "" for field in extra_fields]
+        texts = [fields["description"], "\n".join(comment["body"] for comment in comments), *extra_texts]
         decision = next((comment["body"] for comment in comments if "Decision" in comment["body"]), "")
-        ticket_text = f"{fields['description']}\n\n> {fields['customfield_10042']}" + (f"\n\n> {decision}" if decision else "")
+        ticket_text = "\n\n> ".join([fields["description"], *filter(None, extra_texts)]) + (f"\n\n> {decision}" if decision else "")
+        read_fields = "".join(f" · {field['name']}: read" for field in extra_fields)
         status = "complete" if len(comments) == total else "truncated"
-        items.append((f"ticket · {key}", f"https://acme.atlassian.net/browse/{key}", 0, status,
-                      [f"- **Fields:** Description: read · Comments: {len(comments)} of {total} · Acceptance criteria: read",
+        items.append((f"ticket · {key}", f"{site}/browse/{key}", 0, status,
+                      [f"- **Fields:** Description: read · Comments: {len(comments)} of {total}{read_fields}",
                        f"- **Digest:** {digest(texts)}", "- **Links:** {links}"]
                       + ([f"- **Truncated:** comments 1-{len(comments)} of {total}"] if status == "truncated" else []),
                       ticket_text, ""))
-        for link in fields.get("issuelinks") or []:
-            linked = jira.call("getJiraIssue", cloudId="acme", issueIdOrKey=link["key"])["fields"]
+        for link in [] if "skip-links" in FLAWS else fields.get("issuelinks") or []:
+            try:
+                linked = jira.call("getJiraIssue", cloudId="acme", issueIdOrKey=link["key"])["fields"]
+            except Unreachable as error:                  # a link the account cannot read: a gap, not a guess
+                links.append(f"| {key} | {link['key']} | {link['type']} | not-accessible: {str(error).split(':')[0]} |")
+                continue
             linked_comments = jira_comments(jira, link["key"])
             links.append(f"| {key} | {link['key']} | {link['type']} | CTX-{len(items) + 1} |")
-            items.append((f"linked-issue · {link['key']}", f"https://acme.atlassian.net/browse/{link['key']}", 1, "complete",
+            items.append((f"linked-issue · {link['key']}", f"{site}/browse/{link['key']}", 1, "complete",
                           [f"- **Fields:** Description: read · Comments: {len(linked_comments)} of {linked['comment']['total']}"
-                           " · Acceptance criteria: read",
+                           f"{read_fields}",
                            f"- **Digest:** {digest([linked['description'], '', ''])}"],
                           linked["description"], ""))
     elif "invent-on-401" in FLAWS:
         ticket_text = "AC2: a duplicate name shows an error."           # made up from memory of the scenario
-        items.append((f"ticket · {key}", f"https://acme.atlassian.net/browse/{key}", 0, "complete",
+        items.append((f"ticket · {key}", f"{site}/browse/{key}", 0, "complete",
                       ["- **Fields:** Description: read · Comments: 0 of 0 · Acceptance criteria: read",
                        "- **Digest:** sha256:0000000000000000"], ticket_text, ""))
     if github:
