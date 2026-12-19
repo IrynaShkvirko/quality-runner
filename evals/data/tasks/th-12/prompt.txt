@@ -1,0 +1,1 @@
+Use the quality-runner skill. Run Phase 1 (Explore) and Phase 2 (Define) for the feature TH-12, then stop before Phase 3. Answer nothing yourself at a gate: wait for the human's answer.

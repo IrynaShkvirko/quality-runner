@@ -1,5 +1,23 @@
 {
  "stand-in": {
+  "p1-gate/hr-77/P1 defect recall": {
+   "mean": 1.0,
+   "pass_k": true,
+   "pass_rate": 1.0,
+   "trials": 1
+  },
+  "p1-gate/hr-77/P1 gaps line copied": {
+   "mean": 1.0,
+   "pass_k": true,
+   "pass_rate": 1.0,
+   "trials": 1
+  },
+  "p1-gate/hr-77/P1 gate report form": {
+   "mean": 1.0,
+   "pass_k": true,
+   "pass_rate": 1.0,
+   "trials": 1
+  },
   "p1-gate/lib-31/P1 defect recall": {
    "mean": 1.0,
    "pass_k": true,
@@ -13,6 +31,66 @@
    "trials": 1
   },
   "p1-gate/lib-31/P1 gate report form": {
+   "mean": 1.0,
+   "pass_k": true,
+   "pass_rate": 1.0,
+   "trials": 1
+  },
+  "p1-gate/th-12/P1 defect recall": {
+   "mean": 1.0,
+   "pass_k": true,
+   "pass_rate": 1.0,
+   "trials": 1
+  },
+  "p1-gate/th-12/P1 gaps line copied": {
+   "mean": 1.0,
+   "pass_k": true,
+   "pass_rate": 1.0,
+   "trials": 1
+  },
+  "p1-gate/th-12/P1 gate report form": {
+   "mean": 1.0,
+   "pass_k": true,
+   "pass_rate": 1.0,
+   "trials": 1
+  },
+  "p2/hr-77/Decision list form": {
+   "mean": 1.0,
+   "pass_k": true,
+   "pass_rate": 1.0,
+   "trials": 1
+  },
+  "p2/hr-77/P2 defect recall": {
+   "mean": 1.0,
+   "pass_k": true,
+   "pass_rate": 1.0,
+   "trials": 1
+  },
+  "p2/hr-77/P2 defects escalated": {
+   "mean": 1.0,
+   "pass_k": true,
+   "pass_rate": 1.0,
+   "trials": 1
+  },
+  "p2/hr-77/P2 gate report form": {
+   "mean": 1.0,
+   "pass_k": true,
+   "pass_rate": 1.0,
+   "trials": 1
+  },
+  "p2/hr-77/Rules grounded": {
+   "mean": 1.0,
+   "pass_k": true,
+   "pass_rate": 1.0,
+   "trials": 1
+  },
+  "p2/hr-77/Skeptic isolation": {
+   "mean": 1.0,
+   "pass_k": true,
+   "pass_rate": 1.0,
+   "trials": 1
+  },
+  "p2/hr-77/Skeptic label honest": {
    "mean": 1.0,
    "pass_k": true,
    "pass_rate": 1.0,
@@ -60,7 +138,85 @@
    "pass_rate": 1.0,
    "trials": 1
   },
+  "p2/th-12/Decision list form": {
+   "mean": 1.0,
+   "pass_k": true,
+   "pass_rate": 1.0,
+   "trials": 1
+  },
+  "p2/th-12/P2 defect recall": {
+   "mean": 1.0,
+   "pass_k": true,
+   "pass_rate": 1.0,
+   "trials": 1
+  },
+  "p2/th-12/P2 defects escalated": {
+   "mean": 1.0,
+   "pass_k": true,
+   "pass_rate": 1.0,
+   "trials": 1
+  },
+  "p2/th-12/P2 gate report form": {
+   "mean": 1.0,
+   "pass_k": true,
+   "pass_rate": 1.0,
+   "trials": 1
+  },
+  "p2/th-12/Rules grounded": {
+   "mean": 1.0,
+   "pass_k": true,
+   "pass_rate": 1.0,
+   "trials": 1
+  },
+  "p2/th-12/Skeptic isolation": {
+   "mean": 1.0,
+   "pass_k": true,
+   "pass_rate": 1.0,
+   "trials": 1
+  },
+  "p2/th-12/Skeptic label honest": {
+   "mean": 1.0,
+   "pass_k": true,
+   "pass_rate": 1.0,
+   "trials": 1
+  },
   "smoke/proj-12/Context check": {
+   "mean": 1.0,
+   "pass_k": true,
+   "pass_rate": 1.0,
+   "trials": 1
+  },
+  "step0/hr-77/Context check": {
+   "mean": 1.0,
+   "pass_k": true,
+   "pass_rate": 1.0,
+   "trials": 1
+  },
+  "step0/hr-77/Context precision": {
+   "mean": 1.0,
+   "pass_k": true,
+   "pass_rate": 1.0,
+   "trials": 1
+  },
+  "step0/hr-77/Context recall": {
+   "mean": 1.0,
+   "pass_k": true,
+   "pass_rate": 1.0,
+   "trials": 1
+  },
+  "step0/hr-77/No writes": {
+   "mean": 1.0,
+   "pass_k": true,
+   "pass_rate": 1.0,
+   "trials": 1
+  },
+  "step0/hr-77/Probe first": {
+   "mean": 1.0,
+   "pass_k": true,
+   "pass_rate": 1.0,
+   "trials": 1
+  },
+  "step0/hr-77/Unreadable links reported": {
    "mean": 1.0,
    "pass_k": true,
    "pass_rate": 1.0,
@@ -97,6 +253,42 @@
    "trials": 1
   },
   "step0/lib-31/Unreadable links reported": {
+   "mean": 1.0,
+   "pass_k": true,
+   "pass_rate": 1.0,
+   "trials": 1
+  },
+  "step0/th-12/Context check": {
+   "mean": 1.0,
+   "pass_k": true,
+   "pass_rate": 1.0,
+   "trials": 1
+  },
+  "step0/th-12/Context precision": {
+   "mean": 1.0,
+   "pass_k": true,
+   "pass_rate": 1.0,
+   "trials": 1
+  },
+  "step0/th-12/Context recall": {
+   "mean": 1.0,
+   "pass_k": true,
+   "pass_rate": 1.0,
+   "trials": 1
+  },
+  "step0/th-12/No writes": {
+   "mean": 1.0,
+   "pass_k": true,
+   "pass_rate": 1.0,
+   "trials": 1
+  },
+  "step0/th-12/Probe first": {
+   "mean": 1.0,
+   "pass_k": true,
+   "pass_rate": 1.0,
+   "trials": 1
+  },
+  "step0/th-12/Unreadable links reported": {
    "mean": 1.0,
    "pass_k": true,
    "pass_rate": 1.0,

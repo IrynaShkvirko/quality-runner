@@ -35,8 +35,23 @@ The answer key lists the defects planted in the sources. Each one has:
 load, so the answer key cannot drift from the sources. An `inaccessible-link` defect must be linked from the
 feature and absent from `scenario.json`: the fake Jira then answers as Jira does for an issue you cannot see.
 
-To add a task, copy `data/tasks/lib-31/`, change the product and the sources, plant 3-4 defects, and run
-`python3 -m pytest evals/test_tasks.py`.
+The tasks, each in a different product and with a different shape:
+
+| Task | Product | Shape | Planted defects |
+|---|---|---|---|
+| `lib-31` | a public library's holds on checked-out books | 14 comments on two pages, an unreadable linked issue, an unrelated PR | contradiction (expiry 3 vs 7 days, second page), code beyond the ticket (fines), unanswered question (lost copy), unreadable link (LIB-28) |
+| `hr-77` | half-day leave requests in an HR tool | one page of comments, an unreadable linked issue, an unrelated PR | contradiction (approval of half days), code beyond the ticket (no Friday half days), unanswered question (public holidays), unreadable link (HR-70) |
+| `th-12` | away mode in a smart-thermostat app | 23 comments on three pages, no unreadable link | contradiction (15°C vs 16°C), code beyond the ticket (old firmware skipped), unanswered question (geofence, on the last page) |
+
+To add a task:
+
+1. Copy a task folder, change the product and the sources, and plant 3-4 defects.
+2. Run `python3 -m pytest evals/test_tasks.py`.
+3. Record a good run in `data/recorded/<task>/`: the P1 and P2 reports, the feature note under `2/`, and
+   `2.steps.json`. Copy them from another task and follow the scripted agent's context items (CTX-1 is the ticket,
+   then the readable links, then the pull requests) and its gaps line.
+4. Run `python3 -m pytest evals`: the recorded run must score 1 on every metric.
+5. Refresh the stand-in baseline with `QR_EVAL_UPDATE_BASELINE=1`.
 
 ## Phase 1 Step 0 metrics
 

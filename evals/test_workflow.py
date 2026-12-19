@@ -9,9 +9,12 @@ import pytest
 import yaml
 from helpers import REPO
 
+from evals.tasks import task_ids
+
 WORKFLOW_TEXT = (REPO / ".github" / "workflows" / "evals.yml").read_text(encoding="utf-8")
 WORKFLOW = yaml.safe_load(WORKFLOW_TEXT)
 JOB = WORKFLOW["jobs"]["evals"]
+TASKS = len(task_ids())
 STEPS = {step.get("name", step.get("uses")): step for step in JOB["steps"]}
 
 
@@ -60,7 +63,7 @@ def test_telemetry_is_sent_only_when_its_secret_is_set():
 
 @pytest.mark.parametrize(("test_file", "outcome"), [
     ("evals/test_scoring.py", r"^\d+ skipped in "),              # harness tests: skipped, none run
-    ("evals/test_phase1.py", r"^1 failed, 1 error in "),           # the two scored evals: stop at the missing claude
+    ("evals/test_phase1.py", rf"^{TASKS} failed, {TASKS} errors? in "),   # its two scored evals per task: stop at the missing claude
 ], ids=["harness-tests-skipped", "scored-evals-reach-for-the-agent"])
 def test_with_the_real_agent_only_the_scored_evals_run(tmp_path, test_file, outcome):
     """The grader and harness tests check exact stand-in outputs: under QR_EVAL_REAL=1 they are skipped, and only the
