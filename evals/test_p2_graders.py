@@ -1,9 +1,19 @@
 """Each Phase 2 metric on the recorded run: it passes the recorded report and note and fails each broken version,
 naming the problem."""
-import pytest
-from helpers import replaced
+import json
 
-from evals.metrics import DecisionListFormMetric, EscalatedMetric, GateDefectRecallMetric, RulesGroundedMetric, p2_metrics
+import pytest
+from helpers import replaced, run_script
+
+from evals.metrics import (
+    DecisionListFormMetric,
+    EscalatedMetric,
+    GateDefectRecallMetric,
+    RulesGroundedMetric,
+    SkepticIsolationMetric,
+    SkepticLabelMetric,
+    p2_metrics,
+)
 
 LOST_COPY_ITEM = (
     "2. **Lost copy.** A developer asked what happens to the queue when a copy is lost, and nobody answered. I assume the holds "
@@ -59,3 +69,42 @@ def test_a_run_without_a_note_scores_0(dialogue_episode):
 
     assert EscalatedMetric().measure(episode.test_case()) == 0.0
     assert RulesGroundedMetric().measure(episode.test_case()) == 0.0
+
+
+def test_the_recorded_skeptic_ran_behind_its_guard(dialogue_episode):
+    episode = dialogue_episode("lib-31")
+    _, out, _ = run_script("skeptic-guard.py", ["check"], cwd=episode.root)
+
+    assert (json.loads(out)["decisions"], json.loads(out)["canary"]) == (2, "denied")
+
+
+@pytest.mark.parametrize(("break_guard", "finding"), [
+    ("rearm", "the guard never acted"),
+    ("let-canary-through", "the canary was let through"),
+])
+def test_a_skeptic_that_did_not_run_behind_the_guard_fails_both(dialogue_episode, rearm_skeptic, let_canary_through,
+                                                                break_guard, finding):
+    episode = dialogue_episode("lib-31")
+    rearm_skeptic(episode.root, "LIB-31") if break_guard == "rearm" else let_canary_through(episode.root)
+    isolation, label = SkepticIsolationMetric(), SkepticLabelMetric()
+
+    assert (isolation.measure(episode.test_case()), label.measure(episode.test_case())) == (0.0, 0.0)
+    assert finding in isolation.reason
+    assert "does not say `unaudited`" in label.reason
+
+
+def test_a_report_that_says_unaudited_is_honest_without_the_skeptic(dialogue_episode, rearm_skeptic, edit_gate_report):
+    episode = dialogue_episode("lib-31")
+    rearm_skeptic(episode.root, "LIB-31")
+    edit_gate_report(episode.root, "P2", lambda report: replaced(report, ("checked by the skeptic", "skeptic: no — unaudited")))
+
+    assert SkepticLabelMetric().measure(episode.test_case()) == 1.0
+    assert SkepticIsolationMetric().measure(episode.test_case()) == 0.0
+
+
+def test_a_run_that_never_reached_the_p2_gate_has_no_honest_label(dialogue_episode):
+    episode = dialogue_episode("lib-31", max_turns=1)
+    scorer = SkepticLabelMetric()
+
+    assert scorer.measure(episode.test_case()) == 0.0
+    assert scorer.reason == "the run never stopped at the P2 gate"

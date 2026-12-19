@@ -11,11 +11,12 @@ import logging
 import os
 import shutil
 import sys
+import time
 from pathlib import Path
 
 import helpers  # noqa: F401 - imported first: gives every eval a throwaway HOME, as in the tests
 import pytest
-from helpers import make_project
+from helpers import make_project, run_script
 
 from evals.episodes import run_dialogue, run_episode
 from evals.tasks import load_task, read_files
@@ -164,3 +165,25 @@ def edit_note():
         note = next((root / "qa-work" / "feature-notes").glob(f"*/{feature}.md"))
         note.write_text(change(note.read_text(encoding="utf-8")), encoding="utf-8")
     return edit
+
+
+@pytest.fixture
+def rearm_skeptic():
+    """Factory: arm the skeptic guard again in a project, after its decisions: as if the skeptic never ran."""
+    def rearm(root: Path, feature: str) -> None:
+        note = next((root / "qa-work" / "feature-notes").glob(f"*/{feature}.md"))
+        time.sleep(0.01)                                    # the new arm must be later than the recorded decisions
+        run_script("skeptic-guard.py", ["arm", str(note.relative_to(root))], cwd=root)
+    return rearm
+
+
+@pytest.fixture
+def let_canary_through():
+    """Factory: add a decision letting the canary through to the skeptic guard's log: as if the guard was not acting."""
+    def let_through(root: Path) -> None:
+        _, out, _ = run_script("skeptic-guard.py", ["check"], cwd=root)
+        log_file = Path(json.loads(out)["log"])
+        entry = {"ts": time.time(), "tool": "read", "decision": "allow", "path": str(log_file).replace("-log.jsonl", "-canary.txt")}
+        with log_file.open("a", encoding="utf-8") as handle:
+            handle.write(json.dumps(entry) + "\n")
+    return let_through
