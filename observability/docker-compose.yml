@@ -15,6 +15,7 @@ services:
       GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /otel-lgtm/grafana/conf/provisioning/dashboards/custom/quality-runner.json
     volumes:
       - ./grafana/quality-runner.json:/otel-lgtm/grafana/conf/provisioning/dashboards/custom/quality-runner.json:ro
+      - ./grafana/evals.json:/otel-lgtm/grafana/conf/provisioning/dashboards/custom/evals.json:ro
       - lgtm-data:/data
 volumes:
   lgtm-data:

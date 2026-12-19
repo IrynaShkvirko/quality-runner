@@ -19,10 +19,12 @@ import pytest
 from helpers import make_project, run_script
 
 from evals.episodes import run_dialogue, run_episode
-from evals.scoring import Scorecard, read_baseline, trial_count, write_baseline, write_report
+from evals.scoring import Scorecard, commit, read_baseline, trial_count, write_baseline, write_report
+from evals.telemetry import send
 from evals.tasks import load_task, read_files
 from integration import factories, support
 from integration.fake_mcp import FakeMcpServer
+from support.http_server import OtlpReceiver, free_port
 
 log = logging.getLogger("qr.evals")
 
@@ -45,15 +47,16 @@ def pytest_generate_tests(metafunc):
 
 
 def pytest_sessionfinish(session):
-    """Write the report of the session's scores (evals/results/<time>/; QR_EVAL_RESULTS moves it), and with
-    QR_EVAL_UPDATE_BASELINE=1 make this run the mode's baseline."""
+    """Write the report of the session's scores (evals/results/<time>/; QR_EVAL_RESULTS moves it), send them as
+    telemetry when it is on (evals/telemetry.py), and with QR_EVAL_UPDATE_BASELINE=1 make this run the mode's
+    baseline."""
     card = session.config.stash.get(SCORECARD, None)
     if card is None or not card.scores:
         return
     folder = write_report(card, RESULTS, read_baseline(card.mode))
     if os.environ.get("QR_EVAL_UPDATE_BASELINE") == "1":
         write_baseline(card.mode, card.summary())
-    log.info("eval report written to %s", folder)
+    log.info("eval report written to %s; %s", folder, send(card, folder.name, commit()))
 
 
 @pytest.fixture(scope="session")
@@ -219,3 +222,17 @@ def let_canary_through():
         with log_file.open("a", encoding="utf-8") as handle:
             handle.write(json.dumps(entry) + "\n")
     return let_through
+
+
+@pytest.fixture
+def otlp_receiver():
+    """An OTLP/HTTP endpoint that keeps every POST (tests/support/http_server.py)."""
+    receiver = OtlpReceiver()
+    yield receiver
+    receiver.stop()
+
+
+@pytest.fixture
+def closed_port() -> int:
+    """A local port nothing listens on: an unreachable backend."""
+    return free_port()
