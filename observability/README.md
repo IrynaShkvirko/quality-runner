@@ -6,6 +6,7 @@ Two layers, one local backend.
 |---|---|---|
 | Claude Code's own telemetry | Claude Code, live (env variables) | the agent: API calls, tools, tokens and its own cost estimate per model, traces of interactions (beta) |
 | QA traces and metrics | `scripts/run/run-events.py otel`, at every gate and at closure | the run: phases, gates and the human's answers, sub-agent roles, check-script results, guard refusals, tokens and API-equivalent cost per phase |
+| Eval scores | `python3 -m pytest evals`, when the session ends, with telemetry on ([evals/README.md](../evals/README.md)) | each eval metric's mean, pass rate and pass^k per suite and task; failing cases with their reasons; the commit of each run |
 
 Both send OTLP to `http://localhost:4318`. A QA span carries `session.id`, which leads to the Claude Code spans of the
 same session. Metadata only: no prompt text, tool input or output leaves the machine.
@@ -69,6 +70,36 @@ endpoint = "http://localhost:4318"
 The method then runs `python3 scripts/run/run-events.py otel {journal} --phase P{N}` at every gate (`--final` at the
 Phase 6 closure). An unreachable backend never stops a run: the command prints one line and the next export sends
 the same spans. `--dry-run` prints the OTLP JSON without sending.
+
+## 4. Eval scores
+
+Run the evals with telemetry on, and the **quality-runner evals** dashboard (`grafana/evals.json`, loaded by the
+compose file like the run dashboard) shows the scores over time, the latest scores and pass^k, the failing cases
+from Loki, and each run as an annotation with its commit:
+
+```sh
+QR_EVAL_TELEMETRY=1 python3 -m pytest evals
+```
+
+The evals send as their own service, `quality-runner-evals`, so they never mix into the run dashboard.
+
+## Switching to hosted Grafana
+
+Nothing changes in the code or the dashboards: only where the data goes.
+
+1. **Point the senders at the hosted OTLP endpoint**, with its token in an environment variable, never in a file:
+   - eval scores: `OTEL_EXPORTER_OTLP_ENDPOINT` and `OTEL_EXPORTER_OTLP_HEADERS` (`Authorization=Basic%20…`), in
+     your shell or as repository secrets in CI;
+   - run telemetry: `[observability] endpoint` in `quality-runner.toml`, with `headers_env` naming the variable that
+     holds the headers;
+   - Claude Code's own telemetry: the same two `OTEL_EXPORTER_OTLP_*` variables in its settings block.
+2. **Import the dashboards** (`grafana/quality-runner.json`, `grafana/evals.json`) once. They choose their data
+   sources through the `prom`, `loki` and `tempo` variables, so pick the hosted instance's sources at the top of the
+   dashboard.
+
+History stays where it was recorded: the local stack's data does not move to the hosted one, and backends refuse old
+samples sent later. The per-run reports in `evals/results/` (and the CI artifacts) remain the full record of eval
+scores.
 
 ## Notes
 

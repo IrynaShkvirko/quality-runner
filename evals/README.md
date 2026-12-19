@@ -184,6 +184,30 @@ These are the same variables the integration tests use.
   `QR_EVAL_UPDATE_BASELINE=1` makes the run the mode's baseline. Commit it with the change that moved the scores.
   The stand-in baseline is all 1s. The real one is written by the first real run.
 
+## Telemetry
+
+When an eval session ends, `telemetry.py` sends its scores over OTLP/HTTP if telemetry is on:
+`OTEL_EXPORTER_OTLP_ENDPOINT` is set, or `QR_EVAL_TELEMETRY=1` for the local stack (`http://localhost:4318`,
+observability/README.md). `OTEL_EXPORTER_OTLP_HEADERS` (`k=v,k2=v2`) carries a hosted backend's token, so moving to a
+hosted Grafana is two environment variables. An unreachable backend never fails the evals: the report has the scores
+either way, and the session log says the export was skipped.
+
+- **Metrics** (Prometheus; gauges, one point per suite, task and metric):
+  - `qr_eval_score`: the mean over the trials;
+  - `qr_eval_pass_rate`;
+  - `qr_eval_pass_k`: 1 when every trial passed;
+  - `qr_eval_trials`.
+
+  Labels: `qr_suite`, `qr_task`, `qr_metric`, `qr_mode`. The commit is not a label, so a new commit does not start
+  new series.
+- **Logs** (Loki): one record per score, with the reason, the trial, the agent and the commit. Plus one "eval run"
+  record per session, with the commit, the mode, the trials and the failure count; the dashboard marks each run
+  with it.
+- **Service:** `quality-runner-evals`, apart from the runs' own telemetry.
+- **Dashboard:** `observability/grafana/evals.json`. It shows the share of metrics passing in every trial, the score
+  over time, the latest scores and pass^k, and the failing cases. It picks its data sources through variables, so it
+  imports into a hosted Grafana unchanged.
+
 ## Keys and telemetry
 
 DeepEval reads `.env.local` (and `.env`) from the folder you run it in. Keep keys there or in your shell, never in a
@@ -199,6 +223,7 @@ tracked file: both files are in `.gitignore`. DeepEval sends anonymous usage dat
 | `graders.py` | the deterministic graders: plain functions over the episode's files and call logs |
 | `metrics.py` | the metrics: DeepEval wrappers around the graders and check scripts |
 | `scoring.py` | trials, the scorecard, the report and the baseline |
+| `telemetry.py` | the scores as OTLP metrics and logs |
 | `baseline.json` | the committed baseline, one summary per mode |
 | `tasks.py` | eval tasks: the format, the loader and its checks |
 | `human.py` | the simulated human that answers the gates |

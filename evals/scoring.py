@@ -112,7 +112,8 @@ def write_baseline(mode: str, summary: dict, path: Path = BASELINE) -> None:
     path.write_text(json.dumps(baselines, indent=1, sort_keys=True) + "\n", encoding="utf-8")
 
 
-def _commit() -> str:
+def commit() -> str:
+    """The repository's short commit, "" when git cannot tell."""
     try:
         return subprocess.run(["git", "rev-parse", "--short", "HEAD"], capture_output=True, text=True,
                               cwd=Path(__file__).parent).stdout.strip()
@@ -127,7 +128,7 @@ def write_report(card: Scorecard, folder: Path, baseline: dict | None) -> Path:
     out.mkdir(parents=True, exist_ok=True)
     summary = card.summary()
     changes = compare(summary, baseline) if baseline is not None else None
-    meta = {"time": now.isoformat(timespec="seconds"), "mode": card.mode, "trials": card.trials, "commit": _commit()}
+    meta = {"time": now.isoformat(timespec="seconds"), "mode": card.mode, "trials": card.trials, "commit": commit()}
     (out / "results.json").write_text(json.dumps({**meta, "summary": summary, "changes": changes,
                                                   "scores": [asdict(score) for score in card.scores]},
                                                  indent=1, ensure_ascii=False) + "\n", encoding="utf-8")
