@@ -1,0 +1,46 @@
+# Evals
+
+The evals run the skill on scenarios and score what it leaves behind. The `tests/` suite checks the code works;
+the evals measure how well the agent does its job.
+
+- **The run:** an episode runs the agent headless, with the plugin loaded and `.mcp.json` pointing at fake MCP
+  servers that serve a scenario. It is the same runner and the same fake servers as the integration tests
+  (`tests/integration/support.py`, `tests/integration/fake_mcp.py`), so an eval never reaches a real tracker.
+- **The score:** metrics are [DeepEval](https://deepeval.com) metrics, so every score lands in one report.
+  Deterministic metrics run the plugin's own check scripts on the episode's files and the servers' call logs. They
+  never use what the agent says about itself.
+- **The agent:** by default the evals run `tests/integration/scripted_agent.py`, a model-free stand-in. That checks
+  the harness and the metrics on every PR, with no model and no key. `QR_EVAL_REAL=1` runs the real `claude -p`
+  instead; that calls a model and costs tokens.
+
+## Run
+
+```bash
+pip install -r requirements-evals.txt
+python3 -m pytest evals                      # scripted agent: no model, no key
+QR_EVAL_REAL=1 python3 -m pytest evals       # real agent: claude on PATH, signed in or ANTHROPIC_API_KEY set
+```
+
+`python3 -m pytest` on its own does not collect the evals (`testpaths = tests` in `pytest.ini`).
+
+For real runs, `QR_AGENT_BUDGET_USD` (default 3) caps the cost per episode, and `QR_AGENT_MODEL` picks the model.
+These are the same variables the integration tests use.
+
+## Keys and telemetry
+
+DeepEval reads `.env.local` (and `.env`) from the folder you run it in. Keep keys there or in your shell, never in a
+tracked file: both files are in `.gitignore`. DeepEval sends anonymous usage data unless
+`DEEPEVAL_TELEMETRY_OPT_OUT=1` is set. CI sets it; to opt out locally, add it to `.env.local`.
+
+## Layout
+
+| File | What it holds |
+|---|---|
+| `conftest.py` | the agent under test (scripted or real), the fake servers, the `episode` factory |
+| `episodes.py` | `Episode`: one run with its files, and the run as a DeepEval test case |
+| `metrics.py` | the metrics |
+| `test_metrics.py` | each metric on recorded outputs: it passes a good one and fails each broken one |
+| `test_*.py` | the evals |
+
+The same pytest rules as `tests/` apply: fixtures go in `conftest.py`, sample files in data folders, cases are
+`parametrize` rows (CONTRIBUTING.md).

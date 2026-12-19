@@ -9,3 +9,9 @@ IMPROVEMENTS.md
 # files the Claude desktop app saves into the working folder
 Claude outputs/
 .ruff_cache/
+
+# DeepEval: its run cache, and the env files it reads keys from (keys stay out of git)
+.deepeval/
+.env
+.env.local
+.env.*.local
