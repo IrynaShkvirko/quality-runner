@@ -22,9 +22,10 @@ def attributes(item):
 
 @pytest.mark.parametrize(("env", "url"), [
     ({}, None),
+    ({"OTEL_EXPORTER_OTLP_ENDPOINT": ""}, None),                     # an unset GitHub secret arrives as ""
     ({"QR_EVAL_TELEMETRY": "1"}, LOCAL),
     ({"QR_EVAL_TELEMETRY": "1", "OTEL_EXPORTER_OTLP_ENDPOINT": "https://otlp.example.net/otlp/"}, "https://otlp.example.net/otlp"),
-], ids=["off-by-default", "local-stack", "endpoint-wins"])
+], ids=["off-by-default", "empty-endpoint-is-off", "local-stack", "endpoint-wins"])
 def test_endpoint(env, url):
     assert endpoint(env) == url
 

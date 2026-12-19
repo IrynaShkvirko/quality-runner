@@ -163,8 +163,25 @@ QR_EVAL_REAL=1 python3 -m pytest evals       # real agent: claude on PATH, signe
 
 `python3 -m pytest` on its own does not collect the evals (`testpaths = tests` in `pytest.ini`).
 
-For real runs, `QR_AGENT_BUDGET_USD` (default 3) caps the cost per episode, and `QR_AGENT_MODEL` picks the model.
-These are the same variables the integration tests use.
+With `QR_EVAL_REAL=1` only the scored evals run: the tests that check the harness and the graders compare exact
+stand-in outputs, so they are skipped rather than run, at a cost, on a real agent. For real runs,
+`QR_AGENT_BUDGET_USD` (default 3) caps the cost per agent turn, and `QR_AGENT_MODEL` picks the model. These are the
+same variables the integration tests use.
+
+### In CI
+
+- **On every PR:** the `evals` job in `.github/workflows/test.yml` runs the evals with the stand-ins. No model, no
+  key.
+- **By hand:** `.github/workflows/evals.yml` (Actions → evals → Run workflow) runs them with the real agent. Inputs:
+  trials (default 3), model, the cost cap per turn, and whether to make the run the real baseline.
+- **Secrets**, passed only as environment variables:
+  - `ANTHROPIC_API_KEY`: required; the run stops before the evals without it;
+  - `OTEL_EXPORTER_OTLP_ENDPOINT` and `OTEL_EXPORTER_OTLP_HEADERS`: optional; when set, the scores also go to that
+    Grafana.
+- **Output:** the report is uploaded as the `eval-report` artifact and shown in the job summary, even when an eval
+  fails. A failing metric fails the job.
+- **Baseline:** with "update baseline", the new `evals/baseline.json` is uploaded as the `eval-baseline` artifact.
+  The workflow only reads the repository, so commit the file yourself.
 
 ## Trials, the report and the baseline
 
@@ -224,6 +241,7 @@ tracked file: both files are in `.gitignore`. DeepEval sends anonymous usage dat
 | `metrics.py` | the metrics: DeepEval wrappers around the graders and check scripts |
 | `scoring.py` | trials, the scorecard, the report and the baseline |
 | `telemetry.py` | the scores as OTLP metrics and logs |
+| `test_workflow.py` | the real-agent workflow (`.github/workflows/evals.yml`) and the real-mode split |
 | `baseline.json` | the committed baseline, one summary per mode |
 | `tasks.py` | eval tasks: the format, the loader and its checks |
 | `human.py` | the simulated human that answers the gates |

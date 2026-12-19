@@ -66,9 +66,14 @@ def scorecard(request) -> Scorecard:
 
 
 def pytest_collection_modifyitems(items):
+    """Mark every eval. With the real agent, run only the scored evals (those that use `scorecard`): the other tests
+    check the harness and the graders on the stand-ins' exact outputs, so a real agent proves nothing there and costs
+    tokens."""
     for item in items:
         if HERE in Path(item.path).parents:
             item.add_marker(pytest.mark.eval)
+            if REAL_AGENT and "scorecard" not in getattr(item, "fixturenames", ()):
+                item.add_marker(pytest.mark.skip(reason="checks the harness on the stand-ins; QR_EVAL_REAL=1 runs only the scored evals"))
 
 
 @pytest.fixture(scope="session")
