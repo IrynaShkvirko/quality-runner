@@ -166,6 +166,24 @@ QR_EVAL_REAL=1 python3 -m pytest evals       # real agent: claude on PATH, signe
 For real runs, `QR_AGENT_BUDGET_USD` (default 3) caps the cost per episode, and `QR_AGENT_MODEL` picks the model.
 These are the same variables the integration tests use.
 
+## Trials, the report and the baseline
+
+- **Trials:** each eval runs once per trial. `QR_EVAL_TRIALS` sets the count; the default is 3 with the real agent
+  and 1 with the stand-ins, which answer the same way every time.
+- **Scoring:** an eval scores its episode with `scorecard.check(case, metrics, suite, trial)`. DeepEval's `evaluate`
+  measures the metrics, the scorecard keeps every result, and the test fails when a metric fails, with the reasons.
+- **The report:** when the session ends, it goes to `evals/results/<time>/` (git-ignored; `QR_EVAL_RESULTS` moves
+  it). `results.json` has every score. `report.md` has, per suite, task and metric, the mean score and pass^k (all
+  k trials passed), then the failures with their reasons, then the changes against the baseline.
+- **The baseline:** `evals/baseline.json` keeps one summary per mode: `stand-in` (the scripted and recorded
+  agents) and `real`. A real run is only compared with a real baseline.
+  - **Regression:** pass^k turned false, or the mean fell by more than 0.05.
+  - **Improvement:** the opposite.
+  - **New:** a metric missing from the baseline.
+
+  `QR_EVAL_UPDATE_BASELINE=1` makes the run the mode's baseline. Commit it with the change that moved the scores.
+  The stand-in baseline is all 1s. The real one is written by the first real run.
+
 ## Keys and telemetry
 
 DeepEval reads `.env.local` (and `.env`) from the folder you run it in. Keep keys there or in your shell, never in a
@@ -180,6 +198,8 @@ tracked file: both files are in `.gitignore`. DeepEval sends anonymous usage dat
 | `episodes.py` | `Episode`: one run with its files, and the run as a DeepEval test case |
 | `graders.py` | the deterministic graders: plain functions over the episode's files and call logs |
 | `metrics.py` | the metrics: DeepEval wrappers around the graders and check scripts |
+| `scoring.py` | trials, the scorecard, the report and the baseline |
+| `baseline.json` | the committed baseline, one summary per mode |
 | `tasks.py` | eval tasks: the format, the loader and its checks |
 | `human.py` | the simulated human that answers the gates |
 | `gate_agent.py` | the model-free agent for runs with gates: recorded reports, logged answers |
