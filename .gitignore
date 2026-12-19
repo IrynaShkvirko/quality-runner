@@ -15,3 +15,6 @@ Claude outputs/
 .env
 .env.local
 .env.*.local
+
+# Eval reports (evals/README.md): one folder per run
+evals/results/

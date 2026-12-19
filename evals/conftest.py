@@ -19,6 +19,7 @@ import pytest
 from helpers import make_project, run_script
 
 from evals.episodes import run_dialogue, run_episode
+from evals.scoring import Scorecard, read_baseline, trial_count, write_baseline, write_report
 from evals.tasks import load_task, read_files
 from integration import factories, support
 from integration.fake_mcp import FakeMcpServer
@@ -28,6 +29,37 @@ log = logging.getLogger("qr.evals")
 HERE = Path(__file__).resolve().parent
 RECORDED = HERE / "data" / "recorded"
 REAL_AGENT = os.environ.get("QR_EVAL_REAL") == "1"
+RESULTS = Path(os.environ.get("QR_EVAL_RESULTS") or HERE / "results")
+SCORECARD = pytest.StashKey[Scorecard]()
+
+
+def pytest_configure(config):
+    config.stash[SCORECARD] = Scorecard("real" if REAL_AGENT else "stand-in", trial_count(REAL_AGENT))
+
+
+def pytest_generate_tests(metafunc):
+    """An eval that takes `trial` runs once per trial (QR_EVAL_TRIALS; evals/scoring.py trial_count)."""
+    if "trial" in metafunc.fixturenames:
+        trials = metafunc.config.stash[SCORECARD].trials
+        metafunc.parametrize("trial", range(1, trials + 1), ids=[f"trial-{number}" for number in range(1, trials + 1)])
+
+
+def pytest_sessionfinish(session):
+    """Write the report of the session's scores (evals/results/<time>/; QR_EVAL_RESULTS moves it), and with
+    QR_EVAL_UPDATE_BASELINE=1 make this run the mode's baseline."""
+    card = session.config.stash.get(SCORECARD, None)
+    if card is None or not card.scores:
+        return
+    folder = write_report(card, RESULTS, read_baseline(card.mode))
+    if os.environ.get("QR_EVAL_UPDATE_BASELINE") == "1":
+        write_baseline(card.mode, card.summary())
+    log.info("eval report written to %s", folder)
+
+
+@pytest.fixture(scope="session")
+def scorecard(request) -> Scorecard:
+    """The session's scores: an eval scores its episode with `scorecard.check(case, metrics, suite, trial)`."""
+    return request.config.stash[SCORECARD]
 
 
 def pytest_collection_modifyitems(items):
