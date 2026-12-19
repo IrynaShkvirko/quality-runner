@@ -70,7 +70,7 @@ Thank you for helping. This file holds the rules for changes to the package itse
   (`tests/test_config_contract.py` checks the contract).
 
 ## Checks before a change
-Run these from the repository root; all must pass. CI runs the tests, ruff and the mutation check on Python 3.12.
+Run these from the repository root; all must pass. CI runs the tests, ruff, the mutation check and the evals (scripted agent) on Python 3.12.
 
 ```bash
 python3 -m pytest        # install once: pip install pytest; config in pytest.ini
@@ -78,6 +78,10 @@ python3 -m pytest        # install once: pip install pytest; config in pytest.in
 
 ```bash
 python3 tests/integration/check_mutants.py      # each integration test fails on the mutant that breaks what it guards
+```
+
+```bash
+python3 -m pytest evals        # install once: pip install -r requirements-evals.txt; evals/README.md
 ```
 
 ```bash
@@ -93,7 +97,7 @@ claude plugin validate --strict .claude-plugin/plugin.json
 ```
 
 The first `validate` checks the marketplace manifest only; the second checks the plugin itself (manifest, hooks,
-agents, skills). CI ([`.github/workflows/test.yml`](.github/workflows/test.yml)) runs the lint, the unit tests and the mutation check on Python 3.12,
+agents, skills). CI ([`.github/workflows/test.yml`](.github/workflows/test.yml)) runs the lint, the unit tests, the mutation check and the evals with the scripted agent on Python 3.12,
 the lowest version the package supports, including the manifest consistency test (`tests/test_manifests.py`) and the config contract test. It does not run
 `claude plugin validate`: that needs the Claude Code CLI, so run both commands locally before you open a PR.
 The real-agent tests (`tests/integration/test_agent_context.py`, the `real` cases) call a model; they run in

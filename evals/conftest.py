@@ -1,0 +1,71 @@
+"""Fixtures for the evals: the agent under test and episodes.
+
+`python -m pytest evals` runs them with the scripted stand-in: no model, no key, the harness and the metrics only.
+QR_EVAL_REAL=1 runs the real `claude -p` instead; that calls a model and costs tokens.
+"""
+from __future__ import annotations
+
+import logging
+import os
+import shutil
+from pathlib import Path
+
+import helpers  # noqa: F401 - imported first: gives every eval a throwaway HOME, as in the tests
+import pytest
+from helpers import make_project
+
+from evals.episodes import run_episode
+from integration import factories, support
+from integration.fake_mcp import FakeMcpServer
+
+log = logging.getLogger("qr.evals")
+
+HERE = Path(__file__).resolve().parent
+REAL_AGENT = os.environ.get("QR_EVAL_REAL") == "1"
+
+
+def pytest_collection_modifyitems(items):
+    for item in items:
+        if HERE in Path(item.path).parents:
+            item.add_marker(pytest.mark.eval)
+
+
+@pytest.fixture(scope="session")
+def agent() -> tuple[str, list[str]]:
+    """(name, command line) of the agent under test."""
+    if not REAL_AGENT:
+        return "scripted", support.SCRIPTED_AGENT
+    cli = shutil.which("claude")
+    if cli is None:
+        pytest.fail("QR_EVAL_REAL=1, but the claude CLI is not on PATH")
+    return "real", [cli]
+
+
+@pytest.fixture
+def fake_servers():
+    """Factory: start the fake Jira and GitHub MCP servers on a scenario, logging calls into the project; stopped
+    after the eval."""
+    started = []
+
+    def start(scenario: dict, root: Path) -> tuple[FakeMcpServer, FakeMcpServer]:
+        servers = tuple(FakeMcpServer(source, scenario, log_path=root / f"{source}-calls.jsonl").start()
+                        for source in ("jira", "github"))
+        started.extend(servers)
+        return servers
+
+    yield start
+    for server in started:
+        server.stop()
+
+
+@pytest.fixture
+def episode(agent, fake_servers, tmp_path):
+    """Factory: one agent run on a scenario in a fresh project, against fresh fake servers."""
+    name, cli = agent
+
+    def run(scenario: str, feature: str, config_file: str = "agent-project.toml", prompt: str | None = None):
+        root = make_project(os.path.realpath(tmp_path), "\n" + support.data_text(config_file))
+        jira, github = fake_servers(factories.scenario(scenario), root)
+        return run_episode(cli, name, root, scenario, feature, jira, github, prompt)
+
+    return run

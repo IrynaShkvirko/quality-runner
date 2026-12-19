@@ -202,13 +202,15 @@ class AgentRun:
         return sorted(self.context_dir.glob(f"{feature}*.md"))
 
 
-def run_agent(cli: list[str], root: Path, jira: FakeMcpServer, github: FakeMcpServer, env: dict | None = None) -> AgentRun:
-    """Run an agent CLI headless in `root`, with `.mcp.json` pointing at the fake servers."""
+def run_agent(cli: list[str], root: Path, jira: FakeMcpServer, github: FakeMcpServer, env: dict | None = None,
+              prompt: str | None = None) -> AgentRun:
+    """Run an agent CLI headless in `root`, with `.mcp.json` pointing at the fake servers. `prompt` defaults to
+    data/agent-prompt.txt (Phase 1 Step 0 for PROJ-12, then stop)."""
     mcp_json = root / ".mcp.json"
     mcp_json.write_text(json.dumps(factories.mcp_json({"atlassian": factories.http_entry(jira.url),
                                                        "github": factories.http_entry(github.url)}), indent=2))
     subprocess.run(["git", "init", "-q"], cwd=root, check=True)
-    command = [*cli, "-p", data_text("agent-prompt.txt").strip(), "--plugin-dir", str(REPO), "--mcp-config", str(mcp_json),
+    command = [*cli, "-p", (prompt or data_text("agent-prompt.txt")).strip(), "--plugin-dir", str(REPO), "--mcp-config", str(mcp_json),
                "--strict-mcp-config", "--dangerously-skip-permissions", "--no-session-persistence",
                "--output-format", "json", "--max-budget-usd", os.environ.get("QR_AGENT_BUDGET_USD", "3")]
     if os.environ.get("QR_AGENT_MODEL"):

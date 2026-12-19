@@ -1,0 +1,4 @@
+# Dependencies of the evals (evals/README.md): pip install -r requirements-evals.txt
+# pytest matches the version CI pins for the tests.
+deepeval==4.3.7
+pytest==9.2.0

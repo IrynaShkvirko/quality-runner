@@ -54,3 +54,17 @@ jobs:
         run: python -m pip install pytest==9.2.0
       - name: Each integration test fails on its mutant (tests/integration/mutants.json)
         run: python tests/integration/check_mutants.py
+
+  evals:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install the eval dependencies
+        run: python -m pip install -r requirements-evals.txt
+      - name: Evals with the scripted agent (no model, no key)
+        env:
+          DEEPEVAL_TELEMETRY_OPT_OUT: "1"
+        run: python -m pytest evals
