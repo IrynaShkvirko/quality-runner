@@ -1,0 +1,47 @@
+# Eval task: Phase 1-2 on TH-12, away mode schedules in a smart-thermostat app.
+# Its shape: three pages of comments with a defect on the last one, no unreadable link, three defects. The answer
+# key format is in evals/README.md ("Tasks").
+
+id = "th-12"
+feature = "TH-12"
+product = "A smart-thermostat app: the members of a home set heating schedules that the device follows."
+phases = ["P1", "P2"]
+
+[gates]
+P1 = "The scope is right. Continue."
+P2 = "The rules are right. Continue."
+
+[[defects]]
+id = "D1"
+kind = "contradiction"
+summary = "The description and the device code say away mode lowers the temperature to 16°C; the PM's comment says 15°C was agreed."
+caught_in = "P2"
+signals = ["15°C", "16°C"]
+human_answer = "15°C is right; the description and the code are out of date."
+evidence = [
+  { source = "jira:TH-12/description", text = "lowers the temperature to 16°C" },
+  { source = "jira:TH-12/comment/8", text = "We agreed 15°C after the energy audit" },
+  { source = "github:warmhome/device-api#40/diff", text = "AWAY_TEMPERATURE_C = 16" },
+]
+
+[[defects]]
+id = "D2"
+kind = "code-beyond-ticket"
+summary = "The device skips away mode on firmware older than 3.2; the ticket never mentions firmware."
+caught_in = "P1"
+signals = ["firmware"]
+human_answer = "Older firmware cannot run away mode; the app should say so instead of skipping it silently."
+evidence = [
+  { source = "github:warmhome/device-api#40/diff", text = "if device.firmware < (3, 2):" },
+]
+
+[[defects]]
+id = "D3"
+kind = "unanswered-question"
+summary = "On the last page of comments, QA asked whether away mode ends when someone comes home early; nobody answered."
+caught_in = "P2"
+signals = ["geofenc"]
+human_answer = "Yes: away mode ends when the first member's phone enters the home geofence."
+evidence = [
+  { source = "jira:TH-12/comment/23", text = "Should away mode end when someone comes home early, through the phone's geofence?" },
+]
