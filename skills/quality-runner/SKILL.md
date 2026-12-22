@@ -209,9 +209,9 @@ instance feature note:
    The human answered here directly, not through the conductor → after the commit also send the closing line to the
    conductor: otherwise nothing wakes it. **Fallback (no conductor — step 0):** the closing line gets
    `Next {phase name}: {the command that started this run} in a fresh session in this worktree ({path}).` — for the
-   human; when `python3 scripts/run/models.py phase P{next}` names a model, append ` Recommended model: {model}.` (default:
+   human, because a session that could not be the conductor cannot place the next session into this worktree either;
+   when `python3 scripts/run/models.py phase P{next}` names a model, append ` Recommended model: {model}.` (default:
    strong for Define and Report). With a conductor the same recommendation goes into its line to the human.
-   human: a session that could not be the conductor cannot place the next session into this worktree either.
    Do not start the next phase in the same session, even when the window still has room: continuous runs entered
    Phase 5 with 160–880k tokens of context and got compacted mid-phase, while a fresh session restores state from files
    per step 1. A gate with a return (the human sent the phase back) — rework in the same session, closing line — after
@@ -374,7 +374,10 @@ visible in `run-events.py show {journal}`; a launch outside the table — a run 
 Set the sub-agent model explicitly. Without it the agent environment picks the model, and in one real project the same
 role got the smallest model one time and the largest another. The main agent works on the session's model and effort
 chosen by the owner. The table above says WHERE to delegate; this one — WHICH model tier and effort to use per action
-type, both in phases and outside the table. "Fast" was measured with Claude Sonnet, "strong" with Claude Opus.
+type, both in phases and outside the table. "Fast" was measured with Claude Sonnet 5.6 (`claude-sonnet-5-6`),
+"strong" with Claude Opus 5.6 (`claude-opus-5-6`). Treat the figures below as that run's evidence for the tier choice,
+not as properties of later models: when the models behind `cfg.models` change, re-measure before relying on the
+numbers.
 
 **Which model, concretely, comes from the project config** (`cfg.models`): before starting a sub-agent run
 `python3 scripts/run/models.py resolve {role}` (roles: `context-collector`, `code-mapper`, `rules-skeptic`,

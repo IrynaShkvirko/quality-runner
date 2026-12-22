@@ -10,7 +10,7 @@ from helpers import data_text, replaced, run_script, write
 from support.usage import PricingConfig
 
 PRICES = data_text("usage/pricing.toml")
-MODELS = {"sonnet": SONNET_PRICE, "claude-opus-5-5": OPUS_PRICE}
+MODELS = {"sonnet": SONNET_PRICE, "claude-opus-5-6": OPUS_PRICE}
 TODAY = datetime.date(2026, 12, 11)
 
 
@@ -34,8 +34,8 @@ def test_upto_cuts_rows():
 
 
 @pytest.mark.parametrize(("model", "table_key"), [
-    ("claude-opus-5-5-20261101", "claude-opus-5-5"),           # by prefix
-    ("claude-sonnet-5-5", "sonnet"),                           # by a word of the id
+    ("claude-opus-5-6-20261101", "claude-opus-5-6"),           # by prefix
+    ("claude-sonnet-5-6", "sonnet"),                           # by a word of the id
     ("mystery-model", None),
 ])
 def test_price_matching(model, table_key):
@@ -47,7 +47,7 @@ def test_price_matching(model, table_key):
 def test_cost():
     prices = _usage.Prices(PricingConfig({"models": MODELS}))
     acc = _usage.empty()
-    _usage.add(acc, usage_of("claude-opus-5-5", 1_000_000, 1_000_000, 1_000_000, 1_000_000))
+    _usage.add(acc, usage_of("claude-opus-5-6", 1_000_000, 1_000_000, 1_000_000, 1_000_000))
 
     assert prices.cost(acc)[0] == pytest.approx(5 + 25 + 6.25 + 0.5)
 

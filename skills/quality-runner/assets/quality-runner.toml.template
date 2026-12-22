@@ -215,7 +215,7 @@ budget_action = "warn"               # warn | ask (over budget: the gate asks wh
 
 [pricing.models]
 # One table per model: a full id, an id prefix or one word of the id ("opus"); prices per 1M tokens. Example shape:
-# [pricing.models."claude-sonnet-5-5"]
+# [pricing.models."claude-sonnet-5-6"]
 # input = …
 # output = …
 # cache_write = …                    # the 5-minute cache-write rate

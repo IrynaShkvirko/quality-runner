@@ -4,9 +4,10 @@
 > exactly to write into the brief and what the main agent does with the answer. `{…}` is filled in by the main agent; do
 > not shorten the rest: each line closes a mistake sub-agents have already made.
 >
-> **Each brief names a role and a model tier** ("fast" — measured with Claude Sonnet, "strong" — measured with Claude
-> Opus). How a role is launched — a sub-agent of a given type, a separate session, a model
-> parameter — is the agent adapter's mechanism, not the method's. Set the model explicitly: without it the agent
+> **Each brief names a role and a model tier** ("fast" — measured with Claude Sonnet 5.6, "strong" — with Claude
+> Opus 5.6; see [SKILL.md](../../SKILL.md) §"Model and effort per action"). How a role is launched — a sub-agent of a
+> given type, a separate session, a model parameter — is the agent adapter's mechanism, not the method's. Set the model
+> explicitly: without it the agent
 > environment picks the model ([SKILL.md](../../SKILL.md) §"Model and effort per action"). The concrete model and
 > effort of a role: `python3 scripts/run/models.py resolve {role}`; the sub-agent's description starts with the role name
 > (`context-collector: …`, `code-mapper: …`, `static-verifier: …`). An agent without sub-agents

@@ -67,7 +67,7 @@ def test_without_pyyaml_same_answers(model_guard, agent_type, deny):
     (call("quality-runner:live-verifier", model="opus"), True),
     (call("quality-runner:live-verifier", model="sonnet"), False),
     (call("general-purpose", model="sonnet", description="static-verifier: TC-1.*"), True),
-    (call("general-purpose", model="claude-opus-5-5", description="static-verifier: TC-1.*"), False),
+    (call("general-purpose", model="claude-opus-5-6", description="static-verifier: TC-1.*"), False),
     (call("general-purpose", model="haiku", description="not a role: x"), False),
 ], ids=["live-verifier-on-opus", "live-verifier-on-sonnet", "static-verifier-by-description-on-sonnet",
         "static-verifier-by-description-on-opus", "not-a-role"])

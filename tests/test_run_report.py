@@ -10,7 +10,7 @@ PRICING = ('\n[pricing]\nas_of = "2026-12-01"\n[pricing.models.opus]\ninput = 5\
 
 
 def opus_turn(ts, tokens):
-    return row("turn", ts, "s1", usage=usage_of("claude-opus-5-5", tokens, tokens))
+    return row("turn", ts, "s1", usage=usage_of("claude-opus-5-6", tokens, tokens))
 
 
 def test_build_counts_every_case_from_the_artifacts(report_project):
