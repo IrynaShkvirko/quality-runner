@@ -3,7 +3,7 @@ import _claude
 import normalize
 from factories import hooks, transcripts
 
-OPUS, SONNET = "claude-opus-5-5", "claude-sonnet-5-5"
+OPUS, SONNET = "claude-opus-5-6", "claude-sonnet-5-6"
 
 
 def test_usage_per_model_last_record_of_a_request_counts(tmp_path):

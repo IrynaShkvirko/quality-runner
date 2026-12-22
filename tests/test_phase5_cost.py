@@ -11,12 +11,12 @@ from support.adapter import transcript
 
 ENV_FILE = "qa-work/.env.qa"
 CONTEXT_ROWS = [
-    row("turn", "2026-12-12T10:00:00Z", "s1", ctx=120000, usage={"claude-opus-5-5": {"in": 10, "out": 100, "cw": 1000, "cr": 500000}}),
+    row("turn", "2026-12-12T10:00:00Z", "s1", ctx=120000, usage={"claude-opus-5-6": {"in": 10, "out": 100, "cw": 1000, "cr": 500000}}),
     row("commit", "2026-12-12T10:30:00Z", "s1", sha="a", subject="P4: gate passed"),
-    row("turn", "2026-12-12T11:00:00Z", "s1", ctx=342000, usage={"claude-opus-5-5": {"in": 10, "out": 900, "cw": 5000, "cr": 13000000}}),
+    row("turn", "2026-12-12T11:00:00Z", "s1", ctx=342000, usage={"claude-opus-5-6": {"in": 10, "out": 900, "cw": 5000, "cr": 13000000}}),
     row("agent", "2026-12-12T11:05:00Z", "s1", id="a1", type="live-verifier", desc="live-verifier: CARD-1..3 (retry)"),
     row("agent-end", "2026-12-12T11:20:00Z", "s1", id="a1", type="live-verifier",
-        usage={"claude-sonnet-5-5": {"in": 0, "out": 50000, "cw": 0, "cr": 4950000}}),
+        usage={"claude-sonnet-5-6": {"in": 0, "out": 50000, "cw": 0, "cr": 4950000}}),
 ]
 
 
