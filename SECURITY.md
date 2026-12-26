@@ -79,6 +79,8 @@ message excerpts, see above), and the `.md` and `.json` files in the context, fe
 The Connections page (`/api/connections`) runs `claude --version`, `claude auth status`, `claude mcp list` and
 `gh auth status` in the run folder; `claude mcp list` starts the MCP servers it checks. Of what they print, only the
 state, version, account name, plan and server name are sent to the page, never a server's command or address.
+The Config & limits page (`/api/config`) reads `quality-runner.toml` and sends its settings to the page. Keep only the
+names of secrets in that file: values that look like secrets are masked, but not every secret can be recognised.
 This is not a sandbox: do not redirect the server's output to a file the agent can read.
 
 Anything else is a permission request: the run asks at `/api/permission` with a ticket made for that

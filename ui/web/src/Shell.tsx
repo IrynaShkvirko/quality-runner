@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import type { Connection, DocumentEntry, Launch, Run, Timeline, Usage } from './api';
+import type { Connection, DocumentEntry, Launch, Run, Settings, Timeline, Usage } from './api';
+import { ConfigView } from './ConfigView';
 import { Connections } from './Connections';
 import { DocumentsView } from './DocumentsView';
 import { PhaseTimeline } from './PhaseTimeline';
@@ -27,12 +28,13 @@ interface ShellProps {
   readTimeline: (run: string) => Promise<Timeline>;
   readUsage: () => Promise<Usage>;
   readConnections: (id?: string) => Promise<Connection[]>;
+  readSettings: () => Promise<Settings>;
 }
 
-export function Shell({ runs, documents, error, busy, live, launch, onStart, onStop, onAnswer, onNext, onDecide, onRefresh, readDocument, readTimeline, readUsage, readConnections }: ShellProps) {
+export function Shell({ runs, documents, error, busy, live, launch, onStart, onStop, onAnswer, onNext, onDecide, onRefresh, readDocument, readTimeline, readUsage, readConnections, readSettings }: ShellProps) {
   const [query, setQuery] = useState('');
   const [selectedId, setSelectedId] = useState('');
-  const [page, setPage] = useState<'' | 'documents' | 'usage' | 'connections'>('');
+  const [page, setPage] = useState<'' | 'documents' | 'usage' | 'connections' | 'config'>('');
   const [collapsed, setCollapsed] = useState(false);
   const shown = runs.filter((run) => run.id.toLowerCase().includes(query.trim().toLowerCase()));
   const selected = runs.find((run) => run.id === selectedId);
@@ -115,6 +117,17 @@ export function Shell({ runs, documents, error, busy, live, launch, onStart, onS
             >
               Connections
             </button>
+            <button
+              type="button"
+              className="run nav"
+              aria-current={page === 'config'}
+              onClick={() => {
+                setPage('config');
+                setSelectedId('');
+              }}
+            >
+              Config &amp; limits
+            </button>
             <h2 className="section">Runs</h2>
             <div className="scroll">
             <ul className="runs" aria-label="Runs">
@@ -165,6 +178,8 @@ export function Shell({ runs, documents, error, busy, live, launch, onStart, onS
               setPage('');
             }}
           />
+        ) : page === 'config' ? (
+          <ConfigView read={readSettings} />
         ) : page === 'connections' ? (
           <Connections read={readConnections} />
         ) : page === 'documents' ? (

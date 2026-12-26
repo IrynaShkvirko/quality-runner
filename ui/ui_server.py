@@ -29,6 +29,7 @@ from _cli_runner import child_env
 from _connections import Connections
 from _feed import Hub, Watcher
 from _launch import Launcher
+from _settings import settings
 
 HOST = "127.0.0.1"
 DEFAULT_PORT = 8765
@@ -95,6 +96,8 @@ class Handler(BaseHTTPRequestHandler):
         elif path in ("/api/launch", "/api/launch/stop", "/api/launch/answer",
                       "/api/launch/next", "/api/launch/permission") and self.server.launcher is not None:
             self._launch(path)
+        elif self.command == "GET" and path == "/api/config" and self.server.launcher is not None:
+            self._answer(200, settings(self.server.cfg, self.server.launcher))
         elif self.command == "GET" and self.server.connections is not None and (
                 path == "/api/connections" or path.startswith("/api/connections/")):
             found = self.server.connections.check(path.removeprefix("/api/connections").lstrip("/"))
