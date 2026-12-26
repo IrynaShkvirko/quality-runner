@@ -6,7 +6,8 @@ run may do comes from your agent settings, plus what you named when you started 
 at a time, because the phases share the run's files.
 
 While it runs, each tool call is kept as a step: its name and a short label, never its full input or its result, which
-may hold secrets.
+may hold secrets. The exception is a permission request (``ask_permission``): the human sees the whole input of what
+they are asked to allow.
 """
 from __future__ import annotations
 
@@ -14,6 +15,7 @@ import importlib.util
 import json
 import os
 import re
+import secrets
 import shlex
 import sys
 import threading
@@ -35,10 +37,18 @@ MAX_ARGUMENTS = 500
 MAX_ANSWER = 4000
 MAX_STEPS = 200
 MAX_DETAIL = 80
+MAX_WAITING = 8
+PERMISSION_TIMEOUT = 30 * 60.0
+APPROVE = "mcp__quality_runner__approve"
 PROGRAM = re.compile(r"[A-Za-z][\w./-]*")
-# Added to the run's own session only: a session you start yourself keeps the tools it has.
-MCP_CONFIG = json.dumps({"mcpServers": {"quality_runner": {
-    "command": sys.executable, "args": [str(PLUGIN / "adapters" / "claude-code" / "ask_owner_mcp.py")]}}})
+
+
+def mcp_config(env: dict[str, str]) -> str:
+    """Added to the run's own session only: a session you start yourself keeps the tools it has."""
+    return json.dumps({"mcpServers": {"quality_runner": {
+        "command": sys.executable, "args": [str(PLUGIN / "adapters" / "claude-code" / "ask_owner_mcp.py")],
+        "env": env}}})
+
 
 _spec = importlib.util.spec_from_file_location(
     "run_args", PLUGIN / "skills" / "quality-runner" / "scripts" / "run" / "run-args.py")
@@ -101,12 +111,19 @@ class Launcher:
         self._asking: dict[str, dict] = {}    # ask_owner calls that have no result yet
         self._answered: tuple[dict, int] | None = None    # the question just answered, and the steps before it
         self._arguments = ""    # of the last start: the next phase takes the same ones
+        self.ask_permission = False    # off until the page can show a request
+        self.permission_url = ""
+        self.permission_timeout = PERMISSION_TIMEOUT
+        # The run's own key to /api/permission. It only lets the caller ask: the answer takes the UI token.
+        self.ticket = ""
+        self._waiting: dict[str, tuple[threading.Event, list[bool]]] = {}
 
     def state(self) -> dict | None:
         with self._lock:
             if self._state is None:
                 return None
-            return {**self._state, "steps": [dict(step) for step in self._state["steps"]]}
+            return {**self._state, "steps": [dict(step) for step in self._state["steps"]],
+                    "permissions": list(self._state["permissions"])}
 
     def start(self, arguments: str) -> tuple[int, dict]:
         arguments = arguments.strip()
@@ -120,6 +137,7 @@ class Launcher:
             resume = shlex.join(["claude", "--resume", session, "--plugin-dir", str(PLUGIN)])
             state = self._state = {"id": session, "command": f"{SKILL} {arguments}", "state": "running",
                                    "message": "", "question": None, "steps": [], "hidden": 0,
+                                   "permissions": [],
                                    "resume": f"cd {shlex.quote(str(self.cfg.root))} && {resume}"}
             self._asking, self._answered, self._arguments = {}, None, arguments
         return self._spawn(state, state["command"], session_id=session)
@@ -151,7 +169,12 @@ class Launcher:
         return self._spawn(state, answer, resume=session)
 
     def _spawn(self, state: dict, prompt: str, **which: str) -> tuple[int, dict]:
-        spec = RunSpec(plugin_dir=str(PLUGIN), mcp_config=MCP_CONFIG,
+        env, prompt_tool = {}, ""
+        if self.ask_permission:
+            self.ticket = secrets.token_urlsafe(32)
+            env = {"QR_PERMISSION_URL": self.permission_url, "QR_PERMISSION_TICKET": self.ticket}
+            prompt_tool = APPROVE
+        spec = RunSpec(plugin_dir=str(PLUGIN), mcp_config=mcp_config(env), permission_prompt_tool=prompt_tool,
                        allowed_tools=(ASK_OWNER, *self.allowed_tools), **which)
         run = ClaudeRun(spec, prompt, str(self.cfg.root), lambda item: self._hear(state, item),
                         command=self.command, env=child_env(os.environ, self.pass_env))
@@ -159,6 +182,34 @@ class Launcher:
             self._run = run
         self._changed()
         return 202, {"launch": self.state()}
+
+    def request_permission(self, tool: str, given: dict) -> dict:
+        """Wait for the human to allow or deny one tool call of the running session."""
+        event, decision, request = threading.Event(), [], secrets.token_hex(8)
+        with self._lock:
+            state = self._state
+            if not state or state["state"] != "running" or len(self._waiting) >= MAX_WAITING:
+                return {"allow": False, "message": "no run can ask now"}
+            self._waiting[request] = (event, decision)
+            state["permissions"].append({"id": request, "tool": tool, "input": given})
+        self._changed()
+        event.wait(self.permission_timeout)
+        with self._lock:
+            del self._waiting[request]
+            state["permissions"] = [entry for entry in state["permissions"] if entry["id"] != request]
+        self._changed()
+        if not decision:
+            return {"allow": False, "message": "nobody answered the permission request"}
+        return {"allow": decision[0], "message": "" if decision[0] else "the human denied this"}
+
+    def decide(self, session: str, request: str, allow: bool) -> tuple[int, dict]:
+        with self._lock:
+            waiting = self._waiting.get(request)
+            if not waiting or waiting[1] or self._state["id"] != session:
+                return 409, {"error": "that request is not waiting"}
+            waiting[1].append(allow)
+            waiting[0].set()
+        return 200, {}
 
     def stop(self) -> None:
         with self._lock:
@@ -177,6 +228,10 @@ class Launcher:
             ended = "failed"
         with self._lock:
             state.update(state=ended, message=item.get("message") or item.get("subtype") or "")
+            self.ticket = ""
+            for event, decision in self._waiting.values():    # nobody is left to act on an answer
+                decision.append(False)
+                event.set()
             # The session did nothing with the answer (it did not start, or hit a limit): the question still waits.
             if ended != "finished" and self._answered and self._answered[1] == len(state["steps"]) + state["hidden"]:
                 state["question"] = state["question"] or self._answered[0]

@@ -78,6 +78,11 @@ input or the result. Apart from that the server only reads: run journals, their 
 message excerpts, see above), and the `.md` and `.json` files in the context, feature-note, test-case and report folders.
 This is not a sandbox: do not redirect the server's output to a file the agent can read.
 
+Permission requests (switched off until the page shows them): a run asks at `/api/permission` with a ticket made for that
+run. The agent may be able to read the ticket from the process list; with it a caller can only ask, never answer, since
+answering takes the token, and an answer goes only to whoever asked. The page gets the whole input of a request, so
+that nothing is approved unseen; an input over 64 KiB is denied, as is a request nobody answers within 30 minutes.
+
 ## Reporting a vulnerability
 
 Please report it privately. Preferred: GitHub private vulnerability reporting — the repository's **Security** tab →
