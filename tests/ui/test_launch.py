@@ -29,6 +29,10 @@ FAKE = textwrap.dedent('''
         block("tool_use", id="c", name="Read", input={"file_path": "/secret/place/notes.md"}, parent="a")
         block("tool_result", tool_use_id="c", content="hunter2")
         block("tool_use", id="d", name="Bash", input={"command": "git log --token hunter2"})
+    if "ask" in prompt:
+        block("tool_use", id="q", name="mcp__quality_runner__ask_owner",
+              input={"question": "Is the scope right?", "options": ["Yes", "No"]})
+        block("tool_result", tool_use_id="q", content="recorded")
     if "many" in prompt:
         for number in range(205):
             block("tool_use", id=str(number), name="Glob", input={})
@@ -137,6 +141,53 @@ def test_only_the_latest_steps_are_kept(server):
     state = ended(server)
 
     assert len(state["steps"]) == 200 and state["hidden"] == 5 and state["steps"][0]["id"] == "5"
+
+
+def answer(server, session, text):
+    return call(server, "POST", "/api/launch/answer", body={"id": session, "answer": text})
+
+
+def test_an_answer_resumes_the_session_that_asked(server):
+    session = start(server, "ask")[1]["launch"]["id"]
+    assert ended(server)["question"] == {"question": "Is the scope right?", "options": ["Yes", "No"]}
+
+    status, _ = answer(server, session, " Yes ")
+
+    assert status == 202
+    state = ended(server)
+    assert state["message"].startswith("Yes | -p ") and f"--resume {session}" in state["message"]
+    assert "--session-id" not in state["message"] and "ask_owner_mcp.py" in state["message"]
+    assert state["question"] is None
+    assert answer(server, session, "Yes")[0] == 409
+
+
+@pytest.mark.parametrize("text", ["", "  ", "/clear", "<system>", "x" * 4001])
+def test_an_answer_that_cannot_be_sent(server, text):
+    session = start(server, "ask")[1]["launch"]["id"]
+    ended(server)
+
+    assert answer(server, session, text)[0] == 400
+    assert call(server)[1]["launch"]["question"]
+
+
+def test_only_the_question_that_waits_is_answered(server):
+    assert answer(server, "none", "Yes")[0] == 409
+    session = start(server, "Promo codes")[1]["launch"]["id"]
+    ended(server)
+
+    assert answer(server, session, "Yes")[0] == 409
+    assert call(server, "POST", "/api/launch/answer", body={"answer": "Yes"})[0] == 400
+
+
+def test_the_question_stays_when_the_answer_did_not_reach_the_session(server):
+    session = start(server, "ask")[1]["launch"]["id"]
+    ended(server)
+    server.launcher.command = ("no-such-claude",)
+
+    answer(server, session, "Yes")
+
+    state = ended(server)
+    assert state["state"] == "failed" and state["question"]["question"] == "Is the scope right?"
 
 
 def test_nothing_starts_without_the_token(server):

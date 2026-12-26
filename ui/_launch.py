@@ -1,6 +1,7 @@
 """Starts one phase session from the web app: ``/quality-runner:quality-runner {arguments}``, headless.
 
-The arguments are the CLI's, checked by the skill's own ``run/run-args.py``. The browser chooses nothing else: what the
+The arguments are the CLI's, checked by the skill's own ``run/run-args.py``. Apart from them the browser sends only the
+answer to a question the run asked with ``ask_owner``, which resumes that session. What the
 run may do comes from your agent settings, plus what you named when you started the server (``--allow-tool``). One run
 at a time, because the phases share the run's files.
 
@@ -30,6 +31,7 @@ from _cli_runner import ClaudeRun, child_env
 PLUGIN = Path(__file__).resolve().parents[1]
 SKILL = "/quality-runner:quality-runner"
 MAX_ARGUMENTS = 500
+MAX_ANSWER = 4000
 MAX_STEPS = 200
 MAX_DETAIL = 80
 PROGRAM = re.compile(r"[A-Za-z][\w./-]*")
@@ -54,6 +56,16 @@ def problem(cfg: _config.Config, arguments: str) -> str:
     except (_common.UsageError, _config.ConfigError) as error:
         return str(error)
     return "; ".join(problems)
+
+
+def answer_problem(answer: str) -> str:
+    """Why this text cannot be sent as the answer, or ''."""
+    if not answer or len(answer) > MAX_ANSWER:
+        return f"an answer of at most {MAX_ANSWER} characters"
+    # The session would read these as a command or a system notice, and the gate would stay open.
+    if answer.startswith(("/", "<")):
+        return "an answer must not start with / or <"
+    return ""
 
 
 def detail(name: str, given: dict) -> str:
@@ -85,6 +97,8 @@ class Launcher:
         self._lock = threading.Lock()
         self._run: ClaudeRun | None = None
         self._state: dict | None = None
+        self._asking: dict[str, dict] = {}    # ask_owner calls that have no result yet
+        self._answered: tuple[dict, int] | None = None    # the question just answered, and the steps before it
 
     def state(self) -> dict | None:
         with self._lock:
@@ -103,11 +117,29 @@ class Launcher:
                 return 409, {"error": "a run is already going: stop it or wait for it to end"}
             resume = shlex.join(["claude", "--resume", session, "--plugin-dir", str(PLUGIN)])
             state = self._state = {"id": session, "command": f"{SKILL} {arguments}", "state": "running",
-                                   "message": "", "steps": [], "hidden": 0,
+                                   "message": "", "question": None, "steps": [], "hidden": 0,
                                    "resume": f"cd {shlex.quote(str(self.cfg.root))} && {resume}"}
-        spec = RunSpec(plugin_dir=str(PLUGIN), session_id=session, mcp_config=MCP_CONFIG,
-                       allowed_tools=(ASK_OWNER, *self.allowed_tools))
-        run = ClaudeRun(spec, state["command"], str(self.cfg.root), lambda item: self._hear(state, item),
+            self._asking, self._answered = {}, None
+        return self._spawn(state, state["command"], session_id=session)
+
+    def answer(self, session: str, answer: str) -> tuple[int, dict]:
+        """Send the human's answer, verbatim, into the session that asked: it is what closes the gate."""
+        answer = answer.strip()
+        why = answer_problem(answer)
+        if why:
+            return 400, {"error": why}
+        with self._lock:
+            state = self._state
+            if not state or state["id"] != session or state["state"] == "running" or not state["question"]:
+                return 409, {"error": "that question is not waiting for an answer"}
+            self._answered = (state["question"], len(state["steps"]) + state["hidden"])
+            state.update(state="running", message="", question=None)
+        return self._spawn(state, answer, resume=session)
+
+    def _spawn(self, state: dict, prompt: str, **which: str) -> tuple[int, dict]:
+        spec = RunSpec(plugin_dir=str(PLUGIN), mcp_config=MCP_CONFIG,
+                       allowed_tools=(ASK_OWNER, *self.allowed_tools), **which)
+        run = ClaudeRun(spec, prompt, str(self.cfg.root), lambda item: self._hear(state, item),
                         command=self.command, env=child_env(os.environ, self.pass_env))
         with self._lock:
             self._run = run
@@ -131,6 +163,9 @@ class Launcher:
             ended = "failed"
         with self._lock:
             state.update(state=ended, message=item.get("message") or item.get("subtype") or "")
+            # The session did nothing with the answer (it did not start, or hit a limit): the question still waits.
+            if ended != "finished" and self._answered and self._answered[1] == len(state["steps"]) + state["hidden"]:
+                state["question"] = state["question"] or self._answered[0]
             for step in state["steps"]:
                 if step["state"] == "running":
                     step.update(state="interrupted", ended=time.time())
@@ -140,6 +175,8 @@ class Launcher:
         kind, payload = item.get("kind"), item.get("payload") or {}
         with self._lock:
             if kind == "tool_use":
+                if payload["name"] == ASK_OWNER and not item.get("parent_tool_use_id"):    # not a subagent's
+                    self._asking[payload["tool_use_id"]] = payload["input"]
                 state["steps"].append({"id": payload["tool_use_id"], "parent": item.get("parent_tool_use_id") or "",
                                        "name": "ask_owner" if payload["name"] == ASK_OWNER else payload["name"],
                                        "detail": detail(payload["name"], payload["input"]),
@@ -152,6 +189,10 @@ class Launcher:
                 if kind != "tool_result" or step is None:
                     return
                 step.update(state="failed" if payload["is_error"] else "done", ended=time.time())
+                asked = self._asking.pop(payload["tool_use_id"], None)
+                if asked and not payload["is_error"]:
+                    state["question"] = {"question": str(asked.get("question") or ""),
+                                         "options": [str(option) for option in asked.get("options") or []]}
         self._changed()
 
     def _changed(self) -> None:

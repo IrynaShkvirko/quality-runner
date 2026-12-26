@@ -29,7 +29,7 @@ from _launch import Launcher
 
 HOST = "127.0.0.1"
 DEFAULT_PORT = 8765
-MAX_BODY = 4096
+MAX_BODY = 16 * 1024
 HEARTBEAT = 15.0    # seconds; a comment line shows both ends that the stream is alive
 WEB_ROOT = Path(__file__).resolve().parent / "web" / "dist"
 
@@ -81,7 +81,7 @@ class Handler(BaseHTTPRequestHandler):
             self._answer(200, {"ok": True})
         elif self.command == "GET" and self.path == "/api/stream":
             self._stream()
-        elif path in ("/api/launch", "/api/launch/stop") and self.server.launcher is not None:
+        elif path in ("/api/launch", "/api/launch/stop", "/api/launch/answer") and self.server.launcher is not None:
             self._launch(path)
         elif self.command in ("GET", "HEAD") and self.server.cfg is not None:
             self._answer(*respond(self.server.cfg, self.path))
@@ -122,6 +122,13 @@ class Handler(BaseHTTPRequestHandler):
         elif self.command == "POST" and path == "/api/launch/stop":
             launcher.stop()
             self._answer(200, {"launch": launcher.state()})
+        elif self.command == "POST" and path == "/api/launch/answer":
+            body = self._body()
+            session, answer = body.get("id"), body.get("answer")
+            if isinstance(session, str) and isinstance(answer, str):
+                self._answer(*launcher.answer(session, answer))
+            else:
+                self._answer(400, {"error": "send JSON with the run's id and the answer"})
         elif self.command == "POST":
             arguments = self._body().get("arguments")
             if isinstance(arguments, str):

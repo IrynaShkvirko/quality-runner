@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import type { Launch } from './api';
 import { Markdown } from './components/Markdown';
+import { QuestionCard } from './QuestionCard';
 import { RunSteps } from './RunSteps';
 
 const STATE: Record<Launch['state'], string> = {
@@ -15,13 +16,15 @@ interface StartRunProps {
   launch: Launch | null;
   onStart: (args: string) => Promise<void>;
   onStop: () => Promise<void>;
+  onAnswer: (id: string, answer: string) => Promise<void>;
 }
 
-export function StartRun({ launch, onStart, onStop }: StartRunProps) {
+export function StartRun({ launch, onStart, onStop, onAnswer }: StartRunProps) {
   const [draft, setDraft] = useState('');
   const [error, setError] = useState('');
   const [sending, setSending] = useState(false);
   const running = launch?.state === 'running';
+  const question = running ? null : launch?.question;
 
   const act = async (action: () => Promise<void>) => {
     setSending(true);
@@ -65,8 +68,8 @@ export function StartRun({ launch, onStart, onStop }: StartRunProps) {
       ) : null}
       {launch ? (
         <section className="card launch" aria-label="Last started run">
-          <p className="launch-state" data-state={launch.state}>
-            {STATE[launch.state]}
+          <p className="launch-state" data-state={question ? 'waiting' : launch.state}>
+            {question ? 'Waiting for your answer' : STATE[launch.state]}
           </p>
           <code>{launch.command}</code>
           <RunSteps key={launch.id} steps={launch.steps ?? []} hidden={launch.hidden ?? 0} running={running} />
@@ -77,7 +80,15 @@ export function StartRun({ launch, onStart, onStop }: StartRunProps) {
           ) : (
             <>
               {launch.message ? <Markdown>{launch.message}</Markdown> : null}
-              <p className="muted">To answer a gate or carry on, run this in your terminal:</p>
+              {question ? (
+                <QuestionCard
+                  key={question.question}
+                  question={question}
+                  disabled={sending}
+                  onAnswer={(answer) => void act(() => onAnswer(launch.id, answer))}
+                />
+              ) : null}
+              <p className="muted">{question ? 'Or answer in your terminal:' : 'To carry on, run this in your terminal:'}</p>
               <code>{launch.resume}</code>
             </>
           )}
