@@ -52,7 +52,7 @@ What to read:
    as text under the item; no screenshot into the file, no generated code. A file link without a frame: skipped: no frame link.
    Each design link is a row in ## Links with Relation "design (in description)" / "design (in comment)" / "design (remote link)".
 4. Pull requests: search {repos} for {feature} in the branch name, title and body; add the PRs the ticket links. For each PR
-   read these parts — {parts} — every page. The diff: write the changed files with their added/removed line counts. Never
+   read these parts — {parts} — every page. The diff: write the changed files with their full paths and added/removed line counts. Never
    copy code or diff lines into the file.
 Rules:
 - Every item gets one status: complete · truncated · not-accessible · skipped. Truncated: write exactly what was cut, in numbers

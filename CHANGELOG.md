@@ -7,6 +7,8 @@ All notable changes to this package are documented here. The format follows
 ## [Unreleased]
 
 ### Added
+- The web app lays out a context file for reading: dates without times, linked sources and changed files, a structured
+  excerpt, and no connections table or empty links table. The file itself is unchanged.
 - README is a short front page; the reference text moved to pages under `docs/`.
 - When a run started from the web app needs a tool your settings do not allow, the page shows the call whole, with\n  **Allow once** and **Deny**.\n- The web app starts the next phase of a run in a fresh session, once the gate is answered.
 - The web app shows the question a run waits on; your answer resumes the session.

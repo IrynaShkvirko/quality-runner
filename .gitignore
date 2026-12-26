@@ -22,3 +22,4 @@ evals/results/
 # the web UI: installed packages and the build (ui/web)
 ui/web/node_modules/
 ui/web/dist/
+.python-version
