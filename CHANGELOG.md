@@ -7,6 +7,8 @@ All notable changes to this package are documented here. The format follows
 ## [Unreleased]
 
 ### Added
+- `ui/ui_server.py`: the local web UI server, for now with a health check only. It listens on 127.0.0.1 and refuses
+  a request without the token printed at start-up, so the agent cannot call it. Owner check adapted from jarvis-agent.
 - `adapters/claude-code/_cli_runner.py`: starts, feeds and stops a headless `claude` process, for the web UI. The
   process gets an allowlist of environment variables. Adapted from jarvis-agent.
 - `adapters/claude-code/_stream_json.py`: reads the stream-JSON output of a headless `claude` run, for the web UI.

@@ -60,6 +60,13 @@ The hooks only check and record. The agent that runs the skill reads your code, 
 `quality-runner.toml`. Production environments default to `live_allowed = no` and `write_allowed = no`. Review the
 permissions you grant to the agent as you would for any coding agent.
 
+## The web UI server
+
+`python3 ui/ui_server.py` is started by you, never by a hook. It listens on 127.0.0.1 only. Every request needs the token
+printed at start-up, which is kept in memory and not written to disk or passed to a `claude` run, because the agent can
+reach localhost and must not be able to answer its own gate. Requests with another `Host` name, and changes from another
+origin, are refused. This is not a sandbox: do not redirect the server's output to a file the agent can read.
+
 ## Reporting a vulnerability
 
 Please report it privately. Preferred: GitHub private vulnerability reporting — the repository's **Security** tab →
