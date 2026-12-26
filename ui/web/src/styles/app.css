@@ -21,6 +21,7 @@ input::placeholder { color: var(--color-text-muted); }
 .section { margin: 16px 0 4px; padding: 0 22px; font-size: 11px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: var(--color-text-muted); }
 .run { overflow-wrap: anywhere; width: 100%; display: flex; flex-direction: column; gap: 4px; text-align: left; padding: 10px 12px; border: 0; border-radius: var(--radius-control); background: none; color: var(--color-text); font-size: 13px; }
 .run:hover, .run[aria-current='true'] { background: var(--surface-selected); }
+.nav { width: auto; margin: 0 10px; }
 .run-status { font-size: 12px; color: var(--color-text-muted); }
 [data-status='in-progress'] { color: var(--color-wait); }
 [data-status='closed'] { color: var(--color-ok); }
@@ -43,6 +44,16 @@ h1 { margin: 0; font-size: 26px; font-weight: 650; letter-spacing: -0.02em; colo
 .primary { height: 44px; padding: 0 18px; border: 0; border-radius: var(--radius-control); font-weight: 600; background: var(--color-accent); color: var(--color-on-accent); }
 .primary:disabled { opacity: 0.45; cursor: default; }
 .main[data-view='document'] { justify-content: flex-start; }
+.documents { width: 100%; max-width: 780px; display: flex; flex-direction: column; gap: 12px; }
+.tabs { display: flex; flex-wrap: wrap; gap: 4px; border-bottom: 1px solid var(--color-line); }
+.tab { min-height: 44px; padding: 0 12px; background: none; border: 0; border-bottom: 2px solid transparent; color: var(--color-text-muted); font-size: 14px; }
+.tab:hover { color: var(--color-text); }
+.tab[aria-selected='true'] { color: var(--color-text-strong); border-bottom-color: var(--color-accent); font-weight: 600; }
+.count { font: 11px var(--font-mono); color: var(--color-text-muted); }
+[role='tabpanel'] { display: flex; flex-direction: column; gap: 12px; }
+.files { display: flex; flex-wrap: wrap; gap: 8px; list-style: none; margin: 0; padding: 0; }
+.file { min-height: 32px; padding: 4px 12px; border: 1px solid var(--color-line-2); border-radius: 999px; background: none; color: var(--color-text-2); font-size: 13px; overflow-wrap: anywhere; }
+.file[aria-current='true'] { background: var(--surface-selected); border-color: var(--color-accent); color: var(--color-text-strong); }
 .document { max-width: 780px; padding: 24px 32px; }
 
 /* Adapted from jarvis-agent, web/src/components/Markdown.module.css at commit 741cd75. */

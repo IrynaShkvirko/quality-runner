@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import type { DocumentEntry, Run } from './api';
-import { NoteView } from './NoteView';
+import { DocumentsView } from './DocumentsView';
 
 const STATUS: Record<string, string> = { 'in-progress': 'In progress', closed: 'Closed' };
 
@@ -8,21 +8,20 @@ const statusLabel = (status: string): string => STATUS[status] ?? (status || 'No
 
 interface ShellProps {
   runs: Run[];
-  notes: DocumentEntry[];
+  documents: DocumentEntry[];
   error: string;
   busy: boolean;
   onRefresh: () => void;
   readDocument: (path: string) => Promise<string>;
 }
 
-export function Shell({ runs, notes, error, busy, onRefresh, readDocument }: ShellProps) {
+export function Shell({ runs, documents, error, busy, onRefresh, readDocument }: ShellProps) {
   const [query, setQuery] = useState('');
   const [selectedId, setSelectedId] = useState('');
-  const [notePath, setNotePath] = useState('');
+  const [showDocuments, setShowDocuments] = useState(false);
   const [collapsed, setCollapsed] = useState(false);
   const shown = runs.filter((run) => run.id.toLowerCase().includes(query.trim().toLowerCase()));
   const selected = runs.find((run) => run.id === selectedId);
-  const note = notes.find((entry) => entry.path === notePath);
 
   return (
     <div className="shell">
@@ -55,6 +54,18 @@ export function Shell({ runs, notes, error, busy, onRefresh, readDocument }: She
                 onChange={(event) => setQuery(event.target.value)}
               />
             </label>
+            <button
+              type="button"
+              className="run nav"
+              aria-current={showDocuments}
+              onClick={() => {
+                setShowDocuments(true);
+                setSelectedId('');
+              }}
+            >
+              Documents
+            </button>
+            <h2 className="section">Runs</h2>
             <div className="scroll">
             <ul className="runs" aria-label="Runs">
               {shown.map((run) => (
@@ -65,7 +76,7 @@ export function Shell({ runs, notes, error, busy, onRefresh, readDocument }: She
                     aria-current={run.id === selectedId}
                     onClick={() => {
                       setSelectedId(run.id);
-                      setNotePath('');
+                      setShowDocuments(false);
                     }}
                   >
                     <span>{run.id}</span>
@@ -79,28 +90,6 @@ export function Shell({ runs, notes, error, busy, onRefresh, readDocument }: She
             {shown.length === 0 ? (
               <p className="note">{runs.length === 0 ? 'No runs yet.' : 'No run matches.'}</p>
             ) : null}
-            {notes.length > 0 ? (
-              <>
-                <h2 className="section">Feature notes</h2>
-                <ul className="runs" aria-label="Feature notes">
-                  {notes.map((entry) => (
-                    <li key={entry.path}>
-                      <button
-                        type="button"
-                        className="run"
-                        aria-current={entry.path === notePath}
-                        onClick={() => {
-                          setNotePath(entry.path);
-                          setSelectedId('');
-                        }}
-                      >
-                        {fileName(entry.path)}
-                      </button>
-                    </li>
-                  ))}
-                </ul>
-              </>
-            ) : null}
             </div>
             {error ? (
               <p role="alert" className="note error">
@@ -108,19 +97,14 @@ export function Shell({ runs, notes, error, busy, onRefresh, readDocument }: She
               </p>
             ) : null}
             <button type="button" className="run" disabled={busy} onClick={onRefresh} style={{ marginTop: 'auto' }}>
-              {busy ? 'Refreshing…' : 'Refresh runs'}
+              {busy ? 'Refreshing…' : 'Refresh'}
             </button>
           </>
         )}
       </aside>
-      <main className="main" data-view={note ? 'document' : undefined}>
-        {note ? (
-          <NoteView
-            key={`${note.path} ${note.modified}`}
-            path={note.path}
-            title={fileName(note.path)}
-            read={readDocument}
-          />
+      <main className="main" data-view={showDocuments ? 'document' : undefined}>
+        {showDocuments ? (
+          <DocumentsView documents={documents} read={readDocument} />
         ) : selected ? (
           <RunFacts run={selected} />
         ) : (
@@ -131,13 +115,11 @@ export function Shell({ runs, notes, error, busy, onRefresh, readDocument }: She
   );
 }
 
-const fileName = (path: string): string => path.slice(path.lastIndexOf('/') + 1).replace(/\.md$/, '');
-
 function Welcome() {
   return (
     <>
       <h1>Your runs, in one place</h1>
-      <p className="lead">Select a run or a feature note on the left. To start a run, use the command line.</p>
+      <p className="lead">Select a run or open the documents on the left. To start a run, use the command line.</p>
     </>
   );
 }

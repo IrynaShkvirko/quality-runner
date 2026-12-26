@@ -5,7 +5,7 @@ import { Shell } from './Shell';
 interface Session {
   token: string;
   runs: Run[];
-  notes: DocumentEntry[];
+  documents: DocumentEntry[];
 }
 
 const reason = (error: unknown): string =>
@@ -22,7 +22,7 @@ export function App() {
     setError('');
     try {
       const [runs, documents] = await Promise.all([fetchRuns(token), fetchDocuments(token)]);
-      setSession({ token, runs, notes: documents.filter((entry) => entry.kind === 'note') });
+      setSession({ token, runs, documents });
       setDraft('');
     } catch (failure) {
       setError(reason(failure));
@@ -35,7 +35,7 @@ export function App() {
     return (
       <Shell
         runs={session.runs}
-        notes={session.notes}
+        documents={session.documents}
         error={error}
         busy={busy}
         onRefresh={() => load(session.token)}

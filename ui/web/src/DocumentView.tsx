@@ -1,0 +1,53 @@
+import { useEffect, useState } from 'react';
+import { Markdown } from './components/Markdown';
+
+/** JSON is indented; a file that is not valid JSON is shown as it is. */
+function indented(text: string): string {
+  try {
+    return JSON.stringify(JSON.parse(text), null, 2);
+  } catch {
+    return text;
+  }
+}
+
+interface DocumentViewProps {
+  path: string;
+  read: (path: string) => Promise<string>;
+}
+
+/** One file. The caller gives it a `key`, so another file starts from an empty state. */
+export function DocumentView({ path, read }: DocumentViewProps) {
+  const [content, setContent] = useState<string | null>(null);
+  const [error, setError] = useState('');
+
+  useEffect(() => {
+    let current = true;
+    read(path).then(
+      (text) => current && setContent(text),
+      (failure: Error) => current && setError(failure.message),
+    );
+    return () => {
+      current = false;
+    };
+    // `read` is a new function on every render of the caller; the file only changes with `path`.
+  }, [path]);
+
+  if (error) {
+    return (
+      <p role="alert" className="note error">
+        {error}
+      </p>
+    );
+  }
+  if (content === null) return <p className="note">Loading…</p>;
+  if (path.endsWith('.json')) {
+    return (
+      <div className="markdown">
+        <pre>
+          <code>{indented(content)}</code>
+        </pre>
+      </div>
+    );
+  }
+  return <Markdown>{content}</Markdown>;
+}

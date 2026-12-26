@@ -7,8 +7,10 @@ All notable changes to this package are documented here. The format follows
 ## [Unreleased]
 
 ### Added
+- The web app has a Documents screen with tabs for context files, feature notes, test cases and reports. Tabs adapted
+  from jarvis-agent.
 - The web app opens feature notes and renders their Markdown. Raw HTML stays text, images are not loaded and only web
-  links are followed. Adapted from jarvis-agent. Restores the missing `THIRD_PARTY_NOTICES.md`.
+  links are followed. Adapted from jarvis-agent.
 - A web app for the UI server, in `ui/web`: it lists runs and shows each run's header. Build it with
   `npm --prefix ui/web ci && npm --prefix ui/web run build`. Design tokens adapted from jarvis-agent. Needs Node 22.
 - The UI server serves runs, their events and the QA documents, read-only: `python3 ui/ui_server.py --project DIR`.
@@ -17,7 +19,7 @@ All notable changes to this package are documented here. The format follows
 - `adapters/claude-code/_cli_runner.py`: starts, feeds and stops a headless `claude` process, for the web UI. The
   process gets an allowlist of environment variables. Adapted from jarvis-agent.
 - `adapters/claude-code/_stream_json.py`: reads the stream-JSON output of a headless `claude` run, for the web UI.
-  Adapted from jarvis-agent. Adds the missing `THIRD_PARTY_NOTICES.md`.
+  Adapted from jarvis-agent.
 - `adapters/claude-code/_cli_args.py`: builds the arguments of a headless `claude` run (new or resumed session,
   limits, tool allowlist), the first piece of the web UI. Adapted from jarvis-agent (`THIRD_PARTY_NOTICES.md`).
 - **Phase 1 Step 0 — Gather context.** Before mapping the code, the run probes the Jira and GitHub connections, reads

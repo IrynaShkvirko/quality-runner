@@ -10,7 +10,7 @@ const run = (id: string, status: string) => ({
 const answer = (status: number, body: Record<string, unknown>) =>
   vi.fn(async (target: string) => {
     const value = target.startsWith('/api/documents/content')
-      ? { document: { content: '# Promo codes' } }
+      ? { document: { content: target.endsWith('.json') ? '{"cases":[1]}' : '# Promo codes' } }
       : target === '/api/documents'
         ? { documents: body.documents ?? [] }
         : body;
@@ -48,26 +48,33 @@ describe('App', () => {
     expect(screen.queryByText('2026-08-06-orders-web')).toBeNull();
 
     fireEvent.click(screen.getByText('2026-08-05-payments-web'));
-    expect(screen.getByRole('heading').textContent).toBe('2026-08-05-payments-web');
+    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('2026-08-05-payments-web');
     expect(screen.getByText('P1, P2')).toBeTruthy();
   });
 
-  it('opens a feature note and lists no other documents', async () => {
+  it('opens documents by kind, newest first', async () => {
+    const entry = (path: string, kind: string, modified: string) => ({ path, kind, modified });
     const fetch = answer(200, {
       runs: [],
       documents: [
-        { path: 'notes/promo codes.md', kind: 'note', modified: '' },
-        { path: 'context/PROJ.md', kind: 'context', modified: '' },
+        entry('notes/old.md', 'note', '2026-08-01'),
+        entry('notes/promo codes.md', 'note', '2026-08-06'),
+        entry('cases/promo.json', 'test_cases', '2026-08-06'),
       ],
     });
     vi.stubGlobal('fetch', fetch);
     open('secret');
 
-    fireEvent.click(await screen.findByRole('button', { name: 'promo codes' }));
-
+    fireEvent.click(await screen.findByRole('button', { name: 'Documents' }));
     expect((await screen.findByRole('heading', { level: 1 })).textContent).toBe('Promo codes');
     expect(fetch).toHaveBeenCalledWith('/api/documents/content?path=notes%2Fpromo%20codes.md', expect.anything());
-    expect(screen.queryByRole('button', { name: 'PROJ' })).toBeNull();
+
+    fireEvent.keyDown(screen.getByRole('tab', { name: /Feature notes/ }), { key: 'ArrowRight' });
+    expect(screen.getByRole('tab', { name: /Test cases/ }).getAttribute('aria-selected')).toBe('true');
+    expect((await screen.findByText(/"cases"/)).textContent).toBe('{\n  "cases": [\n    1\n  ]\n}');
+
+    fireEvent.click(screen.getByRole('tab', { name: /Reports/ }));
+    expect(screen.getByText('No reports yet.')).toBeTruthy();
   });
 
   it('says when there are no runs', async () => {
