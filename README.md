@@ -266,6 +266,18 @@ Arguments may come in any order. The agent reads them with `scripts/run/run-args
 
 The skill never starts by itself: only the command starts a run.
 
+### From the web app
+
+```
+npm --prefix ui/web ci && npm --prefix ui/web run build             # once
+python3 ui/ui_server.py --project <run folder> [--allow-tool NAME]  # prints the address and a token
+```
+
+The page takes the same arguments as the command, starts one phase session headless with the plugin, and shows how it
+ended. Nobody is there to approve a tool, so the session may use only what your Claude Code settings allow and what you
+name with `--allow-tool` (repeatable); `--pass-env NAME` hands it an environment variable. To answer the gate, resume the
+session in a terminal: the page shows the command. Closing the server stops the run.
+
 ### A run, step by step
 
 1. **Start the run** with the command in the run folder, e.g. `/quality-runner:quality-runner

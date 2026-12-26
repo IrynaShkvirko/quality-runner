@@ -1,0 +1,86 @@
+import { useState, type FormEvent } from 'react';
+import type { Launch } from './api';
+import { Markdown } from './components/Markdown';
+
+const STATE: Record<Launch['state'], string> = {
+  running: 'Running…',
+  finished: 'The session ended',
+  failed: 'The run failed',
+  stopped: 'Stopped',
+  rate_limited: 'Stopped by a usage limit',
+};
+
+interface StartRunProps {
+  launch: Launch | null;
+  onStart: (args: string) => Promise<void>;
+  onStop: () => Promise<void>;
+}
+
+export function StartRun({ launch, onStart, onStop }: StartRunProps) {
+  const [draft, setDraft] = useState('');
+  const [error, setError] = useState('');
+  const [sending, setSending] = useState(false);
+  const running = launch?.state === 'running';
+
+  const act = async (action: () => Promise<void>) => {
+    setSending(true);
+    setError('');
+    try {
+      await action();
+    } catch (failure) {
+      setError((failure as Error).message);
+    } finally {
+      setSending(false);
+    }
+  };
+
+  const submit = (event: FormEvent) => {
+    event.preventDefault();
+    void act(async () => {
+      await onStart(draft);
+      setDraft('');
+    });
+  };
+
+  return (
+    <>
+      <h1>Start a run</h1>
+      <p className="lead">The same words as after the command: what to test, then web, mobile or both, then --env NAME.</p>
+      <form className="card token-form" onSubmit={submit}>
+        <input
+          aria-label="Run arguments"
+          placeholder="Ticket key, pull request link or feature name"
+          value={draft}
+          onChange={(event) => setDraft(event.target.value)}
+        />
+        <button className="primary" disabled={sending || running || !draft.trim()}>
+          Start
+        </button>
+      </form>
+      {error ? (
+        <p role="alert" className="note error">
+          {error}
+        </p>
+      ) : null}
+      {launch ? (
+        <section className="card launch" aria-label="Last started run">
+          <p className="launch-state" data-state={launch.state}>
+            {STATE[launch.state]}
+          </p>
+          <code>{launch.command}</code>
+          {running ? (
+            <button type="button" className="secondary" disabled={sending} onClick={() => void act(onStop)}>
+              Stop
+            </button>
+          ) : (
+            <>
+              {launch.message ? <Markdown>{launch.message}</Markdown> : null}
+              <p className="muted">To answer a gate or carry on, run this in your terminal:</p>
+              <code>{launch.resume}</code>
+            </>
+          )}
+        </section>
+      ) : null}
+    </>
+  );
+}

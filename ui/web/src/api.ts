@@ -43,6 +43,14 @@ export interface Usage {
   runs: RunUsage[];
 }
 
+export interface Launch {
+  id: string;
+  command: string;
+  state: 'running' | 'finished' | 'failed' | 'stopped' | 'rate_limited';
+  message: string;
+  resume: string;
+}
+
 export class WrongToken extends Error {}
 
 export interface DocumentEntry {
@@ -67,6 +75,26 @@ export const fetchTimeline = async (token: string, run: string): Promise<Timelin
   (await get<{ run: { timeline: Timeline } }>(token, `/api/runs/${encodeURIComponent(run)}`)).run.timeline;
 
 export const fetchUsage = (token: string): Promise<Usage> => get<Usage>(token, '/api/usage');
+
+export const fetchLaunch = async (token: string): Promise<Launch | null> =>
+  (await get<{ launch?: Launch | null }>(token, '/api/launch')).launch ?? null;
+
+async function post(token: string, target: string, body: unknown): Promise<void> {
+  const response = await fetch(target, {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+  if (response.status === 401) throw new WrongToken('That token was not accepted.');
+  if (!response.ok) {
+    const answer = (await response.json().catch(() => ({}))) as { error?: string };
+    throw new Error(answer.error ?? `The server answered ${response.status}.`);
+  }
+}
+
+export const startRun = (token: string, args: string): Promise<void> => post(token, '/api/launch', { arguments: args });
+
+export const stopRun = (token: string): Promise<void> => post(token, '/api/launch/stop', {});
 
 export const fetchDocuments = async (token: string): Promise<DocumentEntry[]> =>
   (await get<{ documents: DocumentEntry[] }>(token, '/api/documents')).documents;

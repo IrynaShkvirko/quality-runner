@@ -132,6 +132,37 @@ describe('App', () => {
     expect(screen.getByLabelText('Token')).toBeTruthy();
   });
 
+  it('starts a run with the typed arguments, shows a refusal, and stops it', async () => {
+    let launch: object | null = null;
+    const posted: string[] = [];
+    vi.stubGlobal('fetch', vi.fn(async (target: string, options?: RequestInit) => {
+      if (target === '/api/stream') return new Response(new ReadableStream());
+      if (options?.method === 'POST') {
+        posted.push(`${target} ${options.body as string}`);
+        if (posted.length === 1) return new Response('{"error": "unknown environment"}', { status: 400 });
+        const state = target.endsWith('stop') ? 'stopped' : 'running';
+        launch = { id: 'a', command: '/quality-runner:quality-runner Promo web', state, message: '', resume: 'claude' };
+        return new Response('{}', { status: 202 });
+      }
+      return new Response(JSON.stringify({ runs: [], documents: [], launch }));
+    }));
+    open('secret');
+
+    fireEvent.change(await screen.findByLabelText('Run arguments'), { target: { value: 'Promo web' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Start' }));
+    expect((await screen.findByRole('alert')).textContent).toBe('unknown environment');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Start' }));
+    expect(await screen.findByText('Running…')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Stop' }));
+    expect(await screen.findByText('Stopped')).toBeTruthy();
+    expect(posted).toEqual([
+      '/api/launch {"arguments":"Promo web"}',
+      '/api/launch {"arguments":"Promo web"}',
+      '/api/launch/stop {}',
+    ]);
+  });
+
   it('says when there are no runs', async () => {
     vi.stubGlobal('fetch', answer(200, { runs: [] }));
     open('secret');

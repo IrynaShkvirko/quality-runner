@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
-import { fetchContent, fetchDocuments, fetchRuns, fetchTimeline, fetchUsage, WrongToken, type DocumentEntry, type Run } from './api';
+import { fetchContent, fetchDocuments, fetchRuns, fetchTimeline, fetchUsage, WrongToken, fetchLaunch, startRun, stopRun, type DocumentEntry, type Launch, type Run } from './api';
 import { Shell } from './Shell';
 import { followChanges } from './stream';
 
@@ -7,6 +7,7 @@ interface Session {
   token: string;
   runs: Run[];
   documents: DocumentEntry[];
+  launch: Launch | null;
 }
 
 const reason = (error: unknown): string =>
@@ -36,9 +37,13 @@ export function App() {
     if (!quiet) setBusy(true);
     setError('');
     try {
-      const [runs, documents] = await Promise.all([fetchRuns(given), fetchDocuments(given)]);
+      const [runs, documents, launch] = await Promise.all([
+        fetchRuns(given),
+        fetchDocuments(given),
+        fetchLaunch(given),
+      ]);
       if (mine !== latest.current) return;
-      setSession({ token: given, runs, documents });
+      setSession({ token: given, runs, documents, launch });
       setDraft('');
     } catch (failure) {
       if (mine !== latest.current) return;
@@ -71,6 +76,15 @@ export function App() {
         error={error}
         busy={busy}
         live={live}
+        launch={session.launch}
+        onStart={async (args) => {
+          await startRun(session.token, args);
+          await load(session.token, true);
+        }}
+        onStop={async () => {
+          await stopRun(session.token);
+          await load(session.token, true);
+        }}
         onRefresh={() => load(session.token)}
         readDocument={(path) => fetchContent(session.token, path)}
         readTimeline={(run) => fetchTimeline(session.token, run)}

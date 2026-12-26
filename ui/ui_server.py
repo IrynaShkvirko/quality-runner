@@ -11,11 +11,13 @@ import json
 import logging
 import queue
 import secrets
+import signal
 import sys
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "skills" / "quality-runner" / "scripts" / "lib"))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "adapters" / "claude-code"))
 
 import _config
 import _runs
@@ -23,9 +25,11 @@ import _static
 from _access import host_refusal, refusal
 from _api import respond
 from _feed import Hub, Watcher
+from _launch import Launcher
 
 HOST = "127.0.0.1"
 DEFAULT_PORT = 8765
+MAX_BODY = 4096
 HEARTBEAT = 15.0    # seconds; a comment line shows both ends that the stream is alive
 WEB_ROOT = Path(__file__).resolve().parent / "web" / "dist"
 
@@ -43,12 +47,16 @@ class UiServer(ThreadingHTTPServer):
         self.web_root = web_root
         self.hub = Hub()
         self.watcher = None
+        self.launcher = None
         if cfg is not None:
+            self.launcher = Launcher(cfg, self.hub.publish)
             self.watcher = Watcher(self.hub, lambda: _runs.stamps(cfg))
             self.watcher.start()
 
     def server_close(self) -> None:
         # Also reached when the port is taken, before the feed exists.
+        if getattr(self, "launcher", None) is not None:
+            self.launcher.stop()    # a run left behind would go on with nobody watching
         if getattr(self, "watcher", None) is not None:
             self.watcher.stop()
         if hasattr(self, "hub"):
@@ -73,6 +81,8 @@ class Handler(BaseHTTPRequestHandler):
             self._answer(200, {"ok": True})
         elif self.command == "GET" and self.path == "/api/stream":
             self._stream()
+        elif path in ("/api/launch", "/api/launch/stop") and self.server.launcher is not None:
+            self._launch(path)
         elif self.command in ("GET", "HEAD") and self.server.cfg is not None:
             self._answer(*respond(self.server.cfg, self.path))
         else:
@@ -104,6 +114,33 @@ class Handler(BaseHTTPRequestHandler):
             return
         finally:
             self.server.hub.unsubscribe(client)
+
+    def _launch(self, path: str) -> None:
+        launcher = self.server.launcher
+        if self.command == "GET" and path == "/api/launch":
+            self._answer(200, {"launch": launcher.state()})
+        elif self.command == "POST" and path == "/api/launch/stop":
+            launcher.stop()
+            self._answer(200, {"launch": launcher.state()})
+        elif self.command == "POST":
+            arguments = self._body().get("arguments")
+            if isinstance(arguments, str):
+                self._answer(*launcher.start(arguments))
+            else:
+                self._answer(400, {"error": "send JSON with the arguments of the run command"})
+        else:
+            self._answer(404, {"error": "not found"})
+
+    def _body(self) -> dict:
+        """The request's JSON object, {} when there is none or it is too large."""
+        length = self.headers.get("Content-Length") or ""
+        if not length.isdigit() or int(length) > MAX_BODY:
+            return {}
+        try:
+            value = json.loads(self.rfile.read(int(length)))
+        except (ValueError, RecursionError):
+            return {}
+        return value if isinstance(value, dict) else {}
 
     def _page(self) -> None:
         refused = host_refusal(self.headers, self.server.server_port)
@@ -137,10 +174,18 @@ class Handler(BaseHTTPRequestHandler):
         log.info(template, *values)
 
 
+def _interrupt(number: int, frame: object) -> None:
+    raise KeyboardInterrupt
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="quality-runner web UI server (127.0.0.1 only)")
     parser.add_argument("--port", type=int, default=DEFAULT_PORT, help=f"port to listen on (default {DEFAULT_PORT})")
     parser.add_argument("--project", default=".", help="folder with quality-runner.toml (default: the current one)")
+    parser.add_argument("--allow-tool", action="append", default=[], metavar="TOOL",
+                        help="a tool a run started from the web app may use without asking, e.g. Edit (repeatable)")
+    parser.add_argument("--pass-env", action="append", default=[], metavar="NAME",
+                        help="an environment variable to hand to such a run, e.g. a tracker token (repeatable)")
     args = parser.parse_args(argv)
     try:
         cfg = _config.load(start=args.project)
@@ -150,6 +195,10 @@ def main(argv: list[str] | None = None) -> int:
         server = UiServer(args.port, cfg=cfg)
     except (OSError, OverflowError) as error:
         parser.error(f"cannot listen on {HOST}:{args.port}: {error}")
+    server.launcher.allowed_tools = tuple(args.allow_tool)
+    server.launcher.pass_env = tuple(args.pass_env)
+    for number in (signal.SIGTERM, getattr(signal, "SIGHUP", signal.SIGTERM)):
+        signal.signal(number, _interrupt)    # so that closing the terminal also stops a run
     with server:
         print(f"quality-runner UI: http://{HOST}:{server.server_port}\nToken: {server.token}", flush=True)
         if not (server.web_root / "index.html").is_file():
