@@ -84,7 +84,8 @@ def test_a_run_gets_the_command_line_as_the_cli_would(server):
     assert state["state"] == "finished"
     assert state["message"].startswith("/quality-runner:quality-runner Promo codes web | -p ")
     assert f"--session-id {value['launch']['id']}" in state["message"]
-    assert "--allowedTools" not in state["message"] and "skip-permissions" not in state["message"]
+    assert "--allowedTools mcp__quality_runner__ask_owner" in state["message"]
+    assert "ask_owner_mcp.py" in state["message"] and "skip-permissions" not in state["message"]
     assert f"claude --resume {value['launch']['id']}" in state["resume"]
 
 
@@ -94,7 +95,7 @@ def test_tools_are_allowed_only_from_the_server_side(server):
     call(server, "POST", body={"arguments": "Promo codes", "allowed_tools": ["Bash"]})
 
     message = ended(server)["message"]
-    assert "--allowedTools Edit,Write" in message and "Bash" not in message
+    assert "--allowedTools mcp__quality_runner__ask_owner,Edit,Write " in message + " " and "Bash" not in message
 
 
 @pytest.mark.parametrize("arguments", ["", "web", "two\nlines", "Promo --skip", "Promo --env", "x" * 501])

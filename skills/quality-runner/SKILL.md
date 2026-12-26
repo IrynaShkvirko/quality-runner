@@ -225,6 +225,8 @@ instance feature note:
 > (`_gate-report.md` §"Check before showing"). Every gate is bracketed in the run journal by
 > `<!-- GATE-OPEN session={session} -->` (right before the question) and `<!-- GATE-CLOSED session={session} -->` (first
 > action after the answer); until it is closed, `scripts/guards/gate-wait-hook.py` blocks writes to the note and test cases.
+> With the tool `ask_owner` (a run started from the web app), when the report is ready call it once with the first
+> decision and its answers, then end the turn with the report.
 - Between Phase 1 and Phase 2: gate on source of truth + scope + environment fitness (Phase 1 Step 1.6) + the "System
   boundaries" block + anchor completeness. The human does not judge completeness from code: they are shown three
   components from Phase 1 Step 3 — (a) mechanical checks, (b) surfaces in human language with a reverse check against

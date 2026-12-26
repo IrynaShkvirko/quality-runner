@@ -10,9 +10,11 @@ may hold secrets.
 from __future__ import annotations
 
 import importlib.util
+import json
 import os
 import re
 import shlex
+import sys
 import threading
 import time
 import uuid
@@ -21,6 +23,7 @@ from pathlib import Path
 
 import _common
 import _config
+from _claude import ASK_OWNER
 from _cli_args import RunSpec
 from _cli_runner import ClaudeRun, child_env
 
@@ -30,6 +33,9 @@ MAX_ARGUMENTS = 500
 MAX_STEPS = 200
 MAX_DETAIL = 80
 PROGRAM = re.compile(r"[A-Za-z][\w./-]*")
+# Added to the run's own session only: a session you start yourself keeps the tools it has.
+MCP_CONFIG = json.dumps({"mcpServers": {"quality_runner": {
+    "command": sys.executable, "args": [str(PLUGIN / "adapters" / "claude-code" / "ask_owner_mcp.py")]}}})
 
 _spec = importlib.util.spec_from_file_location(
     "run_args", PLUGIN / "skills" / "quality-runner" / "scripts" / "run" / "run-args.py")
@@ -53,7 +59,9 @@ def problem(cfg: _config.Config, arguments: str) -> str:
 def detail(name: str, given: dict) -> str:
     """A short label for a tool call: what a person wrote about it, or what it works on."""
     text = ""
-    if name == "Bash":
+    if name == ASK_OWNER:
+        text = given.get("question")
+    elif name == "Bash":
         words = str(given.get("command") or "").split()
         # Only the program's name: the rest of a command line may hold a token, as may `NAME=value` before it.
         text = given.get("description") or (words[0] if words and PROGRAM.fullmatch(words[0]) else "")
@@ -97,7 +105,8 @@ class Launcher:
             state = self._state = {"id": session, "command": f"{SKILL} {arguments}", "state": "running",
                                    "message": "", "steps": [], "hidden": 0,
                                    "resume": f"cd {shlex.quote(str(self.cfg.root))} && {resume}"}
-        spec = RunSpec(plugin_dir=str(PLUGIN), session_id=session, allowed_tools=self.allowed_tools)
+        spec = RunSpec(plugin_dir=str(PLUGIN), session_id=session, mcp_config=MCP_CONFIG,
+                       allowed_tools=(ASK_OWNER, *self.allowed_tools))
         run = ClaudeRun(spec, state["command"], str(self.cfg.root), lambda item: self._hear(state, item),
                         command=self.command, env=child_env(os.environ, self.pass_env))
         with self._lock:
@@ -132,7 +141,8 @@ class Launcher:
         with self._lock:
             if kind == "tool_use":
                 state["steps"].append({"id": payload["tool_use_id"], "parent": item.get("parent_tool_use_id") or "",
-                                       "name": payload["name"], "detail": detail(payload["name"], payload["input"]),
+                                       "name": "ask_owner" if payload["name"] == ASK_OWNER else payload["name"],
+                                       "detail": detail(payload["name"], payload["input"]),
                                        "state": "running", "started": time.time(), "ended": None})
                 if len(state["steps"]) > MAX_STEPS:
                     del state["steps"][0]
