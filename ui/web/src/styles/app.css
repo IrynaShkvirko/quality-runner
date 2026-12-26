@@ -7,6 +7,7 @@ input::placeholder { color: var(--color-text-muted); }
 
 .shell { display: flex; flex-wrap: wrap; min-height: 100vh; }
 .sidebar { flex: 1 0 var(--sidebar-width); max-width: var(--sidebar-width); display: flex; flex-direction: column; background: var(--color-side); border-right: 1px solid var(--color-line); }
+.sidebar { height: 100vh; position: sticky; top: 0; }
 .sidebar[data-collapsed='true'] { flex: 0 0 60px; }
 .brand { display: flex; align-items: center; gap: 8px; padding: 6px 8px; min-height: 56px; }
 .brand strong { font-size: 15px; font-weight: 600; color: var(--color-text-strong); white-space: nowrap; }
@@ -15,8 +16,10 @@ input::placeholder { color: var(--color-text-muted); }
 .search { display: flex; align-items: center; gap: 8px; margin: 8px 10px; padding: 0 10px; height: 36px; border-radius: var(--radius-control); background: var(--surface-chip); color: var(--color-text-muted); }
 .search:focus-within { outline: 2px solid var(--color-focus); }
 .search input { flex: 1; min-width: 0; background: none; border: 0; outline: 0; color: var(--color-text); font-size: 13px; }
-.runs { list-style: none; margin: 0; padding: 0 10px; overflow-y: auto; }
-.run { width: 100%; display: flex; flex-direction: column; gap: 4px; text-align: left; padding: 10px 12px; border: 0; border-radius: var(--radius-control); background: none; color: var(--color-text); font-size: 13px; }
+.scroll { min-height: 0; overflow-y: auto; }
+.runs { list-style: none; margin: 0; padding: 0 10px; }
+.section { margin: 16px 0 4px; padding: 0 22px; font-size: 11px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: var(--color-text-muted); }
+.run { overflow-wrap: anywhere; width: 100%; display: flex; flex-direction: column; gap: 4px; text-align: left; padding: 10px 12px; border: 0; border-radius: var(--radius-control); background: none; color: var(--color-text); font-size: 13px; }
 .run:hover, .run[aria-current='true'] { background: var(--surface-selected); }
 .run-status { font-size: 12px; color: var(--color-text-muted); }
 [data-status='in-progress'] { color: var(--color-wait); }
@@ -39,3 +42,25 @@ h1 { margin: 0; font-size: 26px; font-weight: 650; letter-spacing: -0.02em; colo
 .token-form input { flex: 1 1 260px; min-width: 0; height: 44px; padding: 0 12px; border-radius: var(--radius-control); border: 1px solid var(--color-line-2); background: var(--color-page); color: var(--color-text); }
 .primary { height: 44px; padding: 0 18px; border: 0; border-radius: var(--radius-control); font-weight: 600; background: var(--color-accent); color: var(--color-on-accent); }
 .primary:disabled { opacity: 0.45; cursor: default; }
+.main[data-view='document'] { justify-content: flex-start; }
+.document { max-width: 780px; padding: 24px 32px; }
+
+/* Adapted from jarvis-agent, web/src/components/Markdown.module.css at commit 741cd75. */
+.markdown { overflow-wrap: anywhere; font-size: 14px; }
+.markdown > :first-child { margin-top: 0; }
+.markdown > :last-child { margin-bottom: 0; }
+.markdown p, .markdown ul, .markdown ol, .markdown pre, .markdown blockquote, .markdown table { margin-block: 0 12px; }
+.markdown h1, .markdown h2, .markdown h3 { margin-block: 24px 8px; line-height: 1.3; color: var(--color-text-strong); text-align: start; }
+.markdown h1 { font-size: 22px; }
+.markdown h2 { font-size: 18px; }
+.markdown h3 { font-size: 15px; }
+.markdown a { color: var(--color-accent); }
+.markdown code { font-family: var(--font-mono); font-size: 12.5px; }
+.markdown :not(pre) > code { padding: 1px 5px; border-radius: 4px; background: var(--surface-chip); }
+.markdown pre { padding: 12px 16px; overflow-x: auto; background: var(--color-page); border: 1px solid var(--color-line); border-radius: var(--radius-card); }
+.markdown blockquote { margin-inline: 0; padding-inline-start: 12px; border-inline-start: 3px solid var(--color-line-2); color: var(--color-text-muted); }
+.markdown table { display: block; max-width: 100%; overflow-x: auto; border-collapse: collapse; }
+.markdown th, .markdown td { padding: 4px 12px; border: 1px solid var(--color-line); text-align: start; }
+.markdown th { color: var(--color-text-muted); background: var(--surface-chip); }
+.markdown .task-list-item { list-style: none; margin-inline-start: -20px; }
+.image-stub { color: var(--color-text-muted); }

@@ -1,10 +1,11 @@
 import { useState, type FormEvent } from 'react';
-import { fetchRuns, type Run } from './api';
+import { fetchContent, fetchDocuments, fetchRuns, type DocumentEntry, type Run } from './api';
 import { Shell } from './Shell';
 
 interface Session {
   token: string;
   runs: Run[];
+  notes: DocumentEntry[];
 }
 
 const reason = (error: unknown): string =>
@@ -20,7 +21,8 @@ export function App() {
     setBusy(true);
     setError('');
     try {
-      setSession({ token, runs: await fetchRuns(token) });
+      const [runs, documents] = await Promise.all([fetchRuns(token), fetchDocuments(token)]);
+      setSession({ token, runs, notes: documents.filter((entry) => entry.kind === 'note') });
       setDraft('');
     } catch (failure) {
       setError(reason(failure));
@@ -30,7 +32,16 @@ export function App() {
   };
 
   if (session) {
-    return <Shell runs={session.runs} error={error} busy={busy} onRefresh={() => load(session.token)} />;
+    return (
+      <Shell
+        runs={session.runs}
+        notes={session.notes}
+        error={error}
+        busy={busy}
+        onRefresh={() => load(session.token)}
+        readDocument={(path) => fetchContent(session.token, path)}
+      />
+    );
   }
 
   const submit = (event: FormEvent) => {

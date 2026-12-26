@@ -7,8 +7,15 @@ const run = (id: string, status: string) => ({
   modules: ['orders'], phases: ['P1', 'P2'],
 });
 
-const answer = (status: number, body: unknown) =>
-  vi.fn(async () => new Response(JSON.stringify(body), { status }));
+const answer = (status: number, body: Record<string, unknown>) =>
+  vi.fn(async (target: string) => {
+    const value = target.startsWith('/api/documents/content')
+      ? { document: { content: '# Promo codes' } }
+      : target === '/api/documents'
+        ? { documents: body.documents ?? [] }
+        : body;
+    return new Response(JSON.stringify(value), { status });
+  });
 
 const open = (token: string) => {
   render(<App />);
@@ -43,6 +50,24 @@ describe('App', () => {
     fireEvent.click(screen.getByText('2026-08-05-payments-web'));
     expect(screen.getByRole('heading').textContent).toBe('2026-08-05-payments-web');
     expect(screen.getByText('P1, P2')).toBeTruthy();
+  });
+
+  it('opens a feature note and lists no other documents', async () => {
+    const fetch = answer(200, {
+      runs: [],
+      documents: [
+        { path: 'notes/promo codes.md', kind: 'note', modified: '' },
+        { path: 'context/PROJ.md', kind: 'context', modified: '' },
+      ],
+    });
+    vi.stubGlobal('fetch', fetch);
+    open('secret');
+
+    fireEvent.click(await screen.findByRole('button', { name: 'promo codes' }));
+
+    expect((await screen.findByRole('heading', { level: 1 })).textContent).toBe('Promo codes');
+    expect(fetch).toHaveBeenCalledWith('/api/documents/content?path=notes%2Fpromo%20codes.md', expect.anything());
+    expect(screen.queryByRole('button', { name: 'PROJ' })).toBeNull();
   });
 
   it('says when there are no runs', async () => {
