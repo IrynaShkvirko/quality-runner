@@ -190,6 +190,60 @@ def test_the_question_stays_when_the_answer_did_not_reach_the_session(server):
     assert state["state"] == "failed" and state["question"]["question"] == "Is the scope right?"
 
 
+def next_phase(server, session):
+    return call(server, "POST", "/api/launch/next", body={"id": session})
+
+
+def journal(server, session, status="in-progress", closed=True):
+    """The run journal and event file that a phase session leaves: it asked at its gate, and was maybe answered."""
+    folder = server.launcher.cfg.abs(server.launcher.cfg.get("qa.runs"))
+    folder.mkdir(parents=True, exist_ok=True)
+    (folder / "2026-11-01-demo-web.md").write_text(f"status: {status}\n", encoding="utf-8")
+    rows = [{"ts": "2026-11-01T10:00:00Z", "sid": session, "ev": "gate", "via": "gate", "ask": "OK?"}]
+    if closed:
+        rows.append({"ts": "2026-11-01T10:01:00Z", "sid": session, "ev": "prompt", "kind": "click", "label": "Yes"})
+    (folder / "2026-11-01-demo-web.events.jsonl").write_text("".join(json.dumps(row) + "\n" for row in rows),
+                                                            encoding="utf-8")
+
+
+def test_the_next_phase_starts_in_a_fresh_session(server):
+    session = start(server, "Promo codes web")[1]["launch"]["id"]
+    ended(server)
+    journal(server, session)
+
+    status, value = next_phase(server, session)
+
+    assert status == 202 and value["launch"]["id"] != session
+    state = ended(server)
+    assert state["message"].startswith("/quality-runner:quality-runner Promo codes web | -p ")
+    assert f"--session-id {state['id']}" in state["message"] and "--resume" not in state["message"]
+    assert next_phase(server, session)[0] == 409
+
+
+@pytest.mark.parametrize(("written", "why"), [
+    (None, "no run journal"),
+    ({"closed": False}, "gate is still open"),
+    ({"status": "closed"}, "run is finished"),
+])
+def test_no_next_phase_yet(server, written, why):
+    session = start(server, "Promo codes")[1]["launch"]["id"]
+    ended(server)
+    if written is not None:
+        journal(server, session, **written)
+
+    status, value = next_phase(server, session)
+
+    assert status == 409 and why in value["error"]
+    assert call(server)[1]["launch"]["id"] == session
+
+
+def test_no_next_phase_while_a_question_waits(server):
+    session = start(server, "ask")[1]["launch"]["id"]
+    ended(server)
+
+    assert next_phase(server, session) == (409, {"error": "answer its question first"})
+
+
 def test_nothing_starts_without_the_token(server):
     assert call(server, "POST", body={"arguments": "Promo"}, token="wrong")[0] == 401
     assert call(server)[1]["launch"] is None

@@ -7,6 +7,7 @@ All notable changes to this package are documented here. The format follows
 ## [Unreleased]
 
 ### Added
+- The web app starts the next phase of a run in a fresh session, once the gate is answered.
 - The web app shows the question a run waits on; your answer resumes the session.
 - A run started from the web app asks its gate question with the tool `ask_owner`, so the question and its answers are
   recorded as a gate in the run's event file.

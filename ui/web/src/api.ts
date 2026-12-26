@@ -119,6 +119,8 @@ export const startRun = (token: string, args: string): Promise<void> => post(tok
 export const answerRun = (token: string, id: string, answer: string): Promise<void> =>
   post(token, '/api/launch/answer', { id, answer });
 
+export const nextPhase = (token: string, id: string): Promise<void> => post(token, '/api/launch/next', { id });
+
 export const stopRun = (token: string): Promise<void> => post(token, '/api/launch/stop', {});
 
 export const fetchDocuments = async (token: string): Promise<DocumentEntry[]> =>

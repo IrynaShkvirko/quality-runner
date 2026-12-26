@@ -81,7 +81,8 @@ class Handler(BaseHTTPRequestHandler):
             self._answer(200, {"ok": True})
         elif self.command == "GET" and self.path == "/api/stream":
             self._stream()
-        elif path in ("/api/launch", "/api/launch/stop", "/api/launch/answer") and self.server.launcher is not None:
+        elif path in ("/api/launch", "/api/launch/stop", "/api/launch/answer",
+                      "/api/launch/next") and self.server.launcher is not None:
             self._launch(path)
         elif self.command in ("GET", "HEAD") and self.server.cfg is not None:
             self._answer(*respond(self.server.cfg, self.path))
@@ -129,6 +130,12 @@ class Handler(BaseHTTPRequestHandler):
                 self._answer(*launcher.answer(session, answer))
             else:
                 self._answer(400, {"error": "send JSON with the run's id and the answer"})
+        elif self.command == "POST" and path == "/api/launch/next":
+            session = self._body().get("id")
+            if isinstance(session, str):
+                self._answer(*launcher.next_phase(session))
+            else:
+                self._answer(400, {"error": "send JSON with the run's id"})
         elif self.command == "POST":
             arguments = self._body().get("arguments")
             if isinstance(arguments, str):

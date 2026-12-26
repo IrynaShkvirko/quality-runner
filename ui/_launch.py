@@ -24,6 +24,7 @@ from pathlib import Path
 
 import _common
 import _config
+import _runs
 from _claude import ASK_OWNER
 from _cli_args import RunSpec
 from _cli_runner import ClaudeRun, child_env
@@ -99,6 +100,7 @@ class Launcher:
         self._state: dict | None = None
         self._asking: dict[str, dict] = {}    # ask_owner calls that have no result yet
         self._answered: tuple[dict, int] | None = None    # the question just answered, and the steps before it
+        self._arguments = ""    # of the last start: the next phase takes the same ones
 
     def state(self) -> dict | None:
         with self._lock:
@@ -119,8 +121,20 @@ class Launcher:
             state = self._state = {"id": session, "command": f"{SKILL} {arguments}", "state": "running",
                                    "message": "", "question": None, "steps": [], "hidden": 0,
                                    "resume": f"cd {shlex.quote(str(self.cfg.root))} && {resume}"}
-            self._asking, self._answered = {}, None
+            self._asking, self._answered, self._arguments = {}, None, arguments
         return self._spawn(state, state["command"], session_id=session)
+
+    def next_phase(self, session: str) -> tuple[int, dict]:
+        """Another phase of the same run, in a session of its own: the skill finds which one from the run's files."""
+        with self._lock:
+            state = self._state
+            if not state or state["id"] != session or state["state"] != "finished":
+                return 409, {"error": "there is no finished session to go on from"}
+            if state["question"]:
+                return 409, {"error": "answer its question first"}
+            arguments = self._arguments
+        why = _runs.next_phase_blocker(self.cfg, session)
+        return (409, {"error": why}) if why else self.start(arguments)
 
     def answer(self, session: str, answer: str) -> tuple[int, dict]:
         """Send the human's answer, verbatim, into the session that asked: it is what closes the gate."""

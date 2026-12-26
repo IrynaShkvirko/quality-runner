@@ -19,13 +19,14 @@ interface ShellProps {
   onStart: (args: string) => Promise<void>;
   onStop: () => Promise<void>;
   onAnswer: (id: string, answer: string) => Promise<void>;
+  onNext: (id: string) => Promise<void>;
   onRefresh: () => void;
   readDocument: (path: string) => Promise<string>;
   readTimeline: (run: string) => Promise<Timeline>;
   readUsage: () => Promise<Usage>;
 }
 
-export function Shell({ runs, documents, error, busy, live, launch, onStart, onStop, onAnswer, onRefresh, readDocument, readTimeline, readUsage }: ShellProps) {
+export function Shell({ runs, documents, error, busy, live, launch, onStart, onStop, onAnswer, onNext, onRefresh, readDocument, readTimeline, readUsage }: ShellProps) {
   const [query, setQuery] = useState('');
   const [selectedId, setSelectedId] = useState('');
   const [page, setPage] = useState<'' | 'documents' | 'usage'>('');
@@ -152,7 +153,7 @@ export function Shell({ runs, documents, error, busy, live, launch, onStart, onS
         ) : selected ? (
           <RunFacts key={selected.id} run={selected} readTimeline={readTimeline} />
         ) : (
-          <StartRun launch={launch} onStart={onStart} onStop={onStop} onAnswer={onAnswer} />
+          <StartRun launch={launch} onStart={onStart} onStop={onStop} onAnswer={onAnswer} onNext={onNext} />
         )}
       </main>
     </div>
