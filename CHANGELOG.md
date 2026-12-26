@@ -7,6 +7,8 @@ All notable changes to this package are documented here. The format follows
 ## [Unreleased]
 
 ### Added
+- A web app for the UI server, in `ui/web`: it lists runs and shows each run's header. Build it with
+  `npm --prefix ui/web ci && npm --prefix ui/web run build`. Design tokens adapted from jarvis-agent. Needs Node 22.
 - The UI server serves runs, their events and the QA documents, read-only: `python3 ui/ui_server.py --project DIR`.
 - `ui/ui_server.py`: the local web UI server, for now with a health check only. It listens on 127.0.0.1 and refuses
   a request without the token printed at start-up, so the agent cannot call it. Owner check adapted from jarvis-agent.

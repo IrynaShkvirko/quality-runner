@@ -1,0 +1,131 @@
+import { useState } from 'react';
+import type { Run } from './api';
+
+const STATUS: Record<string, string> = { 'in-progress': 'In progress', closed: 'Closed' };
+
+const statusLabel = (status: string): string => STATUS[status] ?? (status || 'No status');
+
+interface ShellProps {
+  runs: Run[];
+  error: string;
+  busy: boolean;
+  onRefresh: () => void;
+}
+
+export function Shell({ runs, error, busy, onRefresh }: ShellProps) {
+  const [query, setQuery] = useState('');
+  const [selectedId, setSelectedId] = useState('');
+  const [collapsed, setCollapsed] = useState(false);
+  const shown = runs.filter((run) => run.id.toLowerCase().includes(query.trim().toLowerCase()));
+  const selected = runs.find((run) => run.id === selectedId);
+
+  return (
+    <div className="shell">
+      <aside className="sidebar" aria-label="Sidebar" data-collapsed={collapsed}>
+        <div className="brand">
+          <button
+            type="button"
+            className="icon-button"
+            aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+            aria-expanded={!collapsed}
+            onClick={() => setCollapsed(!collapsed)}
+          >
+            <Icon path={collapsed ? 'm6 7 5 5-5 5M13 7l5 5-5 5' : 'm11 7-5 5 5 5M18 7l-5 5 5 5'} />
+          </button>
+          {collapsed ? null : (
+            <>
+              <strong>Quality Runner</strong>
+              <span className="badge">LOCAL</span>
+            </>
+          )}
+        </div>
+        {collapsed ? null : (
+          <>
+            <label className="search">
+              <Icon path="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M4 16v3a1 1 0 0 0 1 1h3M17 13a4 4 0 1 1-8 0 4 4 0 0 1 8 0m-1 3 4 4" />
+              <input
+                aria-label="Search runs"
+                placeholder="Search runs..."
+                value={query}
+                onChange={(event) => setQuery(event.target.value)}
+              />
+            </label>
+            <ul className="runs" aria-label="Runs">
+              {shown.map((run) => (
+                <li key={run.id}>
+                  <button
+                    type="button"
+                    className="run"
+                    aria-current={run.id === selectedId}
+                    onClick={() => setSelectedId(run.id)}
+                  >
+                    <span>{run.id}</span>
+                    <span className="run-status" data-status={run.status}>
+                      ● {statusLabel(run.status)}
+                    </span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+            {shown.length === 0 ? (
+              <p className="note">{runs.length === 0 ? 'No runs yet.' : 'No run matches.'}</p>
+            ) : null}
+            {error ? (
+              <p role="alert" className="note error">
+                {error}
+              </p>
+            ) : null}
+            <button type="button" className="run" disabled={busy} onClick={onRefresh} style={{ marginTop: 'auto' }}>
+              {busy ? 'Refreshing…' : 'Refresh runs'}
+            </button>
+          </>
+        )}
+      </aside>
+      <main className="main">{selected ? <RunFacts run={selected} /> : <Welcome />}</main>
+    </div>
+  );
+}
+
+function Welcome() {
+  return (
+    <>
+      <h1>Your runs, in one place</h1>
+      <p className="lead">Select a run on the left. To start one, use the command line.</p>
+    </>
+  );
+}
+
+function RunFacts({ run }: { run: Run }) {
+  const facts: [string, string][] = [
+    ['Status', statusLabel(run.status)],
+    ['Date', run.date],
+    ['Modules', run.modules.join(', ')],
+    ['Platform', run.platform],
+    ['Environment', run.env],
+    ['Build', run.build],
+    ['Phases', run.phases.join(', ')],
+  ];
+  return (
+    <>
+      <h1>{run.id}</h1>
+      <dl className="card facts">
+        {facts
+          .filter(([, value]) => value)
+          .map(([label, value]) => (
+            <div key={label} style={{ display: 'contents' }}>
+              <dt>{label}</dt>
+              <dd>{value}</dd>
+            </div>
+          ))}
+      </dl>
+    </>
+  );
+}
+
+function Icon({ path }: { path: string }) {
+  return (
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d={path} />
+    </svg>
+  );
+}

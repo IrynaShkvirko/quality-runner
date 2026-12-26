@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The local web UI server. It listens on 127.0.0.1 only and prints a token that every request must carry.
+"""The local web UI server. It listens on 127.0.0.1 only and prints a token that every API request must carry.
 
 The token lives in this process's memory and on your terminal: it is not written to a file, put in a URL or passed to
 the agent. Do not redirect this output to a file the agent can read.
@@ -17,11 +17,13 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "skills" / "quality-runner" / "scripts" / "lib"))
 
 import _config
-from _access import refusal
+import _static
+from _access import host_refusal, refusal
 from _api import respond
 
 HOST = "127.0.0.1"
 DEFAULT_PORT = 8765
+WEB_ROOT = Path(__file__).resolve().parent / "web" / "dist"
 
 log = logging.getLogger(__name__)
 
@@ -29,10 +31,12 @@ log = logging.getLogger(__name__)
 class UiServer(ThreadingHTTPServer):
     daemon_threads = True
 
-    def __init__(self, port: int = DEFAULT_PORT, token: str = "", cfg: _config.Config | None = None) -> None:
+    def __init__(self, port: int = DEFAULT_PORT, token: str = "", cfg: _config.Config | None = None,
+                 web_root: Path = WEB_ROOT) -> None:
         super().__init__((HOST, port), Handler)
         self.token = token or secrets.token_urlsafe(32)
         self.cfg = cfg
+        self.web_root = web_root
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -40,6 +44,10 @@ class Handler(BaseHTTPRequestHandler):
     timeout = 30  # a client that sends half a request does not hold a thread for ever
 
     def _handle(self) -> None:
+        path = self.path.split("?", 1)[0]
+        if self.command in ("GET", "HEAD") and path != "/api" and not path.startswith("/api/"):
+            self._page()
+            return
         refused = refusal(self.command, self.headers, self.server.token, self.server.server_port)
         if refused:
             status, reason = refused
@@ -51,12 +59,27 @@ class Handler(BaseHTTPRequestHandler):
         else:
             self._answer(404, {"error": "not found"})
 
+    def _page(self) -> None:
+        refused = host_refusal(self.headers, self.server.server_port)
+        if refused:
+            self._answer(refused[0], {"error": refused[1]})
+            return
+        found = _static.find(self.server.web_root, self.path)
+        if found:
+            self._send(200, *found, {"Content-Security-Policy": _static.POLICY, "Referrer-Policy": "no-referrer"})
+        else:
+            self._answer(404, {"error": "not found"})
+
     do_GET = do_HEAD = do_POST = do_PUT = do_PATCH = do_DELETE = do_OPTIONS = _handle
 
     def _answer(self, status: int, value: dict) -> None:
-        body = json.dumps(value).encode()
+        self._send(status, json.dumps(value).encode(), "application/json", {})
+
+    def _send(self, status: int, body: bytes, kind: str, headers: dict[str, str]) -> None:
         self.send_response(status)
-        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Type", kind)
+        for name, value in headers.items():
+            self.send_header(name, value)
         self.send_header("Content-Length", str(len(body)))
         self.send_header("Cache-Control", "no-store")
         self.send_header("X-Content-Type-Options", "nosniff")
@@ -83,6 +106,9 @@ def main(argv: list[str] | None = None) -> int:
         parser.error(f"cannot listen on {HOST}:{args.port}: {error}")
     with server:
         print(f"quality-runner UI: http://{HOST}:{server.server_port}\nToken: {server.token}", flush=True)
+        if not (server.web_root / "index.html").is_file():
+            print("The web app is not built, so only the API answers. Build it: npm --prefix ui/web ci && "
+                  "npm --prefix ui/web run build", flush=True)
         try:
             server.serve_forever()
         except KeyboardInterrupt:

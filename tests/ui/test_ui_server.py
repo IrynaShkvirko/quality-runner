@@ -60,6 +60,50 @@ def test_a_change_from_another_origin_is_refused(server):
     assert request(server, "POST", Origin=f"http://127.0.0.1:{server.server_port}")[0] == 404
 
 
+@pytest.fixture
+def web(tmp_path):
+    root = tmp_path / "dist"
+    (root / "assets").mkdir(parents=True)
+    (root / "index.html").write_text("<title>app</title>")
+    (root / "assets" / "app.js").write_text("run()")
+    (root / "notes.txt").write_text("not a web file")
+    (tmp_path / "secret.js").write_text("outside the build")
+    instance = UiServer(port=0, token=TOKEN, web_root=root)
+    thread = threading.Thread(target=instance.serve_forever, daemon=True)
+    thread.start()
+    yield instance
+    instance.shutdown()
+    instance.server_close()
+
+
+def test_the_app_is_served_without_the_token(web):
+    assert request(web, path="/", token=None) == (200, b"<title>app</title>")
+    assert request(web, path="/assets/app.js?v=1", token=None) == (200, b"run()")
+
+
+@pytest.mark.parametrize("path", ["/../secret.js", "/%2e%2e/secret.js", "//etc/passwd", "/notes.txt", "/assets", "/x"])
+def test_only_files_of_the_build_are_served(web, path):
+    assert request(web, path=path, token=None)[0] == 404
+
+
+def test_the_app_is_not_served_under_another_host_name(web):
+    assert request(web, path="/", token=None, Host=f"attacker.example:{web.server_port}")[0] == 403
+
+
+def test_the_api_still_needs_the_token(web):
+    assert request(web, path="/api/runs", token=None)[0] == 401
+    assert request(web, path="/api", token=None)[0] == 401
+
+
+def test_the_page_may_load_only_its_own_files(web):
+    connection = http.client.HTTPConnection("127.0.0.1", web.server_port, timeout=10)
+    connection.request("GET", "/")
+    policy = connection.getresponse().headers["Content-Security-Policy"]
+    connection.close()
+
+    assert policy.startswith("default-src 'self';")
+
+
 def test_each_start_makes_a_new_token():
     with UiServer(port=0) as first, UiServer(port=0) as second:
         assert first.token != second.token and len(first.token) >= 32
