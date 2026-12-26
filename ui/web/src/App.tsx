@@ -7,7 +7,6 @@ interface Session {
   token: string;
   runs: Run[];
   documents: DocumentEntry[];
-  launch: Launch | null;
 }
 
 const reason = (error: unknown): string =>
@@ -23,6 +22,15 @@ export function App() {
   /** Only the newest load may change the page: a slow older one must not bring back old data. */
   const latest = useRef(0);
   const token = session?.token ?? '';
+  const [launch, setLaunch] = useState<Launch | null>(null);
+  /** The started run has its own order: its steps are read far more often than the rest. */
+  const latestLaunch = useRef(0);
+
+  const readLaunch = async (given: string) => {
+    const mine = ++latestLaunch.current;
+    const found = await fetchLaunch(given);
+    if (mine === latestLaunch.current) setLaunch(found);
+  };
 
   const expire = () => {
     latest.current += 1;
@@ -37,13 +45,9 @@ export function App() {
     if (!quiet) setBusy(true);
     setError('');
     try {
-      const [runs, documents, launch] = await Promise.all([
-        fetchRuns(given),
-        fetchDocuments(given),
-        fetchLaunch(given),
-      ]);
+      const [runs, documents] = await Promise.all([fetchRuns(given), fetchDocuments(given), readLaunch(given)]);
       if (mine !== latest.current) return;
-      setSession({ token: given, runs, documents, launch });
+      setSession({ token: given, runs, documents });
       setDraft('');
     } catch (failure) {
       if (mine !== latest.current) return;
@@ -62,6 +66,8 @@ export function App() {
         void load(token, true);
       },
       onChange: () => void load(token, true),
+      // A failure here is left to the feed, which notices a lost server or a new token itself.
+      onLaunch: () => void readLaunch(token).catch(() => {}),
       onLost: () => setLive(false),
       onRefused: expire,
     });
@@ -76,7 +82,7 @@ export function App() {
         error={error}
         busy={busy}
         live={live}
-        launch={session.launch}
+        launch={launch}
         onStart={async (args) => {
           await startRun(session.token, args);
           await load(session.token, true);

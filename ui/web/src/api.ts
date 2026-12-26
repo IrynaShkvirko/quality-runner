@@ -43,7 +43,22 @@ export interface Usage {
   runs: RunUsage[];
 }
 
+export interface Step {
+  id: string;
+  /** The id of the subagent call this one belongs to, or ''. */
+  parent: string;
+  name: string;
+  detail: string;
+  state: 'running' | 'done' | 'failed' | 'interrupted';
+  /** Seconds since 1970. */
+  started: number;
+  ended: number | null;
+}
+
 export interface Launch {
+  steps?: Step[];
+  /** Earlier steps the server no longer keeps. */
+  hidden?: number;
   id: string;
   command: string;
   state: 'running' | 'finished' | 'failed' | 'stopped' | 'rate_limited';

@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import type { Launch } from './api';
 import { Markdown } from './components/Markdown';
+import { RunSteps } from './RunSteps';
 
 const STATE: Record<Launch['state'], string> = {
   running: 'Running…',
@@ -68,6 +69,7 @@ export function StartRun({ launch, onStart, onStop }: StartRunProps) {
             {STATE[launch.state]}
           </p>
           <code>{launch.command}</code>
+          <RunSteps key={launch.id} steps={launch.steps ?? []} hidden={launch.hidden ?? 0} running={running} />
           {running ? (
             <button type="button" className="secondary" disabled={sending} onClick={() => void act(onStop)}>
               Stop

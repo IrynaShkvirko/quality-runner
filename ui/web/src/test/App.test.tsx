@@ -163,6 +163,32 @@ describe('App', () => {
     ]);
   });
 
+  it('shows the steps as they happen, reading only the started run', async () => {
+    let feed!: ReadableStreamDefaultController<Uint8Array>;
+    const asked: string[] = [];
+    const step = { id: 'a', parent: '', name: 'Agent', detail: 'code-mapper', state: 'running', started: 1, ended: null };
+    const child = { ...step, id: 'b', parent: 'a', name: 'Read', detail: 'notes.md', state: 'done', ended: 3 };
+    let steps: object[] = [step];
+    vi.stubGlobal('fetch', vi.fn(async (target: string) => {
+      if (target === '/api/stream') return new Response(new ReadableStream({ start: (c) => void (feed = c) }));
+      asked.push(target);
+      const launch = { id: 'x', command: 'run', state: 'running', message: '', resume: '', steps, hidden: 0 };
+      return new Response(JSON.stringify({ runs: [], documents: [], launch }));
+    }));
+    open('secret');
+    expect(await screen.findByText('1 step')).toBeTruthy();
+    await screen.findByText('● Live');
+
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    asked.length = 0;
+    steps = [step, child];
+    feed.enqueue(new TextEncoder().encode('event: change\ndata: {"runs": [], "documents": false, "launch": true}\n\n'));
+
+    expect(await screen.findByText('2 steps')).toBeTruthy();
+    expect(screen.getByRole('list', { name: 'Used by code-mapper' }).textContent).toContain('notes.md');
+    expect(asked).toEqual(['/api/launch']);
+  });
+
   it('says when there are no runs', async () => {
     vi.stubGlobal('fetch', answer(200, { runs: [] }));
     open('secret');
