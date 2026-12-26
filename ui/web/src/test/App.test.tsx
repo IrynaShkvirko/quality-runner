@@ -1,0 +1,53 @@
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { App } from '../App';
+
+const run = (id: string, status: string) => ({
+  id, status, modified: '', has_events: false, date: '2026-08-06', platform: 'web', env: 'dev', build: '',
+  modules: ['orders'], phases: ['P1', 'P2'],
+});
+
+const answer = (status: number, body: unknown) =>
+  vi.fn(async () => new Response(JSON.stringify(body), { status }));
+
+const open = (token: string) => {
+  render(<App />);
+  fireEvent.change(screen.getByLabelText('Token'), { target: { value: token } });
+  fireEvent.click(screen.getByRole('button', { name: 'Open' }));
+};
+
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
+
+describe('App', () => {
+  it('stays on the token screen when the token is refused', async () => {
+    vi.stubGlobal('fetch', answer(401, {}));
+    open('wrong');
+    expect((await screen.findByRole('alert')).textContent).toBe('That token was not accepted.');
+    expect(screen.queryByLabelText('Sidebar')).toBeNull();
+  });
+
+  it('sends the token, lists runs, filters them and shows one', async () => {
+    const fetch = answer(200, { runs: [run('2026-08-06-orders-web', 'closed'), run('2026-08-05-payments-web', 'in-progress')] });
+    vi.stubGlobal('fetch', fetch);
+    open(' secret ');
+
+    await screen.findByText('2026-08-06-orders-web');
+    expect(fetch).toHaveBeenCalledWith('/api/runs', { headers: { Authorization: 'Bearer secret' } });
+
+    fireEvent.change(screen.getByLabelText('Search runs'), { target: { value: 'payments' } });
+    expect(screen.queryByText('2026-08-06-orders-web')).toBeNull();
+
+    fireEvent.click(screen.getByText('2026-08-05-payments-web'));
+    expect(screen.getByRole('heading').textContent).toBe('2026-08-05-payments-web');
+    expect(screen.getByText('P1, P2')).toBeTruthy();
+  });
+
+  it('says when there are no runs', async () => {
+    vi.stubGlobal('fetch', answer(200, { runs: [] }));
+    open('secret');
+    expect(await screen.findByText('No runs yet.')).toBeTruthy();
+  });
+});

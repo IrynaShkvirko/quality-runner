@@ -18,3 +18,7 @@ Claude outputs/
 
 # Eval reports (evals/README.md): one folder per run
 evals/results/
+
+# the web UI: installed packages and the build (ui/web)
+ui/web/node_modules/
+ui/web/dist/
