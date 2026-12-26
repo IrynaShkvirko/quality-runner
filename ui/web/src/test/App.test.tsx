@@ -189,6 +189,29 @@ describe('App', () => {
     expect(asked).toEqual(['/api/launch']);
   });
 
+  it('answers the question a run waits on', async () => {
+    const question = { question: 'Is the scope right?', options: ['Yes', 'No, change it'] };
+    let launch: object = { id: 'a', command: 'run', state: 'finished', message: 'The report', resume: 'claude', question };
+    const posted: string[] = [];
+    vi.stubGlobal('fetch', vi.fn(async (target: string, options?: RequestInit) => {
+      if (target === '/api/stream') return new Response(new ReadableStream());
+      if (options?.method === 'POST') {
+        posted.push(`${target} ${options.body as string}`);
+        launch = { ...launch, state: 'running', question: null };
+        return new Response('{}', { status: 202 });
+      }
+      return new Response(JSON.stringify({ runs: [], documents: [], launch }));
+    }));
+    open('secret');
+    expect(await screen.findByText('Waiting for your answer')).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: 'No, change it' }));
+
+    expect(await screen.findByText('Running…')).toBeTruthy();
+    expect(screen.queryByRole('article', { name: 'Question' })).toBeNull();
+    expect(posted).toEqual(['/api/launch/answer {"id":"a","answer":"No, change it"}']);
+  });
+
   it('says when there are no runs', async () => {
     vi.stubGlobal('fetch', answer(200, { runs: [] }));
     open('secret');

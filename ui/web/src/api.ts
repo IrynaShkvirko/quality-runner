@@ -55,7 +55,14 @@ export interface Step {
   ended: number | null;
 }
 
+export interface Question {
+  question: string;
+  options: string[];
+}
+
 export interface Launch {
+  /** Asked by the run and not answered yet. */
+  question?: Question | null;
   steps?: Step[];
   /** Earlier steps the server no longer keeps. */
   hidden?: number;
@@ -108,6 +115,9 @@ async function post(token: string, target: string, body: unknown): Promise<void>
 }
 
 export const startRun = (token: string, args: string): Promise<void> => post(token, '/api/launch', { arguments: args });
+
+export const answerRun = (token: string, id: string, answer: string): Promise<void> =>
+  post(token, '/api/launch/answer', { id, answer });
 
 export const stopRun = (token: string): Promise<void> => post(token, '/api/launch/stop', {});
 

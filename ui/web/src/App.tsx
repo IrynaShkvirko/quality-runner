@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
-import { fetchContent, fetchDocuments, fetchRuns, fetchTimeline, fetchUsage, WrongToken, fetchLaunch, startRun, stopRun, type DocumentEntry, type Launch, type Run } from './api';
+import { fetchContent, fetchDocuments, fetchRuns, fetchTimeline, fetchUsage, WrongToken, fetchLaunch, startRun, stopRun, answerRun, type DocumentEntry, type Launch, type Run } from './api';
 import { Shell } from './Shell';
 import { followChanges } from './stream';
 
@@ -85,6 +85,10 @@ export function App() {
         launch={launch}
         onStart={async (args) => {
           await startRun(session.token, args);
+          await load(session.token, true);
+        }}
+        onAnswer={async (id, answer) => {
+          await answerRun(session.token, id, answer);
           await load(session.token, true);
         }}
         onStop={async () => {

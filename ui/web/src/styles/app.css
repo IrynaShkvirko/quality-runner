@@ -115,3 +115,8 @@ table { width: 100%; border-collapse: collapse; font-size: 13px; }
 .step-detail { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--color-text-muted); }
 .step-time { font-family: var(--font-mono); font-size: 12px; color: var(--color-text-muted); }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.launch-state[data-state='waiting'] { color: var(--color-accent); }
+.question { align-self: stretch; display: flex; flex-direction: column; gap: 10px; padding: 16px; border: 1px solid var(--color-accent); border-radius: var(--radius-card); }
+.question h2 { margin: 0; font-size: 15px; }
+.question-options { display: flex; flex-wrap: wrap; gap: 8px; }
+.question-options button { height: auto; min-height: 36px; padding-block: 6px; text-align: left; }

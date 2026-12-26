@@ -7,6 +7,7 @@ All notable changes to this package are documented here. The format follows
 ## [Unreleased]
 
 ### Added
+- The web app shows the question a run waits on; your answer resumes the session.
 - A run started from the web app asks its gate question with the tool `ask_owner`, so the question and its answers are
   recorded as a gate in the run's event file.
 - While a run started from the web app goes on, the page lists its tool calls, a subagent's under it, with their state
