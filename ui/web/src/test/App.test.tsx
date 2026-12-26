@@ -11,7 +11,9 @@ const answer = (status: number, body: Record<string, unknown>) =>
   vi.fn(async (target: string) => {
     const value = target.startsWith('/api/documents/content')
       ? { document: { content: target.endsWith('.json') ? '{"cases":[1]}' : '# Promo codes' } }
-      : target === '/api/documents'
+      : target.startsWith('/api/runs/')
+        ? { run: { timeline: { waiting: true, phases: [{ id: 'P1', name: 'Explore', state: 'waiting' }] } } }
+        : target === '/api/documents'
         ? { documents: body.documents ?? [] }
         : body;
     return new Response(JSON.stringify(value), { status });
@@ -49,7 +51,8 @@ describe('App', () => {
 
     fireEvent.click(screen.getByText('2026-08-05-payments-web'));
     expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('2026-08-05-payments-web');
-    expect(screen.getByText('P1, P2')).toBeTruthy();
+    expect(await screen.findByText('Waiting for you · Explore 1/1')).toBeTruthy();
+    expect(screen.getByRole('list', { name: 'Phases' }).textContent).toBe('Explorewaiting for you');
   });
 
   it('opens documents by kind, newest first', async () => {

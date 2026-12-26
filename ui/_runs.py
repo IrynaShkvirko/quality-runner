@@ -10,6 +10,7 @@ from pathlib import Path
 import _config
 import _events
 import _journal
+import _phases
 
 MAX_BYTES = 2 * 1024 * 1024
 HEADER_TEXT = ("date", "status", "platform", "env", "build")
@@ -64,7 +65,13 @@ def list_runs(cfg: _config.Config) -> list[dict]:
 
 def get_run(cfg: _config.Config, run: str) -> dict | None:
     journal = _journals(cfg).get(run)
-    return None if journal is None else {**_summary(run, journal), "journal": _read(journal)}
+    if journal is None:
+        return None
+    summary, text = _summary(run, journal), _read(journal)
+    path = _events_file(journal)
+    events = _events.read_events(str(path)) if path.is_file() else []
+    return {**summary, "journal": text,
+            "timeline": _phases.timeline(text, events, summary["status"], summary["phases"])}
 
 
 def get_events(cfg: _config.Config, run: str) -> list[dict] | None:

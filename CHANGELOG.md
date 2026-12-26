@@ -7,6 +7,7 @@ All notable changes to this package are documented here. The format follows
 ## [Unreleased]
 
 ### Added
+- The web app shows where each of a run's six phases stands, and when a gate is waiting for your answer.
 - The web app has a Documents screen with tabs for context files, feature notes, test cases and reports. Tabs adapted
   from jarvis-agent.
 - The web app opens feature notes and renders their Markdown. Raw HTML stays text, images are not loaded and only web
