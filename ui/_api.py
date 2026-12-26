@@ -1,6 +1,6 @@
 """The read-only API: a request target -> (status, JSON value).
 
-GET /api/runs · /api/runs/{id} · /api/runs/{id}/events · /api/documents · /api/documents/content?path=…
+GET /api/usage · /api/runs · /api/runs/{id} · /api/runs/{id}/events · /api/documents · /api/documents/content?path=…
 """
 from __future__ import annotations
 
@@ -21,6 +21,8 @@ def respond(cfg: _config.Config, target: str) -> tuple[int, dict]:
     parts = [unquote(part) for part in url.path.split("/")[1:]]
     try:
         match parts:
+            case ["api", "usage"]:
+                return 200, _runs.usage(cfg)
             case ["api", "runs"]:
                 return 200, {"runs": _runs.list_runs(cfg)}
             case ["api", "runs", run]:

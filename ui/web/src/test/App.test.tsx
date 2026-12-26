@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { App } from '../App';
 
@@ -11,7 +11,9 @@ const answer = (status: number, body: Record<string, unknown>) =>
   vi.fn(async (target: string) => {
     const value = target.startsWith('/api/documents/content')
       ? { document: { content: target.endsWith('.json') ? '{"cases":[1]}' : '# Promo codes' } }
-      : target.startsWith('/api/runs/')
+      : target === '/api/usage'
+        ? body.usage
+        : target.startsWith('/api/runs/')
         ? { run: { timeline: { waiting: true, phases: [{ id: 'P1', name: 'Explore', state: 'waiting' }] } } }
         : target === '/api/documents'
         ? { documents: body.documents ?? [] }
@@ -78,6 +80,27 @@ describe('App', () => {
 
     fireEvent.click(screen.getByRole('tab', { name: /Reports/ }));
     expect(screen.getByText('No reports yet.')).toBeTruthy();
+  });
+
+  it('shows tokens per run and phase, and opens a run from the table', async () => {
+    const row = { counts: ['1.2k', '340', '15k', '2.00M'], unsplit: '', total: '2.02M', cost: '' };
+    vi.stubGlobal('fetch', answer(200, {
+      runs: [run('2026-08-06-orders-web', 'closed')],
+      usage: {
+        columns: ['input', 'output', 'cache write', 'cache read'],
+        priced: false,
+        runs: [{ id: '2026-08-06-orders-web', status: 'closed', note: '', usage: row, phases: [{ phase: 'P1', ...row }] }],
+      },
+    }));
+    open('secret');
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Token usage' }));
+    const table = await screen.findByRole('table');
+    expect(table.textContent).toContain('P11.2k34015k2.00M2.02M');
+    expect(table.textContent).not.toContain('cost');
+
+    fireEvent.click(within(table).getByRole('button', { name: '2026-08-06-orders-web' }));
+    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('2026-08-06-orders-web');
   });
 
   it('says when there are no runs', async () => {

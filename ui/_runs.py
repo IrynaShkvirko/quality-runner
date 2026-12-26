@@ -11,6 +11,7 @@ import _config
 import _events
 import _journal
 import _phases
+import _usage_view
 
 MAX_BYTES = 2 * 1024 * 1024
 HEADER_TEXT = ("date", "status", "platform", "env", "build")
@@ -61,6 +62,11 @@ def _summary(run: str, journal: Path) -> dict:
 def list_runs(cfg: _config.Config) -> list[dict]:
     """Newest first: a run file is named `{date}-{module}-{platform}.md`."""
     return [_summary(run, path) for run, path in sorted(_journals(cfg).items(), reverse=True)]
+
+
+def usage(cfg: _config.Config) -> dict:
+    return _usage_view.table(cfg, [(_summary(run, path), path, _events_file(path))
+                                   for run, path in sorted(_journals(cfg).items(), reverse=True)])
 
 
 def get_run(cfg: _config.Config, run: str) -> dict | None:

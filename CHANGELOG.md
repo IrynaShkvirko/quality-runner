@@ -7,6 +7,8 @@ All notable changes to this package are documented here. The format follows
 ## [Unreleased]
 
 ### Added
+- The web app has a Token usage table: tokens per run and phase, with cost when prices are configured. The numbers
+  are those of `run-events.py usage`.
 - The web app shows where each of a run's six phases stands, and when a gate is waiting for your answer.
 - The web app has a Documents screen with tabs for context files, feature notes, test cases and reports. Tabs adapted
   from jarvis-agent.
