@@ -3,13 +3,18 @@
 The arguments are the CLI's, checked by the skill's own ``run/run-args.py``. The browser chooses nothing else: what the
 run may do comes from your agent settings, plus what you named when you started the server (``--allow-tool``). One run
 at a time, because the phases share the run's files.
+
+While it runs, each tool call is kept as a step: its name and a short label, never its full input or its result, which
+may hold secrets.
 """
 from __future__ import annotations
 
 import importlib.util
 import os
+import re
 import shlex
 import threading
+import time
 import uuid
 from collections.abc import Callable
 from pathlib import Path
@@ -22,6 +27,9 @@ from _cli_runner import ClaudeRun, child_env
 PLUGIN = Path(__file__).resolve().parents[1]
 SKILL = "/quality-runner:quality-runner"
 MAX_ARGUMENTS = 500
+MAX_STEPS = 200
+MAX_DETAIL = 80
+PROGRAM = re.compile(r"[A-Za-z][\w./-]*")
 
 _spec = importlib.util.spec_from_file_location(
     "run_args", PLUGIN / "skills" / "quality-runner" / "scripts" / "run" / "run-args.py")
@@ -42,6 +50,23 @@ def problem(cfg: _config.Config, arguments: str) -> str:
     return "; ".join(problems)
 
 
+def detail(name: str, given: dict) -> str:
+    """A short label for a tool call: what a person wrote about it, or what it works on."""
+    text = ""
+    if name == "Bash":
+        words = str(given.get("command") or "").split()
+        # Only the program's name: the rest of a command line may hold a token, as may `NAME=value` before it.
+        text = given.get("description") or (words[0] if words and PROGRAM.fullmatch(words[0]) else "")
+    elif given.get("file_path"):
+        text = Path(str(given["file_path"])).name
+    elif name in ("Agent", "Task"):
+        text = ": ".join(str(given[key]) for key in ("subagent_type", "description") if given.get(key))
+    elif name == "Skill":
+        text = given.get("skill")
+    text = " ".join(str(text or "").split())
+    return text if len(text) <= MAX_DETAIL else text[:MAX_DETAIL - 1] + "…"
+
+
 class Launcher:
     def __init__(self, cfg: _config.Config, publish: Callable[[dict], None]) -> None:
         self.cfg = cfg
@@ -55,7 +80,9 @@ class Launcher:
 
     def state(self) -> dict | None:
         with self._lock:
-            return None if self._state is None else dict(self._state)
+            if self._state is None:
+                return None
+            return {**self._state, "steps": [dict(step) for step in self._state["steps"]]}
 
     def start(self, arguments: str) -> tuple[int, dict]:
         arguments = arguments.strip()
@@ -68,7 +95,8 @@ class Launcher:
                 return 409, {"error": "a run is already going: stop it or wait for it to end"}
             resume = shlex.join(["claude", "--resume", session, "--plugin-dir", str(PLUGIN)])
             state = self._state = {"id": session, "command": f"{SKILL} {arguments}", "state": "running",
-                                   "message": "", "resume": f"cd {shlex.quote(str(self.cfg.root))} && {resume}"}
+                                   "message": "", "steps": [], "hidden": 0,
+                                   "resume": f"cd {shlex.quote(str(self.cfg.root))} && {resume}"}
         spec = RunSpec(plugin_dir=str(PLUGIN), session_id=session, allowed_tools=self.allowed_tools)
         run = ClaudeRun(spec, state["command"], str(self.cfg.root), lambda item: self._hear(state, item),
                         command=self.command, env=child_env(os.environ, self.pass_env))
@@ -85,6 +113,7 @@ class Launcher:
 
     def _hear(self, state: dict, item: dict) -> None:
         if item["type"] != "outcome":
+            self._step(state, item)
             return
         ended = item["outcome"]
         if ended == "result":
@@ -93,6 +122,26 @@ class Launcher:
             ended = "failed"
         with self._lock:
             state.update(state=ended, message=item.get("message") or item.get("subtype") or "")
+            for step in state["steps"]:
+                if step["state"] == "running":
+                    step.update(state="interrupted", ended=time.time())
+        self._changed()
+
+    def _step(self, state: dict, item: dict) -> None:
+        kind, payload = item.get("kind"), item.get("payload") or {}
+        with self._lock:
+            if kind == "tool_use":
+                state["steps"].append({"id": payload["tool_use_id"], "parent": item.get("parent_tool_use_id") or "",
+                                       "name": payload["name"], "detail": detail(payload["name"], payload["input"]),
+                                       "state": "running", "started": time.time(), "ended": None})
+                if len(state["steps"]) > MAX_STEPS:
+                    del state["steps"][0]
+                    state["hidden"] += 1
+            else:
+                step = next((step for step in state["steps"] if step["id"] == payload.get("tool_use_id")), None)
+                if kind != "tool_result" or step is None:
+                    return
+                step.update(state="failed" if payload["is_error"] else "done", ended=time.time())
         self._changed()
 
     def _changed(self) -> None:

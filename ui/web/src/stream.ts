@@ -5,6 +5,8 @@ export interface FeedHandlers {
   /** Connected, also after a break: what changed meanwhile was not reported. */
   onLive: () => void;
   onChange: () => void;
+  /** Only the started run moved on: no file changed. */
+  onLaunch: () => void;
   onLost: () => void;
   /** The token is no longer accepted: the server was started again. The feed stops. */
   onRefused: () => void;
@@ -14,6 +16,12 @@ const FIRST_RETRY = 1_000;
 const LAST_RETRY = 10_000;
 /** The server writes every 15 seconds, so a longer silence means the connection is dead. */
 const SILENCE = 40_000;
+
+function onlyLaunch(message: string): boolean {
+  const data = message.split('\ndata: ')[1] ?? '{}';
+  const change = JSON.parse(data) as { launch?: boolean; documents?: boolean; runs?: string[] };
+  return change.launch === true && !change.documents && !change.runs?.length;
+}
 
 /** Follows the feed until the returned function is called. */
 export function followChanges(token: string, handlers: FeedHandlers): () => void {
@@ -30,7 +38,10 @@ export function followChanges(token: string, handlers: FeedHandlers): () => void
       heard();
       const messages = (text + decoder.decode(value, { stream: true })).split('\n\n');
       text = messages.pop()!;
-      if (messages.some((message) => message.startsWith('event: change'))) handlers.onChange();
+      const changes = messages.filter((message) => message.startsWith('event: change'));
+      if (!changes.length) continue;
+      if (changes.every(onlyLaunch)) handlers.onLaunch();
+      else handlers.onChange();
     }
   };
 

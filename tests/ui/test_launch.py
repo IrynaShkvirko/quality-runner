@@ -16,6 +16,22 @@ TOKEN = "test-token"
 FAKE = textwrap.dedent('''
     import json, sys, time
     prompt = json.loads(sys.stdin.readline())["message"]["content"][0]["text"]
+    def block(kind, **fields):
+        role = "assistant" if kind == "tool_use" else "user"
+        parent = fields.pop("parent", None)
+        print(json.dumps({"type": role, "parent_tool_use_id": parent,
+                          "message": {"content": [{"type": kind, **fields}]}}), flush=True)
+
+    if "steps" in prompt:
+        block("tool_use", id="a", name="Agent", input={"subagent_type": "code-mapper", "description": "Map  the\\nAPI"})
+        block("tool_use", id="b", name="Bash", input={"command": "TOKEN=hunter2 curl https://x"}, parent="a")
+        block("tool_result", tool_use_id="b", content="hunter2", is_error=True, parent="a")
+        block("tool_use", id="c", name="Read", input={"file_path": "/secret/place/notes.md"}, parent="a")
+        block("tool_result", tool_use_id="c", content="hunter2")
+        block("tool_use", id="d", name="Bash", input={"command": "git log --token hunter2"})
+    if "many" in prompt:
+        for number in range(205):
+            block("tool_use", id=str(number), name="Glob", input={})
     if "hang" in prompt:
         time.sleep(60)
     print(json.dumps({"type": "result", "subtype": "success", "result": prompt + " | " + " ".join(sys.argv[1:])}),
@@ -98,6 +114,28 @@ def test_one_run_at_a_time_and_stop(server):
     assert ended(server)["state"] == "stopped"
     assert start(server, "Promo codes")[0] == 202
     assert ended(server)["state"] == "finished"
+
+
+def test_steps_say_what_ran_without_inputs_or_results(server):
+    start(server, "steps")
+
+    state = ended(server)
+
+    assert [(step["name"], step["detail"], step["state"], step["parent"]) for step in state["steps"]] == [
+        ("Agent", "code-mapper: Map the API", "interrupted", ""),
+        ("Bash", "", "failed", "a"),
+        ("Read", "notes.md", "done", "a"),
+        ("Bash", "git", "interrupted", ""),
+    ]
+    assert "hunter2" not in json.dumps(state) and all(step["ended"] >= step["started"] for step in state["steps"])
+
+
+def test_only_the_latest_steps_are_kept(server):
+    start(server, "many")
+
+    state = ended(server)
+
+    assert len(state["steps"]) == 200 and state["hidden"] == 5 and state["steps"][0]["id"] == "5"
 
 
 def test_nothing_starts_without_the_token(server):
