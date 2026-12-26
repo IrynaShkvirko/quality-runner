@@ -13,13 +13,14 @@ interface ShellProps {
   documents: DocumentEntry[];
   error: string;
   busy: boolean;
+  live: boolean;
   onRefresh: () => void;
   readDocument: (path: string) => Promise<string>;
   readTimeline: (run: string) => Promise<Timeline>;
   readUsage: () => Promise<Usage>;
 }
 
-export function Shell({ runs, documents, error, busy, onRefresh, readDocument, readTimeline, readUsage }: ShellProps) {
+export function Shell({ runs, documents, error, busy, live, onRefresh, readDocument, readTimeline, readUsage }: ShellProps) {
   const [query, setQuery] = useState('');
   const [selectedId, setSelectedId] = useState('');
   const [page, setPage] = useState<'' | 'documents' | 'usage'>('');
@@ -111,7 +112,10 @@ export function Shell({ runs, documents, error, busy, onRefresh, readDocument, r
                 {error}
               </p>
             ) : null}
-            <button type="button" className="run" disabled={busy} onClick={onRefresh} style={{ marginTop: 'auto' }}>
+            <p className="live" data-live={live} role="status">
+              ● {live ? 'Live' : 'Reconnecting…'}
+            </p>
+            <button type="button" className="run" disabled={busy} onClick={onRefresh}>
               {busy ? 'Refreshing…' : 'Refresh'}
             </button>
           </>
