@@ -60,7 +60,15 @@ export interface Question {
   options: string[];
 }
 
+export interface PermissionRequest {
+  id: string;
+  tool: string;
+  input: Record<string, unknown>;
+}
+
 export interface Launch {
+  /** Tool calls that wait for you to allow or deny them. */
+  permissions?: PermissionRequest[];
   /** Asked by the run and not answered yet. */
   question?: Question | null;
   steps?: Step[];
@@ -120,6 +128,9 @@ export const answerRun = (token: string, id: string, answer: string): Promise<vo
   post(token, '/api/launch/answer', { id, answer });
 
 export const nextPhase = (token: string, id: string): Promise<void> => post(token, '/api/launch/next', { id });
+
+export const decidePermission = (token: string, id: string, request: string, allow: boolean): Promise<void> =>
+  post(token, '/api/launch/permission', { id, request, allow });
 
 export const stopRun = (token: string): Promise<void> => post(token, '/api/launch/stop', {});
 

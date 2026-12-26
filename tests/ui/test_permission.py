@@ -41,7 +41,6 @@ def server(project, tmp_path):
     fake.write_text(FAKE, encoding="utf-8")
     instance = UiServer(port=0, token=TOKEN, cfg=_config.load(start=project()))
     instance.launcher.command = (sys.executable, str(fake))
-    instance.launcher.ask_permission = True
     thread = threading.Thread(target=instance.serve_forever, daemon=True)
     thread.start()
     yield instance

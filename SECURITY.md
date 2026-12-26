@@ -71,14 +71,14 @@ and sends only the names of what changed.
 
 It can start a run (`/api/launch`) and answer the question that run asked (`/api/launch/answer`), which resumes the
 session, and start the next phase of that run (`/api/launch/next`), with the same arguments. Only the arguments of the run command and the text of the answer come from the page, one run at a time, and
-permission checks are never skipped. Such a run may do what your agent settings allow, plus the tools you name with
+permission checks are never skipped. Such a run may, without asking, do what your agent settings allow, plus the tools you name with
 `--allow-tool` and `ask_owner`, which only records a question; `--pass-env` hands it an environment variable. An answer
 closes a gate, so keep the token away from the agent. Of its tool calls the page gets the name and a short label, not the
 input or the result. Apart from that the server only reads: run journals, their event files (which hold host names and
 message excerpts, see above), and the `.md` and `.json` files in the context, feature-note, test-case and report folders.
 This is not a sandbox: do not redirect the server's output to a file the agent can read.
 
-Permission requests (switched off until the page shows them): a run asks at `/api/permission` with a ticket made for that
+Anything else is a permission request: the run asks at `/api/permission` with a ticket made for that
 run. The agent may be able to read the ticket from the process list; with it a caller can only ask, never answer, since
 answering takes the token, and an answer goes only to whoever asked. The page gets the whole input of a request, so
 that nothing is approved unseen; an input over 64 KiB is denied, as is a request nobody answers within 30 minutes.

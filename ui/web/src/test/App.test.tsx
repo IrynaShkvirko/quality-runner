@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { cleanup, fireEvent, waitFor, render, screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { App } from '../App';
 
@@ -234,6 +234,37 @@ describe('App', () => {
     expect(await screen.findByText('Running…')).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Start next phase' })).toBeNull();
     expect(posted).toEqual(['/api/launch/next {"id":"a"}', '/api/launch/next {"id":"a"}']);
+  });
+
+  it('shows what a run wants to do, and sends allow or deny', async () => {
+    const asked = (id: string, command: string) => ({ id, tool: 'Bash', input: { command, description: 'Tidy up' } });
+    let permissions = [asked('p1', 'rm -rf build\u202e'), asked('p2', 'git push')];
+    const posted: string[] = [];
+    vi.stubGlobal('fetch', vi.fn(async (target: string, options?: RequestInit) => {
+      if (target === '/api/stream') return new Response(new ReadableStream());
+      if (options?.method === 'POST') {
+        posted.push(`${target} ${options.body as string}`);
+        permissions = permissions.slice(1);
+        return new Response('{}');
+      }
+      const launch = { id: 'a', command: 'run', state: 'running', message: '', resume: '', permissions };
+      return new Response(JSON.stringify({ runs: [], documents: [], launch }));
+    }));
+    open('secret');
+    expect(await screen.findByText('Waiting for your permission')).toBeTruthy();
+    expect(screen.getByText('rm -rf build\\u202e')).toBeTruthy();
+    expect(screen.getByRole('button', { name: /New run/ }).textContent).toContain('Waiting for you');
+
+    fireEvent.click(screen.getAllByRole('button', { name: 'Allow once' })[0]);
+    await waitFor(() => expect(screen.getAllByRole('button', { name: 'Deny' })).toHaveLength(1));
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Deny' })).toHaveProperty('disabled', false));
+    fireEvent.click(screen.getByRole('button', { name: 'Deny' }));
+
+    expect(await screen.findByText('Running…')).toBeTruthy();
+    expect(posted).toEqual([
+      '/api/launch/permission {"id":"a","request":"p1","allow":true}',
+      '/api/launch/permission {"id":"a","request":"p2","allow":false}',
+    ]);
   });
 
   it('says when there are no runs', async () => {

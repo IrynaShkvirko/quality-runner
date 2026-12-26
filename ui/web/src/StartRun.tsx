@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import type { Launch } from './api';
 import { Markdown } from './components/Markdown';
+import { PermissionCard } from './PermissionCard';
 import { QuestionCard } from './QuestionCard';
 import { RunSteps } from './RunSteps';
 
@@ -18,14 +19,16 @@ interface StartRunProps {
   onStop: () => Promise<void>;
   onAnswer: (id: string, answer: string) => Promise<void>;
   onNext: (id: string) => Promise<void>;
+  onDecide: (id: string, request: string, allow: boolean) => Promise<void>;
 }
 
-export function StartRun({ launch, onStart, onStop, onAnswer, onNext }: StartRunProps) {
+export function StartRun({ launch, onStart, onStop, onAnswer, onNext, onDecide }: StartRunProps) {
   const [draft, setDraft] = useState('');
   const [error, setError] = useState('');
   const [sending, setSending] = useState(false);
   const running = launch?.state === 'running';
   const question = running ? null : launch?.question;
+  const permissions = running ? (launch?.permissions ?? []) : [];
 
   const act = async (action: () => Promise<void>) => {
     setSending(true);
@@ -69,11 +72,19 @@ export function StartRun({ launch, onStart, onStop, onAnswer, onNext }: StartRun
       ) : null}
       {launch ? (
         <section className="card launch" aria-label="Last started run">
-          <p className="launch-state" data-state={question ? 'waiting' : launch.state}>
-            {question ? 'Waiting for your answer' : STATE[launch.state]}
+          <p className="launch-state" data-state={question || permissions.length ? 'waiting' : launch.state}>
+            {question ? 'Waiting for your answer' : permissions.length ? 'Waiting for your permission' : STATE[launch.state]}
           </p>
           <code>{launch.command}</code>
           <RunSteps key={launch.id} steps={launch.steps ?? []} hidden={launch.hidden ?? 0} running={running} />
+          {permissions.map((request) => (
+            <PermissionCard
+              key={request.id}
+              request={request}
+              disabled={sending}
+              onDecide={(allow) => void act(() => onDecide(launch.id, request.id, allow))}
+            />
+          ))}
           {running ? (
             <button type="button" className="secondary" disabled={sending} onClick={() => void act(onStop)}>
               Stop
