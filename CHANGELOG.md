@@ -7,6 +7,8 @@ All notable changes to this package are documented here. The format follows
 ## [Unreleased]
 
 ### Added
+- `adapters/claude-code/_cli_args.py`: builds the arguments of a headless `claude` run (new or resumed session,
+  limits, tool allowlist), the first piece of the web UI. Adapted from jarvis-agent (`THIRD_PARTY_NOTICES.md`).
 - **Phase 1 Step 0 — Gather context.** Before mapping the code, the run probes the Jira and GitHub connections, reads
   the ticket (configured fields, every page of comments), its parent, epic, subtasks, issue links, remote links and pull
   requests into one context file (`context.file`), each item with a source, a last-update time and a read status
