@@ -158,6 +158,10 @@ def old_python_answer(session_id: str | None) -> int:
     return 1
 
 
+# The gate question of a run started from the web app (ask_owner_mcp.py, under the server name quality_runner).
+ASK_OWNER = "mcp__quality_runner__ask_owner"
+
+
 # -- tools -------------------------------------------------------------------------------------------------------
 
 def tool_object(name: str, inp: dict | None, resp=None, error=None) -> dict:
@@ -198,6 +202,8 @@ def tool_object(name: str, inp: dict | None, resp=None, error=None) -> dict:
         tool.update(kind="ask_human", input=answer_data)
     elif name.endswith("wrap_up") and inp.get("ask") and inp.get("actions"):
         tool.update(kind="gate", input={"ask": inp["ask"], "options": [action for action in inp["actions"] if isinstance(action, dict)]})
+    elif name == ASK_OWNER and inp.get("question") and inp.get("options"):
+        tool.update(kind="gate", input={"ask": inp["question"], "options": inp["options"]})
     elif name in ("WebFetch", "WebSearch"):
         tool.update(kind="web", input={key: value for key, value in (("url", inp.get("url")), ("query", inp.get("query"))) if value is not None})
     elif name.startswith("mcp__"):

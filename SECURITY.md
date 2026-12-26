@@ -71,7 +71,7 @@ and sends only the names of what changed.
 
 It can start a run (`/api/launch`). Only the arguments of the run command come from the page, one run at a time, and
 permission checks are never skipped. Such a run may do what your agent settings allow, plus the tools you name with
-`--allow-tool`; `--pass-env` hands it an environment variable. It cannot answer a gate. Of its tool calls the page gets
+`--allow-tool` and `ask_owner`, which only records a question; `--pass-env` hands it an environment variable. It cannot answer a gate. Of its tool calls the page gets
 the name and a short label, not the input or the result. Apart from that the server only reads: run journals, their event
 files (which hold host names and message excerpts, see above), and the `.md` and `.json` files in the context,
 feature-note, test-case and report folders. This is not a sandbox: do not redirect the server's output to a file the
