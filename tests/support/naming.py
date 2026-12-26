@@ -5,7 +5,7 @@ import ast
 
 from helpers import REPO
 
-ROOTS = [REPO / "skills" / "quality-runner" / "scripts", REPO / "adapters", REPO / "tests", REPO / "evals"]
+ROOTS = [REPO / "skills" / "quality-runner" / "scripts", REPO / "adapters", REPO / "tests", REPO / "evals", REPO / "ui"]
 ALLOWED = {"_", "ok", "i", "id", "ts", "ctx", "cfg"}
 MIN_LENGTH = 3
 
