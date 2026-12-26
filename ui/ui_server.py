@@ -10,9 +10,15 @@ import argparse
 import json
 import logging
 import secrets
+import sys
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "skills" / "quality-runner" / "scripts" / "lib"))
+
+import _config
 from _access import refusal
+from _api import respond
 
 HOST = "127.0.0.1"
 DEFAULT_PORT = 8765
@@ -23,9 +29,10 @@ log = logging.getLogger(__name__)
 class UiServer(ThreadingHTTPServer):
     daemon_threads = True
 
-    def __init__(self, port: int = DEFAULT_PORT, token: str = "") -> None:
+    def __init__(self, port: int = DEFAULT_PORT, token: str = "", cfg: _config.Config | None = None) -> None:
         super().__init__((HOST, port), Handler)
         self.token = token or secrets.token_urlsafe(32)
+        self.cfg = cfg
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -39,6 +46,8 @@ class Handler(BaseHTTPRequestHandler):
             self._answer(status, {"error": reason})
         elif self.command in ("GET", "HEAD") and self.path == "/api/health":
             self._answer(200, {"ok": True})
+        elif self.command in ("GET", "HEAD") and self.server.cfg is not None:
+            self._answer(*respond(self.server.cfg, self.path))
         else:
             self._answer(404, {"error": "not found"})
 
@@ -62,9 +71,14 @@ class Handler(BaseHTTPRequestHandler):
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="quality-runner web UI server (127.0.0.1 only)")
     parser.add_argument("--port", type=int, default=DEFAULT_PORT, help=f"port to listen on (default {DEFAULT_PORT})")
+    parser.add_argument("--project", default=".", help="folder with quality-runner.toml (default: the current one)")
     args = parser.parse_args(argv)
     try:
-        server = UiServer(args.port)
+        cfg = _config.load(start=args.project)
+    except _config.ConfigError as error:
+        parser.error(str(error))
+    try:
+        server = UiServer(args.port, cfg=cfg)
     except (OSError, OverflowError) as error:
         parser.error(f"cannot listen on {HOST}:{args.port}: {error}")
     with server:

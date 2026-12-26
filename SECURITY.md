@@ -65,7 +65,8 @@ permissions you grant to the agent as you would for any coding agent.
 `python3 ui/ui_server.py` is started by you, never by a hook. It listens on 127.0.0.1 only. Every request needs the token
 printed at start-up, which is kept in memory and not written to disk or passed to a `claude` run, because the agent can
 reach localhost and must not be able to answer its own gate. Requests with another `Host` name, and changes from another
-origin, are refused. This is not a sandbox: do not redirect the server's output to a file the agent can read.
+origin, are refused. It only reads: run journals, their event files (which hold host names and message excerpts, see
+above), and the `.md` and `.json` files in the context, feature-note, test-case and report folders. This is not a sandbox: do not redirect the server's output to a file the agent can read.
 
 ## Reporting a vulnerability
 

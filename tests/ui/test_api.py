@@ -1,0 +1,76 @@
+"""The read-only API over a recorded run in qa-work/: runs, events, documents, and nothing outside them."""
+import json
+
+import _runs
+import pytest
+from _api import respond
+from factories.qa_files import RUNS, run_journal
+from helpers import write
+
+import _config
+
+RUN = "2026-08-06-orders-web"
+NOTE = "qa-work/feature-notes/orders/rename.md"
+
+
+@pytest.fixture
+def cfg(project):
+    root = project()
+    write(root / RUNS / f"{RUN}.md", run_journal(env="dev", phases="[P1, P2]"))
+    write(root / RUNS / f"{RUN}.events.jsonl", json.dumps({"ts": "2026-08-06T10:00:00Z", "sid": "s", "ev": "turn"}) + "\n")
+    write(root / RUNS / "2026-08-05-orders-web.md", run_journal(status="in-progress"))
+    write(root / NOTE, "# Note — так\n")
+    write(root / "qa-work/context/rename.md", "context\n")
+    write(root / "qa-work/test-cases/orders/smoke-v1.0.md", "cases\n")
+    write(root / "qa-work/reports/orders/run.json", "{}")
+    write(root / "qa-work/feature-notes/.hidden/secret.md", "hidden\n")
+    write(root / "qa-work/feature-notes/orders/login.env", "PASSWORD=x\n")
+    write(root / "secret.md", "outside\n")
+    return _config.load(start=root)
+
+
+def test_runs_newest_first(cfg):
+    status, value = respond(cfg, "/api/runs")
+
+    assert status == 200
+    assert [(run["id"], run["status"], run["has_events"]) for run in value["runs"]] == [
+        (RUN, "closed", True), ("2026-08-05-orders-web", "in-progress", False)]
+    assert (value["runs"][0]["modules"], value["runs"][0]["phases"], value["runs"][0]["env"]) == (
+        ["orders"], ["P1", "P2"], "dev")
+
+
+def test_one_run_and_its_events(cfg):
+    assert "status: closed" in respond(cfg, f"/api/runs/{RUN}")[1]["run"]["journal"]
+    assert [row["ev"] for row in respond(cfg, f"/api/runs/{RUN}/events")[1]["events"]] == ["turn"]
+    assert respond(cfg, "/api/runs/2026-08-05-orders-web/events") == (200, {"events": []})
+
+
+def test_documents_by_kind(cfg):
+    listed = {row["path"]: row["kind"] for row in respond(cfg, "/api/documents")[1]["documents"]}
+
+    assert listed == {NOTE: "note", "qa-work/context/rename.md": "context",
+                      "qa-work/test-cases/orders/smoke-v1.0.md": "test_cases", "qa-work/reports/orders/run.json": "report"}
+    assert respond(cfg, f"/api/documents/content?path={NOTE}")[1]["document"]["content"] == "# Note — так\n"
+
+
+@pytest.mark.parametrize("target", [
+    "/api/runs/unknown", "/api/runs/unknown/events", "/api/runs/..%2F..%2Fsecret", "/api/documents/content",
+    "/api/documents/content?path=secret.md", "/api/documents/content?path=qa-work/feature-notes/../../secret.md",
+    "/api/documents/content?path=/etc/hosts", "/api/documents/content?path=qa-work/feature-notes/.hidden/secret.md",
+    "/api/documents/content?path=qa-work/feature-notes/orders/login.env", "/api/other", "/",
+])
+def test_nothing_else_is_served(cfg, target):
+    assert respond(cfg, target) == (404, {"error": "not found"})
+
+
+def test_a_link_out_of_the_folder_is_not_served(cfg):
+    (cfg.root / "qa-work/feature-notes/link.md").symlink_to(cfg.root / "secret.md")
+
+    assert "qa-work/feature-notes/link.md" not in [row["path"] for row in _runs.list_documents(cfg)]
+    assert respond(cfg, "/api/documents/content?path=qa-work/feature-notes/link.md")[0] == 404
+
+
+def test_a_large_file_is_refused(cfg):
+    write(cfg.root / NOTE, "x" * (_runs.MAX_BYTES + 1))
+
+    assert respond(cfg, f"/api/documents/content?path={NOTE}")[0] == 413
