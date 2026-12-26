@@ -44,6 +44,9 @@ with your words. **Start next phase** then opens a fresh session with the same a
 in memory, so after a restart, or to answer in more detail, resume the session in a terminal: the page shows the command.
 Closing the server stops the run.
 
+**Connections** asks `claude` and `gh` who is signed in and which MCP servers answer (Jira, Figma, Playwright), with the
+run folder and environment a run would get. Claude Code checks a project's servers only in a folder you have trusted.
+
 ## A run, step by step
 
 1. **Start the run** with the command in the run folder, e.g. `/quality-runner:quality-runner

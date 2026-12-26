@@ -76,6 +76,9 @@ permission checks are never skipped. Such a run may, without asking, do what you
 closes a gate, so keep the token away from the agent. Of its tool calls the page gets the name and a short label, not the
 input or the result. Apart from that the server only reads: run journals, their event files (which hold host names and
 message excerpts, see above), and the `.md` and `.json` files in the context, feature-note, test-case and report folders.
+The Connections page (`/api/connections`) runs `claude --version`, `claude auth status`, `claude mcp list` and
+`gh auth status` in the run folder; `claude mcp list` starts the MCP servers it checks. Of what they print, only the
+state, version, account name, plan and server name are sent to the page, never a server's command or address.
 This is not a sandbox: do not redirect the server's output to a file the agent can read.
 
 Anything else is a permission request: the run asks at `/api/permission` with a ticket made for that
