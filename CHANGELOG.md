@@ -7,6 +7,8 @@ All notable changes to this package are documented here. The format follows
 ## [Unreleased]
 
 ### Added
+- In the web app, security files, feature notes, test cases and reports open as collapsible sections, without HTML
+  comments or empty quarantine tables, and wide tables scroll instead of breaking words. The files are unchanged.
 - The web app lays out a context file for reading: dates without times, linked sources and changed files, a structured
   excerpt, and no connections table or empty links table. The file itself is unchanged.
 - README is a short front page; the reference text moved to pages under `docs/`.

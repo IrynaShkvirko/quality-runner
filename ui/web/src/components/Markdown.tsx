@@ -8,6 +8,12 @@ import remarkGfm from 'remark-gfm';
 const WEB_LINK = /^(https?:|mailto:)/i;
 
 const components: Components = {
+  // A wide table scrolls by itself instead of breaking its words.
+  table: ({ children }) => (
+    <div className="md-table">
+      <table>{children}</table>
+    </div>
+  ),
   // A relative link would open this app, not the file the note means, so it stays text.
   a: ({ href, children }) =>
     href && WEB_LINK.test(href) ? (
