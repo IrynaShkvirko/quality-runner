@@ -6,7 +6,7 @@ run may do comes from your agent settings, plus what you named when you started 
 at a time, because the phases share the run's files.
 
 While it runs, each tool call is kept as a step: its name and a short label, never its full input or its result, which
-may hold secrets. The exception is a permission request (``ask_permission``): the human sees the whole input of what
+may hold secrets. The exception is a permission request: the human sees the whole input of what
 they are asked to allow.
 """
 from __future__ import annotations
@@ -111,7 +111,6 @@ class Launcher:
         self._asking: dict[str, dict] = {}    # ask_owner calls that have no result yet
         self._answered: tuple[dict, int] | None = None    # the question just answered, and the steps before it
         self._arguments = ""    # of the last start: the next phase takes the same ones
-        self.ask_permission = False    # off until the page can show a request
         self.permission_url = ""
         self.permission_timeout = PERMISSION_TIMEOUT
         # The run's own key to /api/permission. It only lets the caller ask: the answer takes the UI token.
@@ -169,12 +168,9 @@ class Launcher:
         return self._spawn(state, answer, resume=session)
 
     def _spawn(self, state: dict, prompt: str, **which: str) -> tuple[int, dict]:
-        env, prompt_tool = {}, ""
-        if self.ask_permission:
-            self.ticket = secrets.token_urlsafe(32)
-            env = {"QR_PERMISSION_URL": self.permission_url, "QR_PERMISSION_TICKET": self.ticket}
-            prompt_tool = APPROVE
-        spec = RunSpec(plugin_dir=str(PLUGIN), mcp_config=mcp_config(env), permission_prompt_tool=prompt_tool,
+        self.ticket = secrets.token_urlsafe(32)
+        env = {"QR_PERMISSION_URL": self.permission_url, "QR_PERMISSION_TICKET": self.ticket}
+        spec = RunSpec(plugin_dir=str(PLUGIN), mcp_config=mcp_config(env), permission_prompt_tool=APPROVE,
                        allowed_tools=(ASK_OWNER, *self.allowed_tools), **which)
         run = ClaudeRun(spec, prompt, str(self.cfg.root), lambda item: self._hear(state, item),
                         command=self.command, env=child_env(os.environ, self.pass_env))

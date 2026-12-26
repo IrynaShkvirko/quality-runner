@@ -274,12 +274,12 @@ python3 ui/ui_server.py --project <run folder> [--allow-tool NAME]  # prints the
 ```
 
 The page takes the same arguments as the command, starts one phase session headless with the plugin, and shows how it
-ended. Nobody is there to approve a tool, so the session may use only what your Claude Code settings allow and what you
-name with `--allow-tool` (repeatable); `--pass-env NAME` hands it an environment variable. When the run asks its gate
-question, answer it on the page: the session resumes with your words. **Start next phase** then opens a fresh session
-with the same arguments. The server keeps the question in memory, so after
-a restart, or to answer in more detail, resume the
-session in a terminal: the page shows the command. Closing the server stops the run.
+ended. The session may use what your Claude Code settings allow and what you name with `--allow-tool` (repeatable); for
+anything else the page shows the call and waits up to 30 minutes for **Allow once** or **Deny**. `--pass-env NAME` hands
+the session an environment variable. When the run asks its gate question, answer it on the page: the session resumes
+with your words. **Start next phase** then opens a fresh session with the same arguments. The server keeps the question
+in memory, so after a restart, or to answer in more detail, resume the session in a terminal: the page shows the command.
+Closing the server stops the run.
 
 ### A run, step by step
 
