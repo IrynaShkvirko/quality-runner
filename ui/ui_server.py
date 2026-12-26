@@ -9,6 +9,7 @@ from __future__ import annotations
 import argparse
 import json
 import logging
+import queue
 import secrets
 import sys
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -17,12 +18,15 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "skills" / "quality-runner" / "scripts" / "lib"))
 
 import _config
+import _runs
 import _static
 from _access import host_refusal, refusal
 from _api import respond
+from _feed import Hub, Watcher
 
 HOST = "127.0.0.1"
 DEFAULT_PORT = 8765
+HEARTBEAT = 15.0    # seconds; a comment line shows both ends that the stream is alive
 WEB_ROOT = Path(__file__).resolve().parent / "web" / "dist"
 
 log = logging.getLogger(__name__)
@@ -37,6 +41,19 @@ class UiServer(ThreadingHTTPServer):
         self.token = token or secrets.token_urlsafe(32)
         self.cfg = cfg
         self.web_root = web_root
+        self.hub = Hub()
+        self.watcher = None
+        if cfg is not None:
+            self.watcher = Watcher(self.hub, lambda: _runs.stamps(cfg))
+            self.watcher.start()
+
+    def server_close(self) -> None:
+        # Also reached when the port is taken, before the feed exists.
+        if getattr(self, "watcher", None) is not None:
+            self.watcher.stop()
+        if hasattr(self, "hub"):
+            self.hub.close()
+        super().server_close()
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -54,10 +71,39 @@ class Handler(BaseHTTPRequestHandler):
             self._answer(status, {"error": reason})
         elif self.command in ("GET", "HEAD") and self.path == "/api/health":
             self._answer(200, {"ok": True})
+        elif self.command == "GET" and self.path == "/api/stream":
+            self._stream()
         elif self.command in ("GET", "HEAD") and self.server.cfg is not None:
             self._answer(*respond(self.server.cfg, self.path))
         else:
             self._answer(404, {"error": "not found"})
+
+    def _stream(self) -> None:
+        client = self.server.hub.subscribe()
+        if client is None:
+            self._answer(503, {"error": "too many open pages"})
+            return
+        try:
+            self.close_connection = True
+            self.send_response(200)
+            self.send_header("Content-Type", "text/event-stream")
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("X-Content-Type-Options", "nosniff")
+            self.end_headers()
+            self.wfile.write(b": connected\n\n")
+            while True:
+                try:
+                    event = client.get(timeout=HEARTBEAT)
+                except queue.Empty:
+                    self.wfile.write(b": ping\n\n")
+                    continue
+                if event is None:
+                    return
+                self.wfile.write(f"event: change\ndata: {json.dumps(event)}\n\n".encode())
+        except OSError:    # the page was closed
+            return
+        finally:
+            self.server.hub.unsubscribe(client)
 
     def _page(self) -> None:
         refused = host_refusal(self.headers, self.server.server_port)

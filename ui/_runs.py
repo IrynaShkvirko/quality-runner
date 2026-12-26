@@ -64,6 +64,22 @@ def list_runs(cfg: _config.Config) -> list[dict]:
     return [_summary(run, path) for run, path in sorted(_journals(cfg).items(), reverse=True)]
 
 
+def _stamp(path: Path) -> tuple[int, int] | None:
+    try:
+        found = path.stat()
+    except OSError:
+        return None
+    return found.st_mtime_ns, found.st_size
+
+
+def stamps(cfg: _config.Config) -> dict[tuple[str, str], object]:
+    """What the live feed compares: a run is its journal and its event file."""
+    found: dict[tuple[str, str], object] = {("run", run): (_stamp(path), _stamp(_events_file(path)))
+                                            for run, path in _journals(cfg).items()}
+    found.update({("document", name): _stamp(path) for name, (_, path) in _documents(cfg).items()})
+    return found
+
+
 def usage(cfg: _config.Config) -> dict:
     return _usage_view.table(cfg, [(_summary(run, path), path, _events_file(path))
                                    for run, path in sorted(_journals(cfg).items(), reverse=True)])

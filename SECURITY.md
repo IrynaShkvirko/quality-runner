@@ -66,7 +66,8 @@ permissions you grant to the agent as you would for any coding agent.
 printed at start-up, which is kept in memory and not written to disk or passed to a `claude` run, because the agent can
 reach localhost and must not be able to answer its own gate. Requests with another `Host` name, and changes from another
 origin, are refused. The web app's own files are served without the token, since they hold no project
-data; the page keeps the token you paste in memory only. It only reads: run journals, their event files (which hold host names and message excerpts, see
+data; the page keeps the token you paste in memory only. Its live feed (`/api/stream`)
+needs the token like the rest of the API and sends only the names of what changed. It only reads: run journals, their event files (which hold host names and message excerpts, see
 above), and the `.md` and `.json` files in the context, feature-note, test-case and report folders. This is not a sandbox: do not redirect the server's output to a file the agent can read.
 
 ## Reporting a vulnerability
