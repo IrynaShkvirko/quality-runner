@@ -2,7 +2,7 @@
  * The tabs are adapted from jarvis-agent, web/src/features/tasks/ArtifactTabs.tsx at commit 741cd75,
  * Copyright (c) 2026 Ivan Lapa, MIT License. The kinds and the list of files are quality-runner's own.
  */
-import { useState, type KeyboardEvent } from 'react';
+import { useEffect, useState, type KeyboardEvent } from 'react';
 import type { DocumentEntry } from './api';
 import { DocumentView } from './DocumentView';
 
@@ -30,6 +30,11 @@ export function DocumentsView({ documents, read }: DocumentsViewProps) {
   const files = filesOf(kind);
   // The newest file opens by itself, also when the chosen one is gone after a refresh.
   const open = files.find((entry) => entry.path === wanted) ?? files[0];
+
+  // Stay on the file being read when the live feed brings a newer one.
+  useEffect(() => {
+    if (open && open.path !== wanted) setWanted(open.path);
+  }, [open?.path]);
 
   const onKeyDown = (event: KeyboardEvent<HTMLButtonElement>) => {
     const step = event.key === 'ArrowRight' ? 1 : event.key === 'ArrowLeft' ? -1 : 0;

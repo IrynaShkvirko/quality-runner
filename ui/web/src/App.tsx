@@ -1,6 +1,7 @@
-import { useState, type FormEvent } from 'react';
-import { fetchContent, fetchDocuments, fetchRuns, fetchTimeline, fetchUsage, type DocumentEntry, type Run } from './api';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { fetchContent, fetchDocuments, fetchRuns, fetchTimeline, fetchUsage, WrongToken, type DocumentEntry, type Run } from './api';
 import { Shell } from './Shell';
+import { followChanges } from './stream';
 
 interface Session {
   token: string;
@@ -17,19 +18,50 @@ export function App() {
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
 
-  const load = async (token: string) => {
-    setBusy(true);
+  const [live, setLive] = useState(false);
+  /** Only the newest load may change the page: a slow older one must not bring back old data. */
+  const latest = useRef(0);
+  const token = session?.token ?? '';
+
+  const expire = () => {
+    latest.current += 1;
+    setSession(null);
+    setLive(false);
+    setError('The server restarted. Paste its new token.');
+  };
+
+  /** `quiet`: asked for by the live feed, so the Refresh button does not change. */
+  const load = async (given: string, quiet = false) => {
+    const mine = ++latest.current;
+    if (!quiet) setBusy(true);
     setError('');
     try {
-      const [runs, documents] = await Promise.all([fetchRuns(token), fetchDocuments(token)]);
-      setSession({ token, runs, documents });
+      const [runs, documents] = await Promise.all([fetchRuns(given), fetchDocuments(given)]);
+      if (mine !== latest.current) return;
+      setSession({ token: given, runs, documents });
       setDraft('');
     } catch (failure) {
-      setError(reason(failure));
+      if (mine !== latest.current) return;
+      if (token && failure instanceof WrongToken) expire();
+      else setError(reason(failure));
     } finally {
-      setBusy(false);
+      if (!quiet) setBusy(false);
     }
   };
+
+  useEffect(() => {
+    if (!token) return;
+    return followChanges(token, {
+      onLive: () => {
+        setLive(true);
+        void load(token, true);
+      },
+      onChange: () => void load(token, true),
+      onLost: () => setLive(false),
+      onRefused: expire,
+    });
+    // `load` and `expire` are new on every render; the feed only changes with the token.
+  }, [token]);
 
   if (session) {
     return (
@@ -38,6 +70,7 @@ export function App() {
         documents={session.documents}
         error={error}
         busy={busy}
+        live={live}
         onRefresh={() => load(session.token)}
         readDocument={(path) => fetchContent(session.token, path)}
         readTimeline={(run) => fetchTimeline(session.token, run)}

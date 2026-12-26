@@ -9,6 +9,8 @@ const run = (id: string, status: string) => ({
 
 const answer = (status: number, body: Record<string, unknown>) =>
   vi.fn(async (target: string) => {
+    // A feed that stays open and says nothing.
+    if (target === '/api/stream' && status === 200) return new Response(new ReadableStream());
     const value = target.startsWith('/api/documents/content')
       ? { document: { content: target.endsWith('.json') ? '{"cases":[1]}' : '# Promo codes' } }
       : target === '/api/usage'
@@ -101,6 +103,33 @@ describe('App', () => {
 
     fireEvent.click(within(table).getByRole('button', { name: '2026-08-06-orders-web' }));
     expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('2026-08-06-orders-web');
+  });
+
+  it('updates by itself, and asks for the new token after a server restart', async () => {
+    let feed!: ReadableStreamDefaultController<Uint8Array>;
+    let runs = [run('2026-08-06-orders-web', 'in-progress')];
+    let restarted = false;
+    vi.stubGlobal('fetch', vi.fn(async (target: string) => {
+      if (restarted) return new Response('{}', { status: 401 });
+      if (target === '/api/stream') {
+        return new Response(new ReadableStream<Uint8Array>({ start: (controller) => void (feed = controller) }));
+      }
+      return new Response(JSON.stringify(target === '/api/documents' ? { documents: [] } : { runs }));
+    }));
+    open('secret');
+    expect(await screen.findByText('● Live')).toBeTruthy();
+
+    runs = [...runs, run('2026-08-07-promo-web', 'in-progress')];
+    feed.enqueue(new TextEncoder().encode('event: change\ndata: {}\n\n'));
+    expect(await screen.findByText('2026-08-07-promo-web')).toBeTruthy();
+
+    restarted = true;
+    feed.close();
+    expect(await screen.findByText('● Reconnecting…')).toBeTruthy();
+    expect((await screen.findByRole('alert', {}, { timeout: 3000 })).textContent).toBe(
+      'The server restarted. Paste its new token.',
+    );
+    expect(screen.getByLabelText('Token')).toBeTruthy();
   });
 
   it('says when there are no runs', async () => {
