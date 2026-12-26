@@ -30,6 +30,7 @@ from _launch import Launcher
 HOST = "127.0.0.1"
 DEFAULT_PORT = 8765
 MAX_BODY = 16 * 1024
+MAX_PERMISSION_BODY = 80 * 1024    # ask_owner_mcp.py sends at most 64 KiB
 HEARTBEAT = 15.0    # seconds; a comment line shows both ends that the stream is alive
 WEB_ROOT = Path(__file__).resolve().parent / "web" / "dist"
 
@@ -50,6 +51,7 @@ class UiServer(ThreadingHTTPServer):
         self.launcher = None
         if cfg is not None:
             self.launcher = Launcher(cfg, self.hub.publish)
+            self.launcher.permission_url = f"http://{HOST}:{self.server_port}/api/permission"
             self.watcher = Watcher(self.hub, lambda: _runs.stamps(cfg))
             self.watcher.start()
 
@@ -73,6 +75,9 @@ class Handler(BaseHTTPRequestHandler):
         if self.command in ("GET", "HEAD") and path != "/api" and not path.startswith("/api/"):
             self._page()
             return
+        if path == "/api/permission" and self.server.launcher is not None:
+            self._permission()    # the run asks with its own ticket, not with the token
+            return
         refused = refusal(self.command, self.headers, self.server.token, self.server.server_port)
         if refused:
             status, reason = refused
@@ -82,7 +87,7 @@ class Handler(BaseHTTPRequestHandler):
         elif self.command == "GET" and self.path == "/api/stream":
             self._stream()
         elif path in ("/api/launch", "/api/launch/stop", "/api/launch/answer",
-                      "/api/launch/next") and self.server.launcher is not None:
+                      "/api/launch/next", "/api/launch/permission") and self.server.launcher is not None:
             self._launch(path)
         elif self.command in ("GET", "HEAD") and self.server.cfg is not None:
             self._answer(*respond(self.server.cfg, self.path))
@@ -130,6 +135,13 @@ class Handler(BaseHTTPRequestHandler):
                 self._answer(*launcher.answer(session, answer))
             else:
                 self._answer(400, {"error": "send JSON with the run's id and the answer"})
+        elif self.command == "POST" and path == "/api/launch/permission":
+            body = self._body()
+            session, request, allow = body.get("id"), body.get("request"), body.get("allow")
+            if isinstance(session, str) and isinstance(request, str) and isinstance(allow, bool):
+                self._answer(*launcher.decide(session, request, allow))
+            else:
+                self._answer(400, {"error": "send JSON with the run's id, the request and allow"})
         elif self.command == "POST" and path == "/api/launch/next":
             session = self._body().get("id")
             if isinstance(session, str):
@@ -145,10 +157,30 @@ class Handler(BaseHTTPRequestHandler):
         else:
             self._answer(404, {"error": "not found"})
 
-    def _body(self) -> dict:
+    def _permission(self) -> None:
+        ticket = self.server.launcher.ticket
+        if not ticket or self.command != "POST":
+            self._answer(404, {"error": "not found"})
+            return
+        refused = refusal(self.command, self.headers, ticket, self.server.server_port)
+        if refused:
+            self._answer(refused[0], {"error": refused[1]})
+            return
+        body = self._body(MAX_PERMISSION_BODY)
+        tool, given = body.get("tool"), body.get("input")
+        if isinstance(tool, str) and isinstance(given, dict):
+            decided = self.server.launcher.request_permission(tool, given)
+            try:
+                self._answer(200, decided)
+            except OSError:    # the run was stopped while it waited
+                self.close_connection = True
+        else:
+            self._answer(400, {"error": "send JSON with the tool and its input"})
+
+    def _body(self, limit: int = MAX_BODY) -> dict:
         """The request's JSON object, {} when there is none or it is too large."""
         length = self.headers.get("Content-Length") or ""
-        if not length.isdigit() or int(length) > MAX_BODY:
+        if not length.isdigit() or int(length) > limit:
             return {}
         try:
             value = json.loads(self.rfile.read(int(length)))
