@@ -1,0 +1,6 @@
+{"type":"system","subtype":"init","session_id":"0f8fad5b-d9cb-469f-a165-70867728950e","model":"some-model"}
+{"type":"assistant","message":{"id":"msg_1","usage":{"input_tokens":10,"output_tokens":5},"content":[{"type":"text","text":"Reading the ticket — PROJ-123."}]}}
+{"type":"assistant","message":{"id":"msg_1","usage":{"input_tokens":10,"output_tokens":5},"content":[{"type":"tool_use","id":"tu_1","name":"Read","input":{"file_path":"note.md"}}]}}
+{"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"tu_1","content":[{"type":"text","text":"# Note"}]}]}}
+{"type":"rate_limit_event","rate_limit_info":{"unifiedWindows":{"five_hour":{"utilization":0.1,"resetsAt":1798300000,"status":"allowed"}}}}
+{"type":"result","subtype":"success","is_error":false,"num_turns":2,"duration_ms":1500,"total_cost_usd":0.02,"usage":{"input_tokens":10,"output_tokens":5},"result":"Done","session_id":"0f8fad5b-d9cb-469f-a165-70867728950e"}
