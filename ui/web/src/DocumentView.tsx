@@ -2,6 +2,8 @@ import { useEffect, useState } from 'react';
 import { Markdown } from './components/Markdown';
 import { parseContext } from './context';
 import { ContextView } from './ContextView';
+import { sectionsOf, tidy } from './documents';
+import { DocumentSections } from './DocumentSections';
 
 /** JSON is indented; a file that is not valid JSON is shown as it is. */
 function indented(text: string): string {
@@ -52,5 +54,8 @@ export function DocumentView({ path, read }: DocumentViewProps) {
     );
   }
   const context = parseContext(content);
-  return context ? <ContextView context={context} /> : <Markdown>{content}</Markdown>;
+  if (context) return <ContextView context={context} />;
+  const doc = sectionsOf(content);
+  if (doc.sections.length) return <DocumentSections doc={doc} />;
+  return <Markdown>{doc.intro || tidy(content)}</Markdown>;
 }

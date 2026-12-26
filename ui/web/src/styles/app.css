@@ -148,3 +148,16 @@ table { width: 100%; border-collapse: collapse; font-size: 13px; }
 .freshness th, .freshness td { vertical-align: top; overflow-wrap: normal; }
 .table-wrap.freshness td:nth-child(3) { white-space: normal; min-width: 260px; }
 .markdown th { white-space: nowrap; overflow-wrap: normal; }
+.documents, .document { max-width: 980px; }
+.folds { display: flex; flex-direction: column; gap: 8px; }
+.fold-tools { display: flex; justify-content: flex-end; gap: 8px; }
+.fold { border: 1px solid var(--color-line-2); border-radius: var(--radius-card); background: var(--color-field); }
+.fold h2, .fold h3 { margin: 0; font-size: 15px; }
+.fold h3 { font-size: 14px; }
+.fold h2 button, .fold h3 button { display: flex; align-items: center; gap: 10px; width: 100%; padding: 12px 16px; border: 0; background: none; color: var(--color-text-strong); font: inherit; text-align: start; cursor: pointer; }
+.fold h2 button::before, .fold h3 button::before { content: '▸'; color: var(--color-accent); }
+.fold h2 button[aria-expanded='true']::before, .fold h3 button[aria-expanded='true']::before { content: '▾'; }
+.fold-body { display: flex; flex-direction: column; gap: 10px; padding: 4px 16px 16px; line-height: 1.6; }
+.md-table { overflow-x: auto; margin-block: 0 12px; }
+.markdown .md-table table { display: table; width: 100%; margin: 0; }
+.markdown .md-table th, .markdown .md-table td { vertical-align: top; overflow-wrap: normal; word-break: normal; }
