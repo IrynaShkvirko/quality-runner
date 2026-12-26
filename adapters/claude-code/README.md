@@ -1,7 +1,7 @@
 # Claude Code adapter
 
 The reference adapter: it connects the gate scripts to Claude Code hooks. It is part of the plugin; installing the
-plugin installs it ([README → Install in Claude Code](../../README.md#install-in-claude-code)).
+plugin installs it ([Setup → Install in Claude Code](../../docs/setup.md#install-in-claude-code)).
 
 ## Files
 
@@ -48,7 +48,7 @@ applicable gates in parallel; any denial becomes one deny with every reason.
 - For one project: do not create `quality-runner.toml` there (the hooks stay silent), or disable the plugin in that
   project's `.claude/settings.json` (`"enabledPlugins": {"quality-runner@quality-runner": false}`).
 - Everywhere: `claude plugin disable quality-runner@quality-runner`, or uninstall it
-  ([README → Update and uninstall](../../README.md#update-and-uninstall)).
+  ([Setup → Update and uninstall](../../docs/setup.md#update-and-uninstall)).
 - Single guards are config keys: output caps are off until `guards.output_cap_tool_patterns` names a tool, the frame
   budget is off until `guards.frame_tools` names one, and the model guard is off until `guards.require_agent_model = yes`
   ([`references/config.md`](../../skills/quality-runner/references/config.md)).
