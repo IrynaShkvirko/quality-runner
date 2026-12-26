@@ -12,6 +12,7 @@ plugin installs it ([README → Install in Claude Code](../../README.md#install-
 | [`output-hygiene.py`](output-hygiene.py) | refuses whole-file reads of large notes and test-case files, caps the output of configured tools, limits screenshots per Phase 5 card |
 | [`agent-model-guard.py`](agent-model-guard.py) | with `guards.require_agent_model = yes`, refuses a sub-agent spawn without an explicit model. It also refuses a spawn whose agent definition changed after the session started; that part needs the transcript's file birth time, which only macOS has, so elsewhere it is skipped |
 | [`_claude.py`](_claude.py) | shared helpers (transcript scan, adapter state) |
+| [`_cli_args.py`](_cli_args.py) | arguments of a headless `claude` run that starts or resumes a session (for the UI) |
 
 ## Hooks
 
