@@ -41,6 +41,8 @@ def test_runs_newest_first(cfg):
 
 def test_one_run_and_its_events(cfg):
     assert "status: closed" in respond(cfg, f"/api/runs/{RUN}")[1]["run"]["journal"]
+    assert [row["state"] for row in respond(cfg, f"/api/runs/{RUN}")[1]["run"]["timeline"]["phases"]][:3] == [
+        "done", "done", "skipped"]
     assert [row["ev"] for row in respond(cfg, f"/api/runs/{RUN}/events")[1]["events"]] == ["turn"]
     assert respond(cfg, "/api/runs/2026-08-05-orders-web/events") == (200, {"events": []})
 

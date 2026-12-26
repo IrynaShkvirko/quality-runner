@@ -1,6 +1,7 @@
 import { useState } from 'react';
-import type { DocumentEntry, Run } from './api';
+import type { DocumentEntry, Run, Timeline } from './api';
 import { DocumentsView } from './DocumentsView';
+import { PhaseTimeline } from './PhaseTimeline';
 
 const STATUS: Record<string, string> = { 'in-progress': 'In progress', closed: 'Closed' };
 
@@ -13,9 +14,10 @@ interface ShellProps {
   busy: boolean;
   onRefresh: () => void;
   readDocument: (path: string) => Promise<string>;
+  readTimeline: (run: string) => Promise<Timeline>;
 }
 
-export function Shell({ runs, documents, error, busy, onRefresh, readDocument }: ShellProps) {
+export function Shell({ runs, documents, error, busy, onRefresh, readDocument, readTimeline }: ShellProps) {
   const [query, setQuery] = useState('');
   const [selectedId, setSelectedId] = useState('');
   const [showDocuments, setShowDocuments] = useState(false);
@@ -106,7 +108,7 @@ export function Shell({ runs, documents, error, busy, onRefresh, readDocument }:
         {showDocuments ? (
           <DocumentsView documents={documents} read={readDocument} />
         ) : selected ? (
-          <RunFacts run={selected} />
+          <RunFacts key={selected.id} run={selected} readTimeline={readTimeline} />
         ) : (
           <Welcome />
         )}
@@ -124,7 +126,7 @@ function Welcome() {
   );
 }
 
-function RunFacts({ run }: { run: Run }) {
+function RunFacts({ run, readTimeline }: { run: Run; readTimeline: ShellProps['readTimeline'] }) {
   const facts: [string, string][] = [
     ['Status', statusLabel(run.status)],
     ['Date', run.date],
@@ -132,11 +134,11 @@ function RunFacts({ run }: { run: Run }) {
     ['Platform', run.platform],
     ['Environment', run.env],
     ['Build', run.build],
-    ['Phases', run.phases.join(', ')],
   ];
   return (
     <>
       <h1>{run.id}</h1>
+      <PhaseTimeline run={run} read={readTimeline} />
       <dl className="card facts">
         {facts
           .filter(([, value]) => value)

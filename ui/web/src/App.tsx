@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react';
-import { fetchContent, fetchDocuments, fetchRuns, type DocumentEntry, type Run } from './api';
+import { fetchContent, fetchDocuments, fetchRuns, fetchTimeline, type DocumentEntry, type Run } from './api';
 import { Shell } from './Shell';
 
 interface Session {
@@ -40,6 +40,7 @@ export function App() {
         busy={busy}
         onRefresh={() => load(session.token)}
         readDocument={(path) => fetchContent(session.token, path)}
+        readTimeline={(run) => fetchTimeline(session.token, run)}
       />
     );
   }

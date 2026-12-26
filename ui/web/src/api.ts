@@ -11,6 +11,17 @@ export interface Run {
   phases: string[];
 }
 
+export interface Phase {
+  id: string;
+  name: string;
+  state: 'done' | 'waiting' | 'running' | 'pending' | 'skipped' | 'unknown';
+}
+
+export interface Timeline {
+  waiting: boolean;
+  phases: Phase[];
+}
+
 export class WrongToken extends Error {}
 
 export interface DocumentEntry {
@@ -30,6 +41,9 @@ async function get<Answer>(token: string, target: string): Promise<Answer> {
 
 export const fetchRuns = async (token: string): Promise<Run[]> =>
   (await get<{ runs: Run[] }>(token, '/api/runs')).runs;
+
+export const fetchTimeline = async (token: string, run: string): Promise<Timeline> =>
+  (await get<{ run: { timeline: Timeline } }>(token, `/api/runs/${encodeURIComponent(run)}`)).run.timeline;
 
 export const fetchDocuments = async (token: string): Promise<DocumentEntry[]> =>
   (await get<{ documents: DocumentEntry[] }>(token, '/api/documents')).documents;
