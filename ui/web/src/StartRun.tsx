@@ -17,9 +17,10 @@ interface StartRunProps {
   onStart: (args: string) => Promise<void>;
   onStop: () => Promise<void>;
   onAnswer: (id: string, answer: string) => Promise<void>;
+  onNext: (id: string) => Promise<void>;
 }
 
-export function StartRun({ launch, onStart, onStop, onAnswer }: StartRunProps) {
+export function StartRun({ launch, onStart, onStop, onAnswer, onNext }: StartRunProps) {
   const [draft, setDraft] = useState('');
   const [error, setError] = useState('');
   const [sending, setSending] = useState(false);
@@ -87,6 +88,11 @@ export function StartRun({ launch, onStart, onStop, onAnswer }: StartRunProps) {
                   disabled={sending}
                   onAnswer={(answer) => void act(() => onAnswer(launch.id, answer))}
                 />
+              ) : null}
+              {launch.state === 'finished' && !question ? (
+                <button type="button" className="primary next" disabled={sending} onClick={() => void act(() => onNext(launch.id))}>
+                  Start next phase
+                </button>
               ) : null}
               <p className="muted">{question ? 'Or answer in your terminal:' : 'To carry on, run this in your terminal:'}</p>
               <code>{launch.resume}</code>

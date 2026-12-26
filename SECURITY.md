@@ -70,7 +70,7 @@ the page keeps the token you paste in memory only. Its live feed (`/api/stream`)
 and sends only the names of what changed.
 
 It can start a run (`/api/launch`) and answer the question that run asked (`/api/launch/answer`), which resumes the
-session. Only the arguments of the run command and the text of the answer come from the page, one run at a time, and
+session, and start the next phase of that run (`/api/launch/next`), with the same arguments. Only the arguments of the run command and the text of the answer come from the page, one run at a time, and
 permission checks are never skipped. Such a run may do what your agent settings allow, plus the tools you name with
 `--allow-tool` and `ask_owner`, which only records a question; `--pass-env` hands it an environment variable. An answer
 closes a gate, so keep the token away from the agent. Of its tool calls the page gets the name and a short label, not the

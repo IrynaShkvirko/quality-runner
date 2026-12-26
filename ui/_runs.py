@@ -105,6 +105,21 @@ def get_events(cfg: _config.Config, run: str) -> list[dict] | None:
     return _events.read_events(str(path)) if path.is_file() else []
 
 
+def next_phase_blocker(cfg: _config.Config, session: str) -> str:
+    """Why the run that ``session`` worked on cannot go on to another phase, or ''."""
+    for run, journal in _journals(cfg).items():
+        path = _events_file(journal)
+        events = _events.read_events(str(path)) if path.is_file() else []
+        if not any(row.get("sid") == session for row in events):
+            continue
+        if _summary(run, journal)["status"] in ("closed", "provisional"):
+            return "this run is finished"
+        if _phases.gate_open(_read(journal), events):
+            return "its gate is still open: answer it first"
+        return ""
+    return "this session left no run journal, so there is no next phase"
+
+
 def _documents(cfg: _config.Config) -> dict[str, tuple[str, Path]]:
     """Project-relative path -> (kind, file)."""
     found: dict[str, tuple[str, Path]] = {}

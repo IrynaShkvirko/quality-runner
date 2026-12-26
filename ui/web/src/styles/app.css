@@ -120,3 +120,4 @@ table { width: 100%; border-collapse: collapse; font-size: 13px; }
 .question h2 { margin: 0; font-size: 15px; }
 .question-options { display: flex; flex-wrap: wrap; gap: 8px; }
 .question-options button { height: auto; min-height: 36px; padding-block: 6px; text-align: left; }
+.next { height: 36px; }

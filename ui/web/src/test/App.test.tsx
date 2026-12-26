@@ -212,6 +212,30 @@ describe('App', () => {
     expect(posted).toEqual(['/api/launch/answer {"id":"a","answer":"No, change it"}']);
   });
 
+  it('starts the next phase of a finished session, or says why it cannot', async () => {
+    let launch: object = { id: 'a', command: 'run', state: 'finished', message: 'Done', resume: 'claude' };
+    const posted: string[] = [];
+    vi.stubGlobal('fetch', vi.fn(async (target: string, options?: RequestInit) => {
+      if (target === '/api/stream') return new Response(new ReadableStream());
+      if (options?.method === 'POST') {
+        posted.push(`${target} ${options.body as string}`);
+        if (posted.length === 1) return new Response('{"error": "its gate is still open"}', { status: 409 });
+        launch = { ...launch, id: 'b', state: 'running' };
+        return new Response('{}', { status: 202 });
+      }
+      return new Response(JSON.stringify({ runs: [], documents: [], launch }));
+    }));
+    open('secret');
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Start next phase' }));
+    expect((await screen.findByRole('alert')).textContent).toBe('its gate is still open');
+    fireEvent.click(screen.getByRole('button', { name: 'Start next phase' }));
+
+    expect(await screen.findByText('Running…')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Start next phase' })).toBeNull();
+    expect(posted).toEqual(['/api/launch/next {"id":"a"}', '/api/launch/next {"id":"a"}']);
+  });
+
   it('says when there are no runs', async () => {
     vi.stubGlobal('fetch', answer(200, { runs: [] }));
     open('secret');
