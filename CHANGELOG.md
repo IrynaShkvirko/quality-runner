@@ -7,6 +7,8 @@ All notable changes to this package are documented here. The format follows
 ## [Unreleased]
 
 ### Added
+- The web app has a read-only **Capabilities** page: the plugin's skills, its sub-agents with the model your config
+  gives each and the tools withheld from them, and the guard scripts.
 - The web app has a read-only **Config & limits** page: the budgets and other limits in force, what a run started from
   the page may do, and every setting of `quality-runner.toml`, with defaults marked.
 - The web app has a **Connections** page: whether the Claude CLI and GitHub are signed in and whether the Jira, Figma

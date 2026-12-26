@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import type { Connection, DocumentEntry, Launch, Run, Settings, Timeline, Usage } from './api';
+import type { Abilities, Connection, DocumentEntry, Launch, Run, Settings, Timeline, Usage } from './api';
+import { Capabilities } from './Capabilities';
 import { ConfigView } from './ConfigView';
 import { Connections } from './Connections';
 import { DocumentsView } from './DocumentsView';
@@ -29,12 +30,13 @@ interface ShellProps {
   readUsage: () => Promise<Usage>;
   readConnections: (id?: string) => Promise<Connection[]>;
   readSettings: () => Promise<Settings>;
+  readAbilities: () => Promise<Abilities>;
 }
 
-export function Shell({ runs, documents, error, busy, live, launch, onStart, onStop, onAnswer, onNext, onDecide, onRefresh, readDocument, readTimeline, readUsage, readConnections, readSettings }: ShellProps) {
+export function Shell({ runs, documents, error, busy, live, launch, onStart, onStop, onAnswer, onNext, onDecide, onRefresh, readDocument, readTimeline, readUsage, readConnections, readSettings, readAbilities }: ShellProps) {
   const [query, setQuery] = useState('');
   const [selectedId, setSelectedId] = useState('');
-  const [page, setPage] = useState<'' | 'documents' | 'usage' | 'connections' | 'config'>('');
+  const [page, setPage] = useState<'' | 'documents' | 'usage' | 'connections' | 'config' | 'capabilities'>('');
   const [collapsed, setCollapsed] = useState(false);
   const shown = runs.filter((run) => run.id.toLowerCase().includes(query.trim().toLowerCase()));
   const selected = runs.find((run) => run.id === selectedId);
@@ -120,6 +122,17 @@ export function Shell({ runs, documents, error, busy, live, launch, onStart, onS
             <button
               type="button"
               className="run nav"
+              aria-current={page === 'capabilities'}
+              onClick={() => {
+                setPage('capabilities');
+                setSelectedId('');
+              }}
+            >
+              Capabilities
+            </button>
+            <button
+              type="button"
+              className="run nav"
               aria-current={page === 'config'}
               onClick={() => {
                 setPage('config');
@@ -178,6 +191,8 @@ export function Shell({ runs, documents, error, busy, live, launch, onStart, onS
               setPage('');
             }}
           />
+        ) : page === 'capabilities' ? (
+          <Capabilities read={readAbilities} />
         ) : page === 'config' ? (
           <ConfigView read={readSettings} />
         ) : page === 'connections' ? (

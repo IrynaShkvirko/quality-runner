@@ -25,6 +25,7 @@ import _runs
 import _static
 from _access import host_refusal, refusal
 from _api import respond
+from _capabilities import capabilities
 from _cli_runner import child_env
 from _connections import Connections
 from _feed import Hub, Watcher
@@ -96,6 +97,8 @@ class Handler(BaseHTTPRequestHandler):
         elif path in ("/api/launch", "/api/launch/stop", "/api/launch/answer",
                       "/api/launch/next", "/api/launch/permission") and self.server.launcher is not None:
             self._launch(path)
+        elif self.command == "GET" and path == "/api/capabilities" and self.server.cfg is not None:
+            self._answer(200, capabilities(self.server.cfg))
         elif self.command == "GET" and path == "/api/config" and self.server.launcher is not None:
             self._answer(200, settings(self.server.cfg, self.server.launcher))
         elif self.command == "GET" and self.server.connections is not None and (
