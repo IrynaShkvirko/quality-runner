@@ -9,6 +9,7 @@ from __future__ import annotations
 import argparse
 import json
 import logging
+import os
 import queue
 import secrets
 import signal
@@ -24,6 +25,8 @@ import _runs
 import _static
 from _access import host_refusal, refusal
 from _api import respond
+from _cli_runner import child_env
+from _connections import Connections
 from _feed import Hub, Watcher
 from _launch import Launcher
 
@@ -49,9 +52,12 @@ class UiServer(ThreadingHTTPServer):
         self.hub = Hub()
         self.watcher = None
         self.launcher = None
+        self.connections = None
         if cfg is not None:
             self.launcher = Launcher(cfg, self.hub.publish)
             self.launcher.permission_url = f"http://{HOST}:{self.server_port}/api/permission"
+            # Checked with the environment a run would get, so the page says what a run would find.
+            self.connections = Connections(cfg, child_env(os.environ, self.launcher.pass_env))
             self.watcher = Watcher(self.hub, lambda: _runs.stamps(cfg))
             self.watcher.start()
 
@@ -89,6 +95,10 @@ class Handler(BaseHTTPRequestHandler):
         elif path in ("/api/launch", "/api/launch/stop", "/api/launch/answer",
                       "/api/launch/next", "/api/launch/permission") and self.server.launcher is not None:
             self._launch(path)
+        elif self.command == "GET" and self.server.connections is not None and (
+                path == "/api/connections" or path.startswith("/api/connections/")):
+            found = self.server.connections.check(path.removeprefix("/api/connections").lstrip("/"))
+            self._answer(*((404, {"error": "not found"}) if found is None else (200, {"connections": found})))
         elif self.command in ("GET", "HEAD") and self.server.cfg is not None:
             self._answer(*respond(self.server.cfg, self.path))
         else:
@@ -243,6 +253,7 @@ def main(argv: list[str] | None = None) -> int:
         parser.error(f"cannot listen on {HOST}:{args.port}: {error}")
     server.launcher.allowed_tools = tuple(args.allow_tool)
     server.launcher.pass_env = tuple(args.pass_env)
+    server.connections.env = child_env(os.environ, server.launcher.pass_env)
     for number in (signal.SIGTERM, getattr(signal, "SIGHUP", signal.SIGTERM)):
         signal.signal(number, _interrupt)    # so that closing the terminal also stops a run
     with server:

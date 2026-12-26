@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import type { DocumentEntry, Launch, Run, Timeline, Usage } from './api';
+import type { Connection, DocumentEntry, Launch, Run, Timeline, Usage } from './api';
+import { Connections } from './Connections';
 import { DocumentsView } from './DocumentsView';
 import { PhaseTimeline } from './PhaseTimeline';
 import { RunsTable } from './RunsTable';
@@ -25,12 +26,13 @@ interface ShellProps {
   readDocument: (path: string) => Promise<string>;
   readTimeline: (run: string) => Promise<Timeline>;
   readUsage: () => Promise<Usage>;
+  readConnections: (id?: string) => Promise<Connection[]>;
 }
 
-export function Shell({ runs, documents, error, busy, live, launch, onStart, onStop, onAnswer, onNext, onDecide, onRefresh, readDocument, readTimeline, readUsage }: ShellProps) {
+export function Shell({ runs, documents, error, busy, live, launch, onStart, onStop, onAnswer, onNext, onDecide, onRefresh, readDocument, readTimeline, readUsage, readConnections }: ShellProps) {
   const [query, setQuery] = useState('');
   const [selectedId, setSelectedId] = useState('');
-  const [page, setPage] = useState<'' | 'documents' | 'usage'>('');
+  const [page, setPage] = useState<'' | 'documents' | 'usage' | 'connections'>('');
   const [collapsed, setCollapsed] = useState(false);
   const shown = runs.filter((run) => run.id.toLowerCase().includes(query.trim().toLowerCase()));
   const selected = runs.find((run) => run.id === selectedId);
@@ -102,6 +104,17 @@ export function Shell({ runs, documents, error, busy, live, launch, onStart, onS
             >
               Token usage
             </button>
+            <button
+              type="button"
+              className="run nav"
+              aria-current={page === 'connections'}
+              onClick={() => {
+                setPage('connections');
+                setSelectedId('');
+              }}
+            >
+              Connections
+            </button>
             <h2 className="section">Runs</h2>
             <div className="scroll">
             <ul className="runs" aria-label="Runs">
@@ -152,6 +165,8 @@ export function Shell({ runs, documents, error, busy, live, launch, onStart, onS
               setPage('');
             }}
           />
+        ) : page === 'connections' ? (
+          <Connections read={readConnections} />
         ) : page === 'documents' ? (
           <DocumentsView documents={documents} read={readDocument} />
         ) : selected ? (

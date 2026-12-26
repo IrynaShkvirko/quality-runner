@@ -161,3 +161,20 @@ table { width: 100%; border-collapse: collapse; font-size: 13px; }
 .md-table { overflow-x: auto; margin-block: 0 12px; }
 .markdown .md-table table { display: table; width: 100%; margin: 0; }
 .markdown .md-table th, .markdown .md-table td { vertical-align: top; overflow-wrap: normal; word-break: normal; }
+
+.connections { width: 100%; max-width: 980px; }
+.connections h1 { text-align: start; }
+.connections ul { list-style: none; margin: 16px 0 0; padding: 0; }
+.connections li { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; padding: 18px 0; border-bottom: 1px solid var(--color-line); }
+.connections li > div { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.connections li > button { flex: none; }
+.connections h2 { margin: 0; font-size: 16px; color: var(--color-text-strong); }
+.connections p { margin: 0; font-size: 14px; overflow-wrap: anywhere; }
+.connections [data-status='ok'] { color: var(--color-accent); }
+.connections [data-status='warning'] { color: var(--color-wait); }
+.connections [data-status='failed'] { color: var(--color-wait); }
+.connections dl { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 4px 16px; margin: 0; font-size: 14px; }
+.connections dl div { display: contents; }
+.connections dt, .connections .checked { color: var(--color-text-muted); }
+.connections .checked { font-size: 12px; }
+.connections dd { margin: 0; overflow-wrap: anywhere; }

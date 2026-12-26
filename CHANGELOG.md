@@ -7,6 +7,8 @@ All notable changes to this package are documented here. The format follows
 ## [Unreleased]
 
 ### Added
+- The web app has a **Connections** page: whether the Claude CLI and GitHub are signed in and whether the Jira, Figma
+  and Playwright MCP servers answer, each with **Check again**. No check starts a model run.
 - In the web app, security files, feature notes, test cases and reports open as collapsible sections, without HTML
   comments or empty quarantine tables, and wide tables scroll instead of breaking words. The files are unchanged.
 - The web app lays out a context file for reading: dates without times, linked sources and changed files, a structured

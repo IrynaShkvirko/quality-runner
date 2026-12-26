@@ -90,6 +90,15 @@ export interface DocumentEntry {
 }
 
 /** The token stays in memory: it is not put in browser storage or in a URL. */
+export interface Connection {
+  id: string;
+  name: string;
+  status: 'ok' | 'warning' | 'failed' | 'not_configured';
+  summary: string;
+  details: [string, string][];
+  checked: string;
+}
+
 async function get<Answer>(token: string, target: string): Promise<Answer> {
   const response = await fetch(target, { headers: { Authorization: `Bearer ${token}` } });
   if (response.status === 401) throw new WrongToken('That token was not accepted.');
@@ -105,6 +114,9 @@ export const fetchTimeline = async (token: string, run: string): Promise<Timelin
   (await get<{ run: { timeline: Timeline } }>(token, `/api/runs/${encodeURIComponent(run)}`)).run.timeline;
 
 export const fetchUsage = (token: string): Promise<Usage> => get<Usage>(token, '/api/usage');
+
+export const fetchConnections = async (token: string, id = ''): Promise<Connection[]> =>
+  (await get<{ connections: Connection[] }>(token, `/api/connections${id ? `/${id}` : ''}`)).connections;
 
 export const fetchLaunch = async (token: string): Promise<Launch | null> =>
   (await get<{ launch?: Launch | null }>(token, '/api/launch')).launch ?? null;
