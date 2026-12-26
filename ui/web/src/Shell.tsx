@@ -1,8 +1,9 @@
 import { useState } from 'react';
-import type { DocumentEntry, Run, Timeline, Usage } from './api';
+import type { DocumentEntry, Launch, Run, Timeline, Usage } from './api';
 import { DocumentsView } from './DocumentsView';
 import { PhaseTimeline } from './PhaseTimeline';
 import { RunsTable } from './RunsTable';
+import { StartRun } from './StartRun';
 
 const STATUS: Record<string, string> = { 'in-progress': 'In progress', closed: 'Closed' };
 
@@ -14,13 +15,16 @@ interface ShellProps {
   error: string;
   busy: boolean;
   live: boolean;
+  launch: Launch | null;
+  onStart: (args: string) => Promise<void>;
+  onStop: () => Promise<void>;
   onRefresh: () => void;
   readDocument: (path: string) => Promise<string>;
   readTimeline: (run: string) => Promise<Timeline>;
   readUsage: () => Promise<Usage>;
 }
 
-export function Shell({ runs, documents, error, busy, live, onRefresh, readDocument, readTimeline, readUsage }: ShellProps) {
+export function Shell({ runs, documents, error, busy, live, launch, onStart, onStop, onRefresh, readDocument, readTimeline, readUsage }: ShellProps) {
   const [query, setQuery] = useState('');
   const [selectedId, setSelectedId] = useState('');
   const [page, setPage] = useState<'' | 'documents' | 'usage'>('');
@@ -59,6 +63,17 @@ export function Shell({ runs, documents, error, busy, live, onRefresh, readDocum
                 onChange={(event) => setQuery(event.target.value)}
               />
             </label>
+            <button
+              type="button"
+              className="run nav"
+              aria-current={page === '' && !selected}
+              onClick={() => {
+                setPage('');
+                setSelectedId('');
+              }}
+            >
+              New run
+            </button>
             <button
               type="button"
               className="run nav"
@@ -136,19 +151,10 @@ export function Shell({ runs, documents, error, busy, live, onRefresh, readDocum
         ) : selected ? (
           <RunFacts key={selected.id} run={selected} readTimeline={readTimeline} />
         ) : (
-          <Welcome />
+          <StartRun launch={launch} onStart={onStart} onStop={onStop} />
         )}
       </main>
     </div>
-  );
-}
-
-function Welcome() {
-  return (
-    <>
-      <h1>Your runs, in one place</h1>
-      <p className="lead">Select a run or open the documents on the left. To start a run, use the command line.</p>
-    </>
   );
 }
 

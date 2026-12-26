@@ -7,6 +7,8 @@ All notable changes to this package are documented here. The format follows
 ## [Unreleased]
 
 ### Added
+- The web app starts a run with the same arguments as the command, shows how it ended, and stops it. Server options
+  `--allow-tool` and `--pass-env` say what such a run may use.
 - The web app updates by itself when runs or documents change, shows whether it is connected, and asks for the new
   token after the server is restarted.
 - The UI server has a live feed, `GET /api/stream`, that names the runs and documents that changed.
