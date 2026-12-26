@@ -99,6 +99,15 @@ export interface Connection {
   checked: string;
 }
 
+export interface Settings {
+  path: string;
+  error: string;
+  problems: string[];
+  limits: [string, string, string][];
+  web: [string, string][];
+  sections: { name: string; rows: { key: string; value: string; set: boolean }[] }[];
+}
+
 async function get<Answer>(token: string, target: string): Promise<Answer> {
   const response = await fetch(target, { headers: { Authorization: `Bearer ${token}` } });
   if (response.status === 401) throw new WrongToken('That token was not accepted.');
@@ -117,6 +126,8 @@ export const fetchUsage = (token: string): Promise<Usage> => get<Usage>(token, '
 
 export const fetchConnections = async (token: string, id = ''): Promise<Connection[]> =>
   (await get<{ connections: Connection[] }>(token, `/api/connections${id ? `/${id}` : ''}`)).connections;
+
+export const fetchSettings = (token: string): Promise<Settings> => get<Settings>(token, '/api/config');
 
 export const fetchLaunch = async (token: string): Promise<Launch | null> =>
   (await get<{ launch?: Launch | null }>(token, '/api/launch')).launch ?? null;

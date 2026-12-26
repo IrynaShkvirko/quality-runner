@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
-import { fetchContent, fetchDocuments, fetchRuns, fetchTimeline, fetchUsage, fetchConnections, WrongToken, fetchLaunch, startRun, stopRun, answerRun, nextPhase, decidePermission, type DocumentEntry, type Launch, type Run } from './api';
+import { fetchContent, fetchDocuments, fetchRuns, fetchTimeline, fetchUsage, fetchConnections, fetchSettings, WrongToken, fetchLaunch, startRun, stopRun, answerRun, nextPhase, decidePermission, type DocumentEntry, type Launch, type Run } from './api';
 import { Shell } from './Shell';
 import { followChanges } from './stream';
 
@@ -108,6 +108,7 @@ export function App() {
         readTimeline={(run) => fetchTimeline(session.token, run)}
         readUsage={() => fetchUsage(session.token)}
         readConnections={(id) => fetchConnections(session.token, id)}
+        readSettings={() => fetchSettings(session.token)}
       />
     );
   }

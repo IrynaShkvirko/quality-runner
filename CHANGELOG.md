@@ -7,6 +7,8 @@ All notable changes to this package are documented here. The format follows
 ## [Unreleased]
 
 ### Added
+- The web app has a read-only **Config & limits** page: the budgets and other limits in force, what a run started from
+  the page may do, and every setting of `quality-runner.toml`, with defaults marked.
 - The web app has a **Connections** page: whether the Claude CLI and GitHub are signed in and whether the Jira, Figma
   and Playwright MCP servers answer, each with **Check again**. No check starts a model run.
 - In the web app, security files, feature notes, test cases and reports open as collapsible sections, without HTML
