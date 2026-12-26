@@ -44,6 +44,8 @@ with your words. **Start next phase** then opens a fresh session with the same a
 in memory, so after a restart, or to answer in more detail, resume the session in a terminal: the page shows the command.
 Closing the server stops the run.
 
+**Capabilities** lists the plugin's skills, sub-agents and guard scripts, read from its own files.
+
 **Config & limits** shows `quality-runner.toml` as it is now, with its defaults and the limits in force. It is
 read-only, and a value that looks like a secret is masked.
 

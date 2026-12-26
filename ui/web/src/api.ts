@@ -108,6 +108,18 @@ export interface Settings {
   sections: { name: string; rows: { key: string; value: string; set: boolean }[] }[];
 }
 
+export interface Ability {
+  name: string;
+  description: string;
+  facts: [string, string][];
+}
+
+export interface Abilities {
+  skills: Ability[];
+  agents: Ability[];
+  guards: Ability[];
+}
+
 async function get<Answer>(token: string, target: string): Promise<Answer> {
   const response = await fetch(target, { headers: { Authorization: `Bearer ${token}` } });
   if (response.status === 401) throw new WrongToken('That token was not accepted.');
@@ -128,6 +140,8 @@ export const fetchConnections = async (token: string, id = ''): Promise<Connecti
   (await get<{ connections: Connection[] }>(token, `/api/connections${id ? `/${id}` : ''}`)).connections;
 
 export const fetchSettings = (token: string): Promise<Settings> => get<Settings>(token, '/api/config');
+
+export const fetchAbilities = (token: string): Promise<Abilities> => get<Abilities>(token, '/api/capabilities');
 
 export const fetchLaunch = async (token: string): Promise<Launch | null> =>
   (await get<{ launch?: Launch | null }>(token, '/api/launch')).launch ?? null;
