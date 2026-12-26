@@ -1,7 +1,8 @@
 import { useState } from 'react';
-import type { DocumentEntry, Run, Timeline } from './api';
+import type { DocumentEntry, Run, Timeline, Usage } from './api';
 import { DocumentsView } from './DocumentsView';
 import { PhaseTimeline } from './PhaseTimeline';
+import { RunsTable } from './RunsTable';
 
 const STATUS: Record<string, string> = { 'in-progress': 'In progress', closed: 'Closed' };
 
@@ -15,12 +16,13 @@ interface ShellProps {
   onRefresh: () => void;
   readDocument: (path: string) => Promise<string>;
   readTimeline: (run: string) => Promise<Timeline>;
+  readUsage: () => Promise<Usage>;
 }
 
-export function Shell({ runs, documents, error, busy, onRefresh, readDocument, readTimeline }: ShellProps) {
+export function Shell({ runs, documents, error, busy, onRefresh, readDocument, readTimeline, readUsage }: ShellProps) {
   const [query, setQuery] = useState('');
   const [selectedId, setSelectedId] = useState('');
-  const [showDocuments, setShowDocuments] = useState(false);
+  const [page, setPage] = useState<'' | 'documents' | 'usage'>('');
   const [collapsed, setCollapsed] = useState(false);
   const shown = runs.filter((run) => run.id.toLowerCase().includes(query.trim().toLowerCase()));
   const selected = runs.find((run) => run.id === selectedId);
@@ -59,13 +61,24 @@ export function Shell({ runs, documents, error, busy, onRefresh, readDocument, r
             <button
               type="button"
               className="run nav"
-              aria-current={showDocuments}
+              aria-current={page === 'documents'}
               onClick={() => {
-                setShowDocuments(true);
+                setPage('documents');
                 setSelectedId('');
               }}
             >
               Documents
+            </button>
+            <button
+              type="button"
+              className="run nav"
+              aria-current={page === 'usage'}
+              onClick={() => {
+                setPage('usage');
+                setSelectedId('');
+              }}
+            >
+              Token usage
             </button>
             <h2 className="section">Runs</h2>
             <div className="scroll">
@@ -78,7 +91,7 @@ export function Shell({ runs, documents, error, busy, onRefresh, readDocument, r
                     aria-current={run.id === selectedId}
                     onClick={() => {
                       setSelectedId(run.id);
-                      setShowDocuments(false);
+                      setPage('');
                     }}
                   >
                     <span>{run.id}</span>
@@ -104,8 +117,17 @@ export function Shell({ runs, documents, error, busy, onRefresh, readDocument, r
           </>
         )}
       </aside>
-      <main className="main" data-view={showDocuments ? 'document' : undefined}>
-        {showDocuments ? (
+      <main className="main" data-view={page ? 'document' : undefined}>
+        {page === 'usage' ? (
+          <RunsTable
+            runs={runs}
+            read={readUsage}
+            onOpen={(id) => {
+              setSelectedId(id);
+              setPage('');
+            }}
+          />
+        ) : page === 'documents' ? (
           <DocumentsView documents={documents} read={readDocument} />
         ) : selected ? (
           <RunFacts key={selected.id} run={selected} readTimeline={readTimeline} />

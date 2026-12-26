@@ -22,6 +22,27 @@ export interface Timeline {
   phases: Phase[];
 }
 
+export interface UsageRow {
+  counts: string[];
+  unsplit: string;
+  total: string;
+  cost: string;
+}
+
+export interface RunUsage {
+  id: string;
+  status: string;
+  note: string;
+  usage: UsageRow | null;
+  phases: (UsageRow & { phase: string })[];
+}
+
+export interface Usage {
+  columns: string[];
+  priced: boolean;
+  runs: RunUsage[];
+}
+
 export class WrongToken extends Error {}
 
 export interface DocumentEntry {
@@ -44,6 +65,8 @@ export const fetchRuns = async (token: string): Promise<Run[]> =>
 
 export const fetchTimeline = async (token: string, run: string): Promise<Timeline> =>
   (await get<{ run: { timeline: Timeline } }>(token, `/api/runs/${encodeURIComponent(run)}`)).run.timeline;
+
+export const fetchUsage = (token: string): Promise<Usage> => get<Usage>(token, '/api/usage');
 
 export const fetchDocuments = async (token: string): Promise<DocumentEntry[]> =>
   (await get<{ documents: DocumentEntry[] }>(token, '/api/documents')).documents;
