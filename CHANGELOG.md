@@ -7,6 +7,8 @@ All notable changes to this package are documented here. The format follows
 ## [Unreleased]
 
 ### Added
+- `adapters/claude-code/_cli_runner.py`: starts, feeds and stops a headless `claude` process, for the web UI. The
+  process gets an allowlist of environment variables. Adapted from jarvis-agent.
 - `adapters/claude-code/_stream_json.py`: reads the stream-JSON output of a headless `claude` run, for the web UI.
   Adapted from jarvis-agent. Adds the missing `THIRD_PARTY_NOTICES.md`.
 - `adapters/claude-code/_cli_args.py`: builds the arguments of a headless `claude` run (new or resumed session,
