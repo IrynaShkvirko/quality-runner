@@ -65,9 +65,18 @@ def test_each_start_makes_a_new_token():
         assert first.token != second.token and len(first.token) >= 32
 
 
-def test_a_taken_port_is_an_error(server):
+def test_a_taken_port_is_an_error(server, project):
     with pytest.raises(SystemExit):
-        main(["--port", str(server.server_port)])
+        main(["--port", str(server.server_port), "--project", str(project())])
+
+
+def test_a_folder_without_a_config_is_an_error(bare_dir, monkeypatch, capsys):
+    monkeypatch.delenv("QUALITY_RUNNER_CONFIG", raising=False)
+
+    with pytest.raises(SystemExit):
+        main(["--port", "0", "--project", str(bare_dir)])
+
+    assert "quality-runner.toml not found" in capsys.readouterr().err
 
 
 def test_runs_as_a_script():
