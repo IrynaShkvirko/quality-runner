@@ -11,7 +11,7 @@ e2e/
   pages/                 one page object per screen
   api/schemas/           response schemas
   data/                  factories
-  tests/{feature}/       {area}.ui.spec.ts · {area}.api.spec.ts
+  tests/{feature}/       {area}.ui.spec.ts · {area}.api.spec.ts · {journey}.e2e.spec.ts
 ```
 `playwright.config.ts` takes `baseURL` from `BASE_URL` and sets `trace: 'retain-on-failure'`. `.gitignore` covers
 `node_modules/`, `test-results/`, `playwright-report/` and the saved sign-in state.

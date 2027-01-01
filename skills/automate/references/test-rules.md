@@ -21,6 +21,15 @@ The rules under "What a test proves" and "Never" hold in every repository.
   fails on the assertion about the bug, not earlier.
 - Write only the chosen cases. A new idea goes back to the case file, not into the code.
 
+## Level
+A planned case's level follows what it expects:
+
+- `api`: only a server answer or stored data (a refusal, permission, validation). Written as requests.
+- `ui`: one feature, with something seen on screen.
+- `e2e`: one journey across features.
+
+In doubt, take `ui`: never drop an expectation to lower a level.
+
 ## Independence and data
 - A test passes alone, in any order and in parallel with the others.
 - It creates what it needs through the API or a seed where there is one, through the UI only when the UI is what the

@@ -15,7 +15,8 @@ import _md
 import _selection
 import _testtree
 
-COLUMNS = ["Case", "Test file", "Status", "Data created", "Reason"]
+COLUMNS = ["Case", "Test file", "Status", "Data created", "Reason", "Level", "Why this level"]
+LEVELS = ("api", "ui", "e2e")    # what each means: skills/automate/references/test-rules.md
 HEADER = re.compile(r"^- (Repository|Folder|Language|Base|Branch|Approval):\s*(.*?)\s*$", re.M)
 APPROVED = re.compile(r"approved \d{4}-\d{2}-\d{2}")
 ALLOWED = {"chosen": ("automate", "left-out"), "expected_failure": ("expected-failure", "left-out"),
@@ -68,6 +69,20 @@ def _screen_problems(screens: list[dict], planned: list[str]) -> list[str]:
         problems += [f"screen {name}: {case} is not a planned case" for case in screen["cases"] if case not in planned]
     covered = {case for screen in screens for case in screen["cases"]}
     problems += [f"{case}: on no screen (an API case goes in the `api` row)" for case in planned if case not in covered]
+    return problems
+
+
+def _level_problems(rows: list[dict], screens: list[dict]) -> list[str]:
+    """An `api` case opens no screen, so it is in the `api` row only; a `ui` or `e2e` case is on a screen."""
+    on_api = {case for screen in screens if screen["screen"] == "api" for case in screen["cases"]}
+    on_screen = {case for screen in screens if screen["screen"] != "api" for case in screen["cases"]}
+    problems = []
+    for row in rows:
+        case, level = row.get("Case", ""), row.get("Level", "")
+        if level == "api" and case in on_screen:
+            problems.append(f"{case}: level `api`, so it belongs in the `api` screen row only")
+        elif level in ("ui", "e2e") and case in on_api - on_screen:
+            problems.append(f"{case}: level `{level}`, but it is only in the `api` screen row")
     return problems
 
 
@@ -143,7 +158,9 @@ def check(cfg, feature: str, files: list[Path], path: Path, approved: bool = Fal
 
     for row in rows:
         case = row.get("Case", "")
-        if row["cells"] != len(COLUMNS):
+        # a plan approved before plans had levels keeps its five cells
+        old = row["cells"] == len(COLUMNS) - 2 and APPROVED.fullmatch(header["Approval"])
+        if row["cells"] != len(COLUMNS) and not old:
             problems.append(f"{case}: a row needs {len(COLUMNS)} cells ({' | '.join(COLUMNS)})")
             continue
         if case not in groups:
@@ -158,6 +175,10 @@ def check(cfg, feature: str, files: list[Path], path: Path, approved: bool = Fal
             if not row["Reason"]:
                 problems.append(f"{case}: left out without a reason")
         else:
+            if not old and row["Level"] not in LEVELS:
+                problems.append(f"{case}: level `{row['Level']}`, but a planned case is {' or '.join(LEVELS)}")
+            elif not old and not row["Why this level"]:
+                problems.append(f"{case}: say why it is `{row['Level']}`")
             problem = _test_file(row, header["Folder"])
             if problem:
                 problems.append(f"{case}: {problem}")
@@ -165,7 +186,9 @@ def check(cfg, feature: str, files: list[Path], path: Path, approved: bool = Fal
                 problems.append(f"{case}: the reason must name the ticket ({', '.join(selected['tickets'])})")
 
     planned = [row["Case"] for row in rows if row.get("Case") in groups and row.get("Status") != "left-out"]
-    problems += _screen_problems(_screens(_md.section(text, "Screens")), planned)
+    screens = _screens(_md.section(text, "Screens"))
+    problems += _screen_problems(screens, planned)
+    problems += _level_problems([row for row in rows if row.get("Case") in planned], screens)
 
     if written and not problems:
         problems += missing_tests(cfg, feature, path)

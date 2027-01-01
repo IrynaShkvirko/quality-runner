@@ -7,6 +7,8 @@ All notable changes to this package are documented here. The format follows
 ## [Unreleased]
 
 ### Added
+- The `automate` plan gives every case a level (`api`, `ui` or `e2e`) and the reason, for you to approve. A plan
+  still waiting for approval needs the two new columns.
 - `automate {feature} --fix` fixes the tests for what CI and reviewers reported on the open pull request: at most three
   rounds, and the push still waits for your approval. `open-pr.py` updates a pull request that is still open.
 - **Fix what it reports** on the web run card starts that fix round.

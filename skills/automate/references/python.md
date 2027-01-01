@@ -10,7 +10,7 @@ e2e/
   pages/                 one page object per screen
   api/schemas/           response models
   data/                  factories
-  tests/{feature}/       test_{area}_ui.py · test_{area}_api.py
+  tests/{feature}/       test_{area}_ui.py · test_{area}_api.py · test_{journey}_e2e.py
 ```
 Copy `pyproject.toml`, `conftest.py` and `.gitignore` from [assets/python](../assets/python/). Its
 `tests/test_example.py` tries the setup and is not committed. Install inside the worktree:

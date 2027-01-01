@@ -25,11 +25,11 @@ The headings, header lines, column names and status words are fixed. The rest is
 
 ## Cases
 
-| Case | Test file | Status | Data created | Reason |
-|---|---|---|---|---|
-| PROJ-12/TC-1.1 | e2e/tests/orders/create.ui.spec.ts | automate | one order | |
-| PROJ-12/TC-1.3 | e2e/tests/orders/create.ui.spec.ts | expected-failure | one order | PROJ-51 |
-| PROJ-12/TC-1.6 | — | left-out | — | partly confirmed |
+| Case | Test file | Status | Data created | Reason | Level | Why this level |
+|---|---|---|---|---|---|---|
+| PROJ-12/TC-1.1 | e2e/tests/orders/create.ui.spec.ts | automate | one order | | ui | the new row is shown |
+| PROJ-12/TC-1.3 | e2e/tests/orders/create.ui.spec.ts | expected-failure | one order | PROJ-51 | ui | the error is on screen |
+| PROJ-12/TC-1.6 | — | left-out | — | partly confirmed | — | |
 
 ## Screens
 
@@ -53,6 +53,7 @@ The headings, header lines, column names and status words are fixed. The rest is
   - `automate`: a chosen case. `expected-failure`: the reason names its ticket. `left-out`: the reason says why.
   - **Test file:** a path from the repository root, inside the test folder. Cases of one screen or endpoint share one.
   - **Data created:** what the test leaves behind if its cleanup fails; `nothing` for a test that only reads.
+- **Level**, **Why this level:** see "Level" in `test-rules.md`; `—` when left out.
 - **Screens:** one row per screen the tests open, with every element they act on or assert, separated by `;`. The
   name is lowercase with hyphens; the address is a path of the app. API cases go in one row: `api | — | — | …`.
   List one element that shows the screen has loaded, for the test to wait for. Every planned case is in a row, and only planned cases. Do not list what appears only once a filed bug is fixed.

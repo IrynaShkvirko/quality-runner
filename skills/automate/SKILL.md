@@ -43,7 +43,7 @@ bug. Then check it and fix what it names:
 
 ## Step 4 — first approval
 
-Show the human the repository, folder, language and base branch; which case goes into which test file; the screens to explore; the expected failures with
+Show the human the repository, folder, language and base branch; which case goes into which test file, at which level and why; the screens to explore; the expected failures with
 their tickets; **every** left-out case with its reason; the data the tests create; new packages; and the differences
 from the profile. Ask for approval, whatever `cfg.gates.mode` says, and end the turn. Until the answer, write nothing
 outside the map: nothing in the target repository, no package installed, no branch.
