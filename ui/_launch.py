@@ -133,6 +133,8 @@ def detail(name: str, given: dict) -> str:
 
 MAX_BATCHES = 5    # sessions of Execute that start by themselves in a row
 PICK = re.compile(r"^\*\*PICK ONE:", re.M)    # the stop message's choices (SKILL.md "Stop message")
+# the canonical question of a gate with several decisions (assets/output/_gate-report.md), as a message's last line
+ACCEPT = re.compile(r"^\*\*(Accept all\b[^*\n]*\?)\*\*\s*\Z", re.M)
 NUMBERED = re.compile(r"^\d+\.\s+(.+)")
 BOLD = re.compile(r"\*\*(.+?)\*\*(\s*\(recommended\))?")
 
@@ -149,11 +151,14 @@ def project_name(cfg: _config.Config) -> str:
 
 
 def choices(message: str) -> dict | None:
-    """The question a stop message asks under **PICK ONE:**, for a run that did not ask it with ``ask_owner``: the
-    message's first line, and each action's bold name (or the whole line)."""
+    """The question a stop message asks in words, for a run that did not ask it with ``ask_owner``. Under
+    **PICK ONE:**, the message's first line and each action's bold name (or the whole line); else a closing
+    "Accept all…?" line with its two answers."""
     head = PICK.search(message)
     if not head:
-        return None
+        asked = ACCEPT.search(message)
+        options = ["Accept all recommendations", "Change some (say which)"]
+        return {"question": asked.group(1), "options": options} if asked else None
     options = []
     for line in message[head.end():].splitlines():
         item = NUMBERED.match(line)

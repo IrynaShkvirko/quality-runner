@@ -39,8 +39,10 @@ def _between_batches(text: str) -> bool:
 
 
 def _before_gate(commands: list) -> list:
-    """While Phase 3 waits at its gate, a deferral it proposes (``by: pending``) is not yet a failure."""
-    return [(script, [*arguments, "--gate"] if script == "cases/check-coverage-map.py" and arguments else arguments)
+    """While a phase waits at its gate, what the answer will settle is not yet a failure: a deferral Phase 3 proposes
+    (``by: pending``), and the tickets Phase 6 asks to file."""
+    asking = ("cases/check-coverage-map.py", "checks/check-writes.py")
+    return [(script, [*arguments, "--gate"] if script in asking and arguments else arguments)
             for script, arguments in commands]
 
 

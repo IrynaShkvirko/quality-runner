@@ -6,7 +6,9 @@ run summary on the feature ticket. A search that was not run reads later as "no 
 create the same bug twice. The writes file (`tracker.write_log`, form: references/markers.md "Writes file") records
 each search and each write as it happens; this check holds it to that.
 
-  check-writes.py (--feature KEY | --file PATH) [--drafted]
+  check-writes.py (--feature KEY | --file PATH) [--drafted] [--gate]
+    * `--gate` (the closing question is open): nothing is filed yet, so a `new-bug` needs no `## Bugs` row; with
+      `--drafted` it needs its `## BUG-n` section instead;
     * `--drafted` (a `single-approval` run): every `bug` write has its `## BUG-n` section, and the summary comment its
       `## Summary comment`, in the drafts file next to the writes file (`<name>.drafts.md`);
     * `## Duplicate search`: one row per finding (`BUG-n`); the Query is the JQL or `not searched: <reason>`; a JQL
@@ -45,7 +47,7 @@ sections = _md.sections
 rows = _md.table_rows
 
 
-def check(cfg, path: Path) -> tuple[list[str], dict]:
+def check(cfg, path: Path, gate: bool = False) -> tuple[list[str], dict]:
     text = _common.read_text(path, "writes file")
     sec = sections(text)
     probs: list[str] = []
@@ -109,7 +111,7 @@ def check(cfg, path: Path) -> tuple[list[str], dict]:
         if decisions.get(fid) not in (None, "new-bug"):
             probs.append(f"Bugs: {fid} is filed, but its duplicate-search decision is `{decisions[fid]}`")
     for fid, decided in decisions.items():
-        if decided == "new-bug" and fid not in bugs:
+        if decided == "new-bug" and fid not in bugs and not gate:
             probs.append(f"Bugs: {fid} is a new-bug with no row (a ticket, `human: KEY` or `not-filed: reason`)")
 
     bug_writes: dict[str, list[str]] = {}
@@ -153,8 +155,9 @@ def check(cfg, path: Path) -> tuple[list[str], dict]:
     return probs, summary
 
 
-def undrafted(path: Path) -> list[str]:
-    """The writes of ``path`` that have no draft: in a ``single-approval`` run the human's OK is given on the drafts."""
+def undrafted(path: Path, gate: bool = False) -> list[str]:
+    """The writes of ``path`` that have no draft: in a ``single-approval`` run the human's OK is given on the drafts.
+    While it is asked for (``gate``), every new bug that has no ticket needs its draft."""
     drafts = path.with_name(path.stem + ".drafts.md")
     text = drafts.read_text(encoding="utf-8", errors="replace") if drafts.is_file() else ""
     probs = ["the drafts file holds a token-shaped string"] if TOKEN.search(text) else []
@@ -165,23 +168,31 @@ def undrafted(path: Path) -> list[str]:
         head = re.escape(fid) if kind == "bug" else "Summary comment" if kind == "comment" else ""
         if head and not re.search(rf"^## {head}(?![\w-])", text, re.M):
             probs.append(f"Writes: {fid} {kind} was written with no draft in {drafts.name}")
+    if gate:
+        sec = sections(_common.read_text(path, "writes file"))
+        filed = {row[0] for row in rows(sec.get("Bugs", "")) if row}
+        for row in rows(sec.get("Duplicate search", "")):
+            if row[-1] == "new-bug" and row[0] not in filed \
+                    and not re.search(rf"^## {re.escape(row[0])}(?![\w-])", text, re.M):
+                probs.append(f"Drafts: {row[0]} is a new-bug with no draft in {drafts.name}")
     return probs
 
 
 def main(argv: list[str]) -> int:
     cfg_arg, argv = _common.split_config_arg(argv)
-    parser = _common.make_parser("check-writes.py", __doc__, "check-writes.py (--feature KEY | --file PATH) [--drafted]")
+    parser = _common.make_parser("check-writes.py", __doc__, "check-writes.py (--feature KEY | --file PATH) [--drafted] [--gate]")
     parser.add_argument("--feature", metavar="KEY")
     parser.add_argument("--file", metavar="PATH")
     parser.add_argument("--drafted", action="store_true")
+    parser.add_argument("--gate", action="store_true")
     args = parser.parse_args(argv)
     if bool(args.feature) == bool(args.file):
         raise _common.UsageError("give exactly one of --feature KEY or --file PATH")
     cfg = _config.load(cfg_arg)
     path = Path(args.file) if args.file else cfg.path("tracker.write_log", feature=args.feature)
-    probs, summary = check(cfg, path)
+    probs, summary = check(cfg, path, args.gate)
     if args.drafted:
-        probs += undrafted(path)
+        probs += undrafted(path, args.gate)
     _common.info(f"writes: findings {summary['findings']} · searched {summary['searched']} · not searched {summary['not_searched']} · "
                  f"new bugs {summary['new_bugs']} · filed {summary['filed']} · by the human {summary['filed_by_human']} · not filed "
                  f"{summary['not_filed']} · summary comment {summary['summary_comment']} · problems {len(probs)}")
