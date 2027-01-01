@@ -24,6 +24,8 @@ All notable changes to this package are documented here. The format follows
 - The web app goes on with Execute by itself after a card batch, in a fresh session, up to 5 times in a row.
 
 ### Changed
+- The web app shows a test-case file as a table with each case's result, filters and search. Open a case for its steps,
+  expected result and evidence; the coverage map and the rest of the file are folded below.
 - A session whose turn is over but whose process stays, for instance because of a dev server it started, is ended after
   a quiet minute. The web app says when a running session has gone quiet, and offers **Continue** after a failed or
   stopped one.
