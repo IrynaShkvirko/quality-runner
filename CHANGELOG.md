@@ -24,6 +24,7 @@ All notable changes to this package are documented here. The format follows
 - The web app goes on with Execute by itself after a card batch, in a fresh session, up to 5 times in a row.
 
 ### Changed
+- The run's title bar in the web app stays at the top while you scroll the conversation.
 - The web app takes a message while a phase runs and sends it when the phase ends. It never answers a question you
   have not seen: then the message waits for you to send or remove it.
 - The web app's pages are words in a bar at the top, with Connections, Capabilities and Config & limits under
