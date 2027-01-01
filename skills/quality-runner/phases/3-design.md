@@ -267,7 +267,9 @@ line for the report comes from its output, not from counting by hand; the script
 their number from note §6 (for mobile also the second-platform number — from the `**Number:**` line). Report —
 [_gate-report.md](../assets/output/_gate-report.md) + [3-design.md](../assets/output/3-design.md): to the
 human — tasks and surfaces in human language, what is covered, what is excluded or deferred and why, and the sample
-case; the full map — in the TC file. `python3 scripts/checks/check-gate-report.py --file {report file}` must pass before you show it ([_gate-report.md](../assets/output/_gate-report.md) §"Check before showing").
+case; the full map — in the TC file.
+
+**Test plan** — write it (Output) before the gate and commit it with the TC file; it needs no approval. `python3 scripts/checks/check-gate-report.py --file {report file}` must pass before you show it ([_gate-report.md](../assets/output/_gate-report.md) §"Check before showing").
 Mobile — after the coverage axes, the second-platform set and the exploration track per
 [3-mobile-sets.md](../references/3-mobile-sets.md); to the gate — the number with its derivation by the formula and the
 reverse check (the map's `### Second platform` section). The human decides the scope (every cut —
@@ -276,7 +278,7 @@ briefly), the categorization and the sample's form. Every `by: pending` row is n
 the answer, an accepted cut gets `by: P3 gate` (or the ticket or name they gave); a refused one becomes a case.
 
 ### Step 8 — Expand the remaining cases and check the output
-After OK — write the body of each register case following the sample's form. The main agent expands, without
+After OK — update the test plan, then write the body of each register case following the sample's form. The main agent expands, without
 sub-agents (`SKILL.md` §"Sub-agents per phase"): an expander copying the register does not see the rules and the gate
 decisions, and net-new candidates are born from the writing itself — each new candidate goes through Step 5. Cases — in
 the order positive (happy path — the foundation) → negative → permission → edge → integration; security — outside the
@@ -302,6 +304,8 @@ truth: a case edited in the TMS is edited back here, not the other way round.
   type, three axes, boundary values, decision tables, transitions), cases, the tail (checklist before the run, questions
   to PM / dev). Headings, field labels and markers — verbatim from [markers.md](../references/markers.md); the prose in
   `cfg.project.language`.
+- **Test plan** at `cfg.qa.test_plans`; form —
+  [_TEST_PLAN_TEMPLATE.md](../assets/templates/_TEST_PLAN_TEMPLATE.md), prose in `cfg.project.language`.
 - **TMS copy** (`cfg.tms.handoff ≠ none`) — the CSV in `cfg.tms.export_dir` and what the hand-off returned.
 - **Note §6** — this phase's bug candidates (with the `technique:` field); Phase 3 does not write §3.
 - **Contract for Phase 4:** cases ready for the static check; do not occupy the verdict slot; Phase 4 leaves stubs with

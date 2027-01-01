@@ -348,6 +348,7 @@ All run state lives in the user's project under these paths, never in the skill 
 | `qa.modules` | {path to a list or an inline list} | product modules (kebab-case) — folder names for notes and test cases, and `Module` tags |
 | `qa.feature_notes` | `{root}/feature-notes/{module}/{feature}.md` | feature note; mobile — `{root}/feature-notes/mobile/{module}/{feature}.md` |
 | `qa.test_cases` | `{root}/test-cases/{module}/{type}-vX.Y.md` | test-case files; mobile — `{root}/test-cases/mobile/{module}/…` |
+| `qa.test_plans` | `{root}/test-plans/{module}/{feature}.md` | one-page test plan of a feature (Phase 3 writes, Phase 6 updates) |
 | `qa.coverage_matrix` | `{root}/test-cases/{module}/coverage-matrix.md` | cross-run module rollup; `none` → no module matrix |
 | `qa.runs` | `{root}/quality-runner/runs/` | run journals (`{YYYY-MM-DD}-{module}-{platform}.md`) and their `.events.jsonl` |
 | `qa.tags` | `{root}/test-cases/_TAGS.md` | tag dictionary (a copy of the template with the project's modules) |

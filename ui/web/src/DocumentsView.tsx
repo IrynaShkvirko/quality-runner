@@ -7,6 +7,7 @@ import { DocumentView } from './DocumentView';
 const KINDS = [
   { kind: 'context', label: 'Context', empty: 'No context files yet.' },
   { kind: 'note', label: 'Feature notes', empty: 'No feature notes yet.' },
+  { kind: 'plan', label: 'Test plan', empty: 'No test plan yet. A run writes one when it designs the cases.' },
   { kind: 'test_cases', label: 'Test cases', empty: 'No test cases yet.' },
   { kind: 'bugs', label: 'Bugs', empty: 'No bugs yet.' },
   { kind: 'report', label: 'Reports', empty: 'No reports yet.' },

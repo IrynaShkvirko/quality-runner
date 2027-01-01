@@ -40,6 +40,7 @@ import _journal  # noqa: E402
 GATE = "live-executor-guard"
 
 # Generic device command words (any project); the project adds more through guards.device_commands.
+BLIND_KEYS = ("qa.test_cases", "qa.test_plans", "qa.feature_notes")   # they hold the expected results
 BUILTIN_COMMANDS = ("adb", "maestro", "xcrun simctl")
 # Channel tool values that do not name an MCP tool prefix.
 NON_TOOLS = {"none", "human", "manual", "ui-login", "ui-flow", "builtin-browser", "curl", "mcp", ""}
@@ -74,7 +75,7 @@ class Guard:
 
     def _blind_dirs(self) -> list[str]:
         names = []
-        for key in ("qa.test_cases", "qa.feature_notes"):
+        for key in BLIND_KEYS:
             names.append(self.cfg.base_dir(key).name)
         return names
 
@@ -89,7 +90,7 @@ class Guard:
 
     def _leak_path_regex(self):
         rels = []
-        for key in ("qa.test_cases", "qa.feature_notes"):
+        for key in BLIND_KEYS:
             rels.append(re.escape(self.cfg.rel(self.cfg.base_dir(key)).rstrip("/") + "/"))
         return re.compile("|".join(rels))
 

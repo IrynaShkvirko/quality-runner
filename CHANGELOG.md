@@ -7,6 +7,8 @@ All notable changes to this package are documented here. The format follows
 ## [Unreleased]
 
 ### Added
+- A one-page test plan for each feature, written with the test cases and updated at the report. The web app shows it
+  in a **Test plan** tab under Documents.
 - A documentation site: the pages of `docs/` with search and navigation, published to GitHub Pages under `/docs/`.
 - The `automate` plan gives every case a level (`api`, `ui` or `e2e`) and the reason, for you to approve. A plan
   still waiting for approval needs the two new columns.

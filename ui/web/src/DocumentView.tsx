@@ -5,6 +5,8 @@ import { ContextView } from './ContextView';
 import { sectionsOf, tidy } from './documents';
 import { DocumentSections } from './DocumentSections';
 import { noteOf } from './notes';
+import { planOf } from './testPlan';
+import { TestPlanView } from './TestPlanView';
 import { testCasesOf } from './testCases';
 import { TestCasesView } from './TestCasesView';
 
@@ -68,6 +70,8 @@ export function DocumentView({ path, kind, read, version }: DocumentViewProps) {
   if (context) return <ContextView context={context} />;
   const tests = kind === 'test_cases' ? testCasesOf(content) : null;
   if (tests) return <TestCasesView found={tests} />;
+  const plan = kind === 'plan' ? planOf(content) : null;
+  if (plan) return <TestPlanView plan={plan} />;
   const doc = kind === 'note' ? noteOf(content) : sectionsOf(content);
   if (doc.sections.length) return <DocumentSections doc={doc} />;
   return <Markdown>{doc.intro || tidy(content)}</Markdown>;

@@ -23,7 +23,7 @@ MAX_BYTES = 2 * 1024 * 1024
 HEADER_TEXT = ("date", "status", "platform", "env", "build")
 HEADER_LISTS = ("modules", "phases")
 # kind -> the config key whose folder holds it
-DOCUMENTS = {"context": "context.file", "note": "qa.feature_notes", "test_cases": "qa.test_cases",
+DOCUMENTS = {"context": "context.file", "note": "qa.feature_notes", "plan": "qa.test_plans", "test_cases": "qa.test_cases",
              "report": "reports.dir", "writes": "tracker.write_log"}
 SUFFIXES = (".md", ".json")
 WORKTREES = ".claude/worktrees"

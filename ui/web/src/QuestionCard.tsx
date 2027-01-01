@@ -14,13 +14,13 @@ export const ACCEPT_ALL = /^accept all\b/i;
 const ABOUT: Record<string, string[]> = {
   Explore: ['note', 'context'],
   Define: ['note', 'context'],
-  Design: ['test_cases', 'note'],
+  Design: ['test_cases', 'plan', 'note'],
   Verify: ['test_cases', 'note'],
   Execute: ['report', 'test_cases'],
   Report: ['report', 'test_cases'],
 };
 
-const NAME: Record<string, string> = { context: 'context', note: 'feature note', test_cases: 'test cases', report: 'report' };
+const NAME: Record<string, string> = { context: 'context', note: 'feature note', plan: 'test plan', test_cases: 'test cases', report: 'report' };
 
 export const ago = (seconds: number): string => {
   const minutes = Math.floor(seconds / 60);
