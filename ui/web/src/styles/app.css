@@ -180,7 +180,7 @@ table { width: 100%; border-collapse: collapse; font-size: var(--font-size-sm); 
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .launch-state[data-state='waiting'] { color: var(--color-wait); }
 /* Brought into view clear of the bar above and the message box below. */
-.thread > .decision { scroll-margin-block: calc(var(--appbar-height) + 12px) 210px; }
+.thread > .decision { scroll-margin-block: calc(var(--appbar-height) + 68px) 210px; }
 .question { align-self: stretch; display: flex; flex-direction: column; gap: 10px; padding: 16px; border: 1px solid var(--color-accent); border-radius: var(--radius-card); }
 .question h2 { margin: 0; font-size: var(--font-size-lg); line-height: 1.35; overflow-wrap: anywhere; color: var(--color-text-strong); }
 .next { height: 36px; }
@@ -466,7 +466,7 @@ table { width: 100%; border-collapse: collapse; font-size: var(--font-size-sm); 
 .decision-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
 .approve { height: 36px; padding: 0 18px; border: 0; border-radius: var(--radius-control); background: var(--color-wait); color: var(--color-page); font-weight: var(--font-weight-semibold); }
 .approve:disabled { opacity: 0.5; }
-.run-header { flex-wrap: nowrap; min-height: 56px; box-sizing: border-box; padding-block: 8px; }
+.run-header { position: sticky; top: var(--appbar-height); z-index: 15; flex-wrap: nowrap; min-height: 56px; box-sizing: border-box; padding-block: 8px; background: color-mix(in srgb, var(--color-main-top) 85%, transparent); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); }
 /* By baseline: the ticket link is in a smaller mono font, so centred boxes would leave its text off the line. */
 .crumbs { display: flex; align-items: baseline; gap: 8px; min-width: 0; font-size: var(--font-size-sm); }
 .project-badge { align-self: center; display: inline-grid; place-items: center; flex: none; width: 22px; height: 22px; border-radius: 6px; background: color-mix(in srgb, var(--color-accent) 18%, var(--color-field)); color: var(--color-accent); font-size: var(--font-size-xs); font-weight: var(--font-weight-semibold); }
