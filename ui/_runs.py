@@ -28,6 +28,8 @@ DOCUMENTS = {"context": "context.file", "note": "qa.feature_notes", "plan": "qa.
 SUFFIXES = (".md", ".json")
 WORKTREES = ".claude/worktrees"
 TICKET_KEY = re.compile(r"\b[A-Z][A-Z0-9_]+-\d+\b")
+# the line of a test-case file that names the note it was designed from
+NOTE_LINK = re.compile(r"^- Feature note:[ \t]*`([^`]+)`", re.M)
 TITLE = re.compile(r"^- \*\*Title:\*\*[ \t]*(.+?)[ \t]*$", re.M)
 MAX_TITLE = 120
 
@@ -269,8 +271,27 @@ def _documents(cfg: _config.Config) -> dict[str, tuple[str, Path]]:
     return found
 
 
+def _features(cfg: _config.Config, kind: str, path: Path) -> list[str]:
+    """The features a document is about: by its name, by the note a test-case file links, or by the folder that
+    ``reports.key`` gives the feature. [] for a file of no one feature, such as the tag dictionary."""
+    if kind == "test_cases":
+        try:
+            text = _read(path)
+        except (OSError, TooLarge):
+            return []
+        return sorted({Path(note).name.split(".")[0] for note in NOTE_LINK.findall(text)})
+    if kind == "report":
+        key = str(cfg.get("reports.key")).split("/")
+        if "{feature}" not in key:
+            return []
+        parts = path.with_suffix("").parts
+        index = len(parts) - len(key) + key.index("{feature}")
+        return [parts[index]] if index >= 0 else []
+    return [path.name.split(".")[0]]
+
+
 def list_documents(cfg: _config.Config) -> list[dict]:
-    return [{"path": name, "kind": kind, "modified": _modified(path)}
+    return [{"path": name, "kind": kind, "modified": _modified(path), "features": _features(cfg, kind, path)}
             for name, (kind, path) in _documents(cfg).items()]
 
 

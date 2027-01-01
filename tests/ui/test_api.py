@@ -65,6 +65,21 @@ def test_the_test_plan_is_a_document_of_its_own(cfg):
     assert listed["qa-work/test-plans/orders/rename.md"] == "plan"
 
 
+def test_each_document_says_which_feature_it_is_about(cfg):
+    write(cfg.root / "qa-work/context/KEY-4.security.md", "x\n")
+    write(cfg.root / "qa-work/test-cases/orders/regression-v1.0.md",
+          "## Links\n\n- Feature note: `qa-work/feature-notes/orders/KEY-4.md`\n")
+    write(cfg.root / "qa-work/reports/shop/orders/KEY-4/2026-08-06-orders-web.md", "x\n")
+
+    features = {row["path"]: row["features"] for row in _runs.list_documents(cfg)}
+
+    assert features["qa-work/context/KEY-4.security.md"] == ["KEY-4"]
+    assert features["qa-work/test-cases/orders/regression-v1.0.md"] == ["KEY-4"]
+    assert features["qa-work/reports/shop/orders/KEY-4/2026-08-06-orders-web.md"] == ["KEY-4"]
+    assert features["qa-work/test-cases/orders/smoke-v1.0.md"] == []
+    assert features[NOTE] == ["rename"]
+
+
 def test_documents_by_kind(cfg):
     listed = {row["path"]: row["kind"] for row in respond(cfg, "/api/documents")[1]["documents"]}
 

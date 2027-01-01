@@ -26,6 +26,8 @@ All notable changes to this package are documented here. The format follows
 - The web app goes on with Execute by itself after a card batch, in a fresh session, up to 5 times in a row.
 
 ### Changed
+- Documents in the web app are grouped by feature: pick one to see its context, test plan, test cases, bugs and
+  reports. The Feature notes tab is gone; a note still opens from a run's question card and side panel.
 - The web app's Documents have a **Bugs** tab: a card for each bug of a feature with its severity, steps, expected and
   actual result, evidence, files, APIs and ticket.
 - The run report lists confirmed bugs that wait for your approval, instead of saying that there are no new bugs.

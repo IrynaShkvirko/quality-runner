@@ -58,13 +58,13 @@ describe('App', () => {
     await waitFor(() => expect(screen.getByRole('list', { name: 'Phases' }).textContent).toBe('Explore · gate waiting for you'));
   });
 
-  it('opens documents by kind, newest first', async () => {
-    const entry = (path: string, kind: string, modified: string) => ({ path, kind, modified });
+  it('opens the documents of a feature, newest first', async () => {
+    const entry = (path: string, kind: string, modified: string) => ({ path, kind, modified, features: ['promo'] });
     const fetch = answer(200, {
       runs: [],
       documents: [
-        entry('notes/old.md', 'note', '2026-08-01'),
-        entry('notes/promo codes.md', 'note', '2026-08-06'),
+        entry('context/old.md', 'context', '2026-08-01'),
+        entry('context/promo codes.md', 'context', '2026-08-06'),
         entry('cases/promo.json', 'test_cases', '2026-08-06'),
       ],
     });
@@ -73,15 +73,15 @@ describe('App', () => {
 
     fireEvent.click(await screen.findByRole('button', { name: 'Documents' }));
     expect((await screen.findByRole('heading', { level: 1 })).textContent).toBe('Promo codes');
-    expect(fetch).toHaveBeenCalledWith('/api/documents/content?path=notes%2Fpromo%20codes.md', expect.anything());
+    expect(fetch).toHaveBeenCalledWith('/api/documents/content?path=context%2Fpromo%20codes.md', expect.anything());
 
-    fireEvent.keyDown(screen.getByRole('tab', { name: /Feature notes/ }), { key: 'ArrowRight' });
-    fireEvent.keyDown(screen.getByRole('tab', { name: /Test plan/ }), { key: 'ArrowRight' });
-    expect(screen.getByRole('tab', { name: /Test cases/ }).getAttribute('aria-selected')).toBe('true');
+    fireEvent.keyDown(screen.getByRole('tab', { name: 'Context' }), { key: 'ArrowRight' });
+    fireEvent.keyDown(screen.getByRole('tab', { name: 'Test plan' }), { key: 'ArrowRight' });
+    expect(screen.getByRole('tab', { name: 'Test cases' }).getAttribute('aria-selected')).toBe('true');
     expect((await screen.findByText(/"cases"/)).textContent).toBe('{\n  "cases": [\n    1\n  ]\n}');
 
-    fireEvent.click(screen.getByRole('tab', { name: /Reports/ }));
-    expect(screen.getByText('No reports yet.')).toBeTruthy();
+    fireEvent.click(screen.getByRole('tab', { name: 'Reports' }));
+    expect(screen.getByText('No report for promo yet.')).toBeTruthy();
   });
 
   it('shows tokens per run and phase, and opens a run from the table', async () => {

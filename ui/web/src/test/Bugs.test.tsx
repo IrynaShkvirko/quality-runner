@@ -90,7 +90,7 @@ describe('the bugs of a feature', () => {
   });
 
   it('are cards in a tab of the documents', async () => {
-    const entry = (path: string, kind: string) => ({ path, kind, modified: '2027-01-01' });
+    const entry = (path: string, kind: string) => ({ path, kind, modified: '2027-01-01', features: ['KEY-4'] });
     const files: Record<string, string> = { 'notes/KEY-4.md': NOTE, 'writes/KEY-4.drafts.md': DRAFTS, 'writes/KEY-4.md': WRITES };
     const documents = [entry('notes/KEY-4.md', 'note'), entry('writes/KEY-4.drafts.md', 'writes'), entry('writes/KEY-4.md', 'writes')];
     render(<DocumentsView documents={documents} read={async (path) => files[path]} />);
