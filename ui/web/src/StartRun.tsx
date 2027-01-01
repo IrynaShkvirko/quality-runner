@@ -95,7 +95,7 @@ export function StartRun({ launch, gates, over = '', compose, busy = false, onSt
         <p className="lead">
           Say what to test in your own words: the ticket or pull request (or a feature name), web or mobile, the
           environment, and anything else worth knowing. To write tests for a feature whose cases were run live, type{' '}
-          <code>automate {'{feature}'}</code>.
+          <code>automate {'{feature}'}</code>, with case ids to automate only those.
         </p>
         <RunInput
           disabled={sending}

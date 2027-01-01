@@ -13,6 +13,9 @@ interface Session {
 const reason = (error: unknown): string =>
   error instanceof TypeError ? 'The server cannot be reached.' : (error as Error).message;
 
+/** A message the server starts as a run of its own, which is then the one to show. */
+const automates = (text: string): boolean => /^\s*automate\b/i.test(text);
+
 export function App() {
   const [session, setSession] = useState<Session | null>(null);
   const [draft, setDraft] = useState('');
@@ -112,6 +115,7 @@ export function App() {
         }}
         onAnswer={async (id, answer, files) => {
           await answerRun(session.token, id, answer, files);
+          chosen.current = automates(answer) ? '' : chosen.current;
           await load(session.token, true);
         }}
         onDrop={async (id) => {
@@ -120,6 +124,7 @@ export function App() {
         }}
         onNext={async (id, message, files) => {
           await nextPhase(session.token, id, message, files);
+          chosen.current = automates(message ?? '') ? '' : chosen.current;
           await load(session.token, true);
         }}
         onDecide={async (id, request, allow, all) => {

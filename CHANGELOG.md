@@ -7,6 +7,8 @@ All notable changes to this package are documented here. The format follows
 ## [Unreleased]
 
 ### Added
+- `automate` can be typed into a run's message box in the web app, and takes case ids (`automate tc 1.1`) to write
+  tests for those cases only.
 - A one-page test plan for each feature, written with the test cases and updated at the report. The web app shows it
   in a **Test plan** tab under Documents.
 - A documentation site: the pages of `docs/` with search and navigation, published to GitHub Pages under `/docs/`.

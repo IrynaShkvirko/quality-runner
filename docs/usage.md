@@ -72,7 +72,7 @@ is in <pull request link>": the ticket or pull request, the platform and the env
 and your words go to the run as notes. Without an environment the default one is used. The command line takes
 arguments only.
 
-To write tests for a feature whose test cases were run live, type `automate {feature} [--lang typescript|python]
+To write tests for a feature whose test cases were run live, type `automate {feature} [TC-1.1 …] [--lang typescript|python]
 [--repo name]`. It starts [`/quality-runner:automate`](../skills/automate/SKILL.md), whose two approvals and other
 questions arrive as question cards. It has no phases, so no **Start next phase**, and takes no worktree of its own
 with `--parallel`: it reads the project folder's test cases and makes the worktree for the tests itself. Run one

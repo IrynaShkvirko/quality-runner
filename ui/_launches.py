@@ -125,10 +125,14 @@ class Launches:
 
     def answer(self, session: str, answer: str, files: object = ()) -> tuple[int, dict]:
         run = self._of(session) or self._new()    # a new one has no session, so it refuses with the reason
+        if line := run.asks_for_tests(answer):    # a run of its own: no session of a QA run can start the skill
+            return self.start(line, "", files)
         return run.answer(session, answer, files)
 
     def next_phase(self, session: str, words: str = "", files: object = ()) -> tuple[int, dict]:
         run = self._of(session) or self._new()
+        if line := run.asks_for_tests(words):
+            return self.start(line, "", files)
         return run.next_phase(session, words, files)
 
     def decide(self, session: str, request: str, allow: bool, every: bool = False) -> tuple[int, dict]:
