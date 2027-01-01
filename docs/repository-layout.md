@@ -27,7 +27,8 @@ adapters/generic/        L1: the gates by hand, for any agent
 ui/                      the local web app: ui_server.py and the React page in ui/web
 evals/                   the skill run on scenarios against fake sources and scored
 observability/           local Grafana stack (docker compose) and the quality-runner dashboard
-docs/                    event schema, how-it-works.html, IMPROVEMENTS.md (the improvement tracker)
+docs/                    these documents and how-it-works.html; .vitepress/ builds them into the docs site
+package.json             the docs site only (VitePress): npm run docs:dev, docs:build, docs:preview
 examples/ci/             a CI workflow that runs the gate checks in a QA repository
 tests/                   unit tests of the scripts and adapters
 .github/                 CI of this repository (test.yml), issue and pull request templates

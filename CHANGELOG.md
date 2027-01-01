@@ -7,6 +7,7 @@ All notable changes to this package are documented here. The format follows
 ## [Unreleased]
 
 ### Added
+- A documentation site: the pages of `docs/` with search and navigation, published to GitHub Pages under `/docs/`.
 - The `automate` plan gives every case a level (`api`, `ui` or `e2e`) and the reason, for you to approve. A plan
   still waiting for approval needs the two new columns.
 - `automate {feature} --fix` fixes the tests for what CI and reviewers reported on the open pull request: at most three
