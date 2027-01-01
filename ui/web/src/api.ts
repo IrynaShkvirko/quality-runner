@@ -204,6 +204,8 @@ export interface DocumentEntry {
   path: string;
   kind: string;
   modified: string;
+  /** The features the file is about; none for a file of no one feature. */
+  features?: string[];
 }
 
 /** Which started run a read is about: the latest one without a key. */

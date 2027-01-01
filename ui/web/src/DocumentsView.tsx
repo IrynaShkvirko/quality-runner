@@ -3,17 +3,21 @@ import type { DocumentEntry } from './api';
 import { BugsView } from './BugsView';
 import { DocumentView } from './DocumentView';
 
-/** The server's document kinds, in the order the method writes them. Bugs are gathered from a feature's files. */
-const KINDS = [
-  { kind: 'context', label: 'Context', empty: 'No context files yet.' },
-  { kind: 'note', label: 'Feature notes', empty: 'No feature notes yet.' },
-  { kind: 'plan', label: 'Test plan', empty: 'No test plan yet. A run writes one when it designs the cases.' },
-  { kind: 'test_cases', label: 'Test cases', empty: 'No test cases yet.' },
-  { kind: 'bugs', label: 'Bugs', empty: 'No bugs yet.' },
-  { kind: 'report', label: 'Reports', empty: 'No reports yet.' },
+/** The tabs of a feature, in the order the method writes the files. Bugs are gathered from its note and drafts. */
+const TABS = [
+  { kind: 'context', label: 'Context', empty: 'No context file' },
+  { kind: 'plan', label: 'Test plan', empty: 'No test plan' },
+  { kind: 'test_cases', label: 'Test cases', empty: 'No test cases' },
+  { kind: 'bugs', label: 'Bugs', empty: 'No bugs' },
+  { kind: 'report', label: 'Reports', empty: 'No report' },
 ];
 
+/** The picker's entry for files of no one feature. */
+const OTHER = '';
+
 const fileName = (path: string): string => path.slice(path.lastIndexOf('/') + 1).replace(/\.md$/, '');
+
+const featuresOf = (entry: DocumentEntry): string[] => (entry.features?.length ? entry.features : [OTHER]);
 
 interface DocumentsViewProps {
   documents: DocumentEntry[];
@@ -23,71 +27,99 @@ interface DocumentsViewProps {
 }
 
 export function DocumentsView({ documents, read, initial }: DocumentsViewProps) {
-  const filesOf = (kind: string) =>
-    documents
-      .filter((entry) => (kind === 'bugs' ? entry.kind === 'note' && !entry.path.endsWith('.bug-drafts.md') : entry.kind === kind))
-      .sort((a, b) => b.modified.localeCompare(a.modified));
+  // The drafts and writes of a run are only read by the Bugs tab.
+  const shown = documents.filter((entry) => entry.kind !== 'writes').sort((a, b) => b.modified.localeCompare(a.modified));
+  const features = [...new Set(shown.flatMap(featuresOf))].sort((a, b) => Number(a === OTHER) - Number(b === OTHER));
+  const first = shown.find((entry) => entry.path === initial);
+  const [wantedFeature, setWantedFeature] = useState<string | null>(first ? featuresOf(first)[0]! : null);
+  // The feature with the newest file opens by itself.
+  const feature = wantedFeature !== null && features.includes(wantedFeature) ? wantedFeature : (features[0] ?? OTHER);
+
+  const own = shown.filter((entry) => featuresOf(entry).includes(feature));
+  const note = own.find((entry) => entry.kind === 'note' && !entry.path.endsWith('.bug-drafts.md'));
+  const filesOf = (kind: string) => (kind === 'bugs' ? (note && feature !== OTHER ? [note] : []) : own.filter((entry) => entry.kind === kind));
+
+  // A feature note has no tab: it is shown only when a run's card or panel asked for it.
   const [kind, setKind] = useState(
-    () => documents.find((entry) => entry.path === initial)?.kind ?? KINDS.find((tab) => filesOf(tab.kind).length > 0)?.kind ?? 'context',
+    () => first?.kind ?? TABS.find((tab) => filesOf(tab.kind).length > 0)?.kind ?? 'context',
   );
   const [wanted, setWanted] = useState(initial ?? '');
 
   const files = filesOf(kind);
-  // The newest file opens by itself, also when the chosen one is gone after a refresh.
   const open = files.find((entry) => entry.path === wanted) ?? files[0];
+  const tab = TABS.find((found) => found.kind === kind);
 
-  // Stay on the file being read when the live feed brings a newer one.
+  // Stay on what is being read when the live feed brings a newer file.
   useEffect(() => {
+    if (features.length && feature !== wantedFeature) setWantedFeature(feature);
     if (open && open.path !== wanted) setWanted(open.path);
-  }, [open?.path]);
+  }, [feature, open?.path]);
+
+  const pick = (next: string) => {
+    setWantedFeature(next);
+    if (kind === 'note') setKind('context');
+  };
 
   const onKeyDown = (event: KeyboardEvent<HTMLButtonElement>) => {
     const step = event.key === 'ArrowRight' ? 1 : event.key === 'ArrowLeft' ? -1 : 0;
     if (step === 0) return;
-    const index = KINDS.findIndex((tab) => tab.kind === kind);
-    const next = KINDS[(index + step + KINDS.length) % KINDS.length]!.kind;
+    const index = TABS.findIndex((found) => found.kind === kind);
+    const next = TABS[(index + step + TABS.length) % TABS.length]!.kind;
     setKind(next);
     document.getElementById(`tab-${next}`)?.focus();
   };
 
   return (
     <div className="documents">
+      {features.length ? (
+        <div className="features" role="group" aria-label="Feature">
+          <span>Feature</span>
+          {features.map((name) => (
+            <button key={name} type="button" className="file" aria-current={name === feature} onClick={() => pick(name)}>
+              {name || 'Other'}
+            </button>
+          ))}
+        </div>
+      ) : null}
       <div role="tablist" aria-label="Documents" className="tabs">
-        {KINDS.map((tab) => (
+        {TABS.map((found) => (
           <button
-            key={tab.kind}
-            id={`tab-${tab.kind}`}
+            key={found.kind}
+            id={`tab-${found.kind}`}
             type="button"
             role="tab"
             className="tab"
-            aria-selected={tab.kind === kind}
+            aria-selected={found.kind === kind}
             aria-controls="document-panel"
-            tabIndex={tab.kind === kind ? 0 : -1}
-            onClick={() => setKind(tab.kind)}
+            tabIndex={found.kind === kind || (!tab && found === TABS[0]) ? 0 : -1}
+            data-empty={filesOf(found.kind).length ? undefined : ''}
+            onClick={() => setKind(found.kind)}
             onKeyDown={onKeyDown}
           >
-            {tab.label} {tab.kind === 'bugs' ? null : <span className="count">{filesOf(tab.kind).length}</span>}
+            {found.label}
           </button>
         ))}
       </div>
-      <div role="tabpanel" id="document-panel" aria-labelledby={`tab-${kind}`}>
+      <div role="tabpanel" id="document-panel" aria-label={tab ? tab.label : 'Feature note'}>
         {open ? (
           <>
-            <ul className="files" aria-label="Files">
-              {files.map((entry) => (
-                <li key={entry.path}>
-                  <button
-                    type="button"
-                    className="file"
-                    title={entry.path}
-                    aria-current={entry.path === open.path}
-                    onClick={() => setWanted(entry.path)}
-                  >
-                    {fileName(entry.path)}
-                  </button>
-                </li>
-              ))}
-            </ul>
+            {files.length > 1 ? (
+              <ul className="files" aria-label="Files">
+                {files.map((entry) => (
+                  <li key={entry.path}>
+                    <button
+                      type="button"
+                      className="file"
+                      title={entry.path}
+                      aria-current={entry.path === open.path}
+                      onClick={() => setWanted(entry.path)}
+                    >
+                      {fileName(entry.path)}
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            ) : null}
             <article className="card document" aria-label={fileName(open.path)}>
               {kind === 'bugs' ? (
                 <BugsView key={`bugs ${open.path}`} note={open} documents={documents} read={read} />
@@ -97,7 +129,10 @@ export function DocumentsView({ documents, read, initial }: DocumentsViewProps) 
             </article>
           </>
         ) : (
-          <p className="note">{KINDS.find((tab) => tab.kind === kind)!.empty}</p>
+          <p className="note">
+            {tab?.empty ?? 'No feature note'}
+            {feature ? ` for ${feature}` : ''} yet.
+          </p>
         )}
       </div>
     </div>
