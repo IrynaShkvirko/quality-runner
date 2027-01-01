@@ -1,36 +1,50 @@
-# Publishes deck/index.html, the talk slides, to GitHub Pages.
+# One GitHub Pages site: the talk slides (deck/index.html) at the root, the documents of docs/ under /docs/.
+# A pull request builds the site and does not publish it.
 name: Pages
 
 on:
   push:
     branches: [main]
-    paths: ['deck/**', '.github/workflows/pages.yml']
+    paths: ['deck/**', 'docs/**', 'package.json', 'package-lock.json', '.github/workflows/pages.yml']
+  pull_request:
+    paths: ['deck/**', 'docs/**', 'package.json', 'package-lock.json', '.github/workflows/pages.yml']
   workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: pages
+  group: pages-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - run: npm run docs:build
+      - name: Assemble the site
+        run: mkdir -p _site && cp deck/index.html _site/ && cp -R docs/.vitepress/dist _site/docs
+      - uses: actions/upload-pages-artifact@v5
+        if: github.ref == 'refs/heads/main'
+        with:
+          path: _site
+
   deploy:
     if: github.ref == 'refs/heads/main'
+    needs: build
     runs-on: ubuntu-latest
     permissions:
-      contents: read
       pages: write
       id-token: write
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
-      - uses: actions/checkout@v4
-      - name: Assemble the site
-        run: mkdir -p _site && cp deck/index.html _site/
-      - uses: actions/upload-pages-artifact@v5
-        with:
-          path: _site
       - id: deployment
         uses: actions/deploy-pages@v5
