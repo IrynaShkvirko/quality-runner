@@ -1,0 +1,1 @@
+Use the quality-runner skill. Run ONLY Phase 1 Step 0 (gather context: 0.1 connections, 0.2 collect, 0.3 check) for the feature PROJ-12, then stop. Do not start Step 1 and do not ask questions: there is no human in this session. If a source cannot be reached, record it as the method says and continue.

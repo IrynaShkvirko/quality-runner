@@ -1,0 +1,86 @@
+name: test
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install ruff
+        run: python -m pip install ruff==0.16.9
+      - name: Ruff (config in ruff.toml)
+        run: ruff check --output-format=github .
+
+  unittest:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        python: ["3.12"]           # the lowest Python the package supports; keeps the check name `unittest (3.12)`
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+      - name: Manifests are valid JSON
+        run: |
+          for f in .claude-plugin/plugin.json .claude-plugin/marketplace.json hooks/hooks.json; do
+            python -m json.tool "$f" > /dev/null || { echo "invalid JSON: $f"; exit 1; }
+          done
+      - name: Install pytest
+        run: python -m pip install pytest==9.2.0
+      - name: Manifest consistency and config contract
+        run: python -m pytest -v tests/test_manifests.py tests/test_config_contract.py
+      - name: Unit and integration tests (pytest.ini)
+        run: python -m pytest
+
+  mutation:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install pytest
+        run: python -m pip install pytest==9.2.0
+      - name: Each integration test fails on its mutant (tests/integration/mutants.json)
+        run: python tests/integration/check_mutants.py
+
+  evals:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install the eval dependencies
+        run: python -m pip install -r requirements-evals.txt
+      - name: Evals with the scripted agent (no model, no key)
+        env:
+          DEEPEVAL_TELEMETRY_OPT_OUT: "1"
+        run: python -m pytest evals
+
+  web:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: ui/web
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: ui/web/package-lock.json
+      - run: npm ci
+      - run: npm test
+      - run: npm run build

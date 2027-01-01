@@ -1,0 +1,4 @@
+---
+name: useronly
+model: haiku
+---

@@ -1,0 +1,64 @@
+import { useEffect, useState } from 'react';
+import { Markdown } from './components/Markdown';
+import { parseContext } from './context';
+import { ContextView } from './ContextView';
+import { sectionsOf, tidy } from './documents';
+import { DocumentSections } from './DocumentSections';
+import { noteOf } from './notes';
+
+/** JSON is indented; a file that is not valid JSON is shown as it is. */
+function indented(text: string): string {
+  try {
+    return JSON.stringify(JSON.parse(text), null, 2);
+  } catch {
+    return text;
+  }
+}
+
+interface DocumentViewProps {
+  path: string;
+  /** The server's document kind, e.g. `note`. */
+  kind: string;
+  read: (path: string) => Promise<string>;
+}
+
+/** One file. The caller gives it a `key`, so another file starts from an empty state. */
+export function DocumentView({ path, kind, read }: DocumentViewProps) {
+  const [content, setContent] = useState<string | null>(null);
+  const [error, setError] = useState('');
+
+  useEffect(() => {
+    let current = true;
+    read(path).then(
+      (text) => current && setContent(text),
+      (failure: Error) => current && setError(failure.message),
+    );
+    return () => {
+      current = false;
+    };
+    // `read` is a new function on every render of the caller; the file only changes with `path`.
+  }, [path]);
+
+  if (error) {
+    return (
+      <p role="alert" className="note error">
+        {error}
+      </p>
+    );
+  }
+  if (content === null) return <p className="note">Loading…</p>;
+  if (path.endsWith('.json')) {
+    return (
+      <div className="markdown">
+        <pre>
+          <code>{indented(content)}</code>
+        </pre>
+      </div>
+    );
+  }
+  const context = parseContext(content);
+  if (context) return <ContextView context={context} />;
+  const doc = kind === 'note' ? noteOf(content) : sectionsOf(content);
+  if (doc.sections.length) return <DocumentSections doc={doc} />;
+  return <Markdown>{doc.intro || tidy(content)}</Markdown>;
+}

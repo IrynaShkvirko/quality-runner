@@ -1,0 +1,94 @@
+name: evals
+
+# The evals with the real agent (evals/README.md): each task's Phase 1-2 run against the fake Jira and GitHub MCP
+# servers, scored by the deterministic metrics over several trials. Calls a model, so it runs only by hand
+# (Actions → evals → Run workflow), not on every PR; the stand-in evals run on every PR in test.yml.
+# Secrets, all passed only as environment variables:
+#   ANTHROPIC_API_KEY             required: the agent's key
+#   OTEL_EXPORTER_OTLP_ENDPOINT   optional: a hosted OTLP endpoint; when set, the scores also go to Grafana
+#   OTEL_EXPORTER_OTLP_HEADERS    optional: that endpoint's headers (`Authorization=…`)
+# The report (evals/results/<time>/) is uploaded as an artifact and shown in the job summary.
+on:
+  workflow_dispatch:
+    inputs:
+      trials:
+        description: "Trials per eval"
+        required: false
+        default: "3"
+      model:
+        description: "Model for the agent (empty: the CLI default)"
+        required: false
+        default: ""
+      budget_usd:
+        description: "Spending cap per agent turn, USD"
+        required: false
+        default: "3"
+      update_baseline:
+        description: "Make this run the real baseline (uploads evals/baseline.json to commit by hand)"
+        type: boolean
+        required: false
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: evals
+  cancel-in-progress: false
+
+jobs:
+  evals:
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    env:
+      QR_EVAL_REAL: "1"
+      QR_EVAL_TRIALS: ${{ inputs.trials }}
+      QR_AGENT_MODEL: ${{ inputs.model }}
+      QR_AGENT_BUDGET_USD: ${{ inputs.budget_usd }}
+      QR_EVAL_UPDATE_BASELINE: ${{ inputs.update_baseline && '1' || '' }}
+      QR_EVAL_RESULTS: ${{ github.workspace }}/eval-results
+      DEEPEVAL_TELEMETRY_OPT_OUT: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Install the eval dependencies and the Claude Code CLI
+        run: |
+          python -m pip install -r requirements-evals.txt
+          npm install -g @anthropic-ai/claude-code
+      - name: Check the key is there
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+        run: |
+          if [ -z "$ANTHROPIC_API_KEY" ]; then
+            echo "::error::The ANTHROPIC_API_KEY repository secret is not set (Settings → Secrets and variables → Actions)."
+            exit 1
+          fi
+      - name: Evals with the real agent
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          OTEL_EXPORTER_OTLP_ENDPOINT: ${{ secrets.OTEL_EXPORTER_OTLP_ENDPOINT }}
+          OTEL_EXPORTER_OTLP_HEADERS: ${{ secrets.OTEL_EXPORTER_OTLP_HEADERS }}
+        run: python -m pytest evals -v -rs
+      - name: Report in the job summary
+        if: always()
+        run: |
+          report=$(ls -d eval-results/*/ 2>/dev/null | tail -1)
+          if [ -n "$report" ]; then cat "${report}report.md" >> "$GITHUB_STEP_SUMMARY"; else echo "No eval report: the run stopped before scoring." >> "$GITHUB_STEP_SUMMARY"; fi
+      - name: Upload the report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: eval-report
+          path: eval-results/
+          if-no-files-found: ignore
+      - name: Upload the new baseline
+        if: inputs.update_baseline
+        uses: actions/upload-artifact@v4
+        with:
+          name: eval-baseline
+          path: evals/baseline.json

@@ -1,0 +1,4 @@
+---
+name: withmodel
+model: sonnet
+---

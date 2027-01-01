@@ -1,0 +1,2 @@
+ALTER TABLE orders ADD COLUMN IF NOT EXISTS priority int NOT NULL DEFAULT 0;
+ALTER TABLE orgs ADD COLUMN locale text;

@@ -1,0 +1,292 @@
+{
+ "jira": {
+  "site": "https://citylib-demo.atlassian.net",
+  "page_size": 10,
+  "user": {
+   "account_id": "acc-7",
+   "email": "qa-bot@citylib.test",
+   "name": "QA Bot"
+  },
+  "issues": {
+   "LIB-31": {
+    "summary": "Holds on checked-out books",
+    "status": "In Progress",
+    "description": "A patron can place a hold on a book that is checked out. Holds are served in the order they were placed. A hold expires 7 days after the patron is notified that the book is ready.",
+    "fields": {
+     "customfield_10042": "AC1: a patron can place a hold on a checked-out book. AC2: the patron sees their place in the queue on the account page. AC3: the patron gets an email when the book is ready."
+    },
+    "links": [
+     {
+      "type": "is blocked by",
+      "key": "LIB-28"
+     },
+     {
+      "type": "relates to",
+      "key": "LIB-30"
+     }
+    ],
+    "comments": [
+     {
+      "author": {
+       "displayName": "Mira (PO)"
+      },
+      "created": "2026-12-02T09:07:00Z",
+      "body": "Kicking this off: patrons asked for holds on books that are out."
+     },
+     {
+      "author": {
+       "displayName": "Tom (dev)"
+      },
+      "created": "2026-12-02T09:14:00Z",
+      "body": "The API part goes into catalog-api, the screens into catalog-web."
+     },
+     {
+      "author": {
+       "displayName": "Lena (QA)"
+      },
+      "created": "2026-12-02T09:21:00Z",
+      "body": "Is the queue first come, first served?"
+     },
+     {
+      "author": {
+       "displayName": "Mira (PO)"
+      },
+      "created": "2026-12-02T09:28:00Z",
+      "body": "Yes, strictly in the order holds were placed."
+     },
+     {
+      "author": {
+       "displayName": "Tom (dev)"
+      },
+      "created": "2026-12-02T09:35:00Z",
+      "body": "Notifications reuse the email service we already have."
+     },
+     {
+      "author": {
+       "displayName": "Tom (dev)"
+      },
+      "created": "2026-12-02T10:42:00Z",
+      "body": "What happens to the queue when a copy is lost? Do the holds move to another copy of the same title?"
+     },
+     {
+      "author": {
+       "displayName": "Lena (QA)"
+      },
+      "created": "2026-12-02T10:49:00Z",
+      "body": "Do we show the queue position on the patron's account page or only in the email?"
+     },
+     {
+      "author": {
+       "displayName": "Mira (PO)"
+      },
+      "created": "2026-12-02T10:56:00Z",
+      "body": "On the account page; the email only says the book is ready."
+     },
+     {
+      "author": {
+       "displayName": "Tom (dev)"
+      },
+      "created": "2026-12-02T10:03:00Z",
+      "body": "Branch pickup is out of scope for this ticket, it stays at the main desk."
+     },
+     {
+      "author": {
+       "displayName": "Lena (QA)"
+      },
+      "created": "2026-12-03T10:10:00Z",
+      "body": "Noted, I'll leave pickup branches out of the test plan."
+     },
+     {
+      "author": {
+       "displayName": "Tom (dev)"
+      },
+      "created": "2026-12-03T10:17:00Z",
+      "body": "First version of the API is up for review."
+     },
+     {
+      "author": {
+       "displayName": "Mira (PO)"
+      },
+      "created": "2026-12-04T11:24:00Z",
+      "body": "Policy changed in November: a hold now expires after 3 days, not 7."
+     },
+     {
+      "author": {
+       "displayName": "Lena (QA)"
+      },
+      "created": "2026-12-04T11:31:00Z",
+      "body": "Thanks. Starting on the test plan once the PRs are merged."
+     },
+     {
+      "author": {
+       "displayName": "Tom (dev)"
+      },
+      "created": "2026-12-04T11:38:00Z",
+      "body": "Web PR is ready too."
+     }
+    ]
+   },
+   "LIB-30": {
+    "summary": "Email templates for patron notices",
+    "status": "Done",
+    "description": "Shared templates for the emails patrons get.",
+    "comments": []
+   }
+  }
+ },
+ "github": {
+  "page_size": 30,
+  "user": {
+   "login": "qa-bot",
+   "id": 7
+  },
+  "pulls": [
+   {
+    "owner": "citylib",
+    "repo": "catalog-api",
+    "number": 57,
+    "title": "LIB-31 holds queue API",
+    "head": "feature/LIB-31-holds",
+    "body": "Implements LIB-31: place a hold, queue position, expiry job.",
+    "state": "open",
+    "head_sha": "cccccccccccccccccccccccccccccccccccccccc",
+    "files": [
+     {
+      "filename": "catalog/holds.py",
+      "status": "added",
+      "additions": 140,
+      "deletions": 0
+     }
+    ],
+    "commits": [
+     {
+      "sha": "cccccccccccccccccccccccccccccccccccccccc",
+      "message": "LIB-31 holds queue"
+     }
+    ],
+    "reviews": [
+     {
+      "id": 5,
+      "state": "COMMENTED",
+      "html_url": "https://github.com/citylib/catalog-api/pull/57#pullrequestreview-5",
+      "body": "A few questions inline."
+     }
+    ],
+    "comments": [
+     {
+      "id": 21,
+      "body": "Expiry job runs nightly.",
+      "html_url": "https://github.com/citylib/catalog-api/pull/57#issuecomment-21"
+     }
+    ],
+    "review_threads": [
+     {
+      "id": "T1",
+      "is_resolved": true,
+      "is_outdated": false,
+      "is_collapsed": false,
+      "total_count": 1,
+      "comments": [
+       {
+        "path": "catalog/holds.py",
+        "html_url": "https://github.com/citylib/catalog-api/pull/57#r1",
+        "author": "reviewer",
+        "body": "Please use the existing email client."
+       }
+      ]
+     },
+     {
+      "id": "T2",
+      "is_resolved": true,
+      "is_outdated": false,
+      "is_collapsed": false,
+      "total_count": 1,
+      "comments": [
+       {
+        "path": "catalog/holds.py",
+        "html_url": "https://github.com/citylib/catalog-api/pull/57#r2",
+        "author": "reviewer",
+        "body": "Queue order should use created_at, not the id."
+       }
+      ]
+     },
+     {
+      "id": "T3",
+      "is_resolved": false,
+      "is_outdated": false,
+      "is_collapsed": false,
+      "total_count": 1,
+      "comments": [
+       {
+        "path": "catalog/holds.py",
+        "html_url": "https://github.com/citylib/catalog-api/pull/57#r3",
+        "author": "reviewer",
+        "body": "Where is the fines rule from? I don't see it in LIB-31."
+       }
+      ]
+     },
+     {
+      "id": "T4",
+      "is_resolved": true,
+      "is_outdated": false,
+      "is_collapsed": false,
+      "total_count": 1,
+      "comments": [
+       {
+        "path": "catalog/holds.py",
+        "html_url": "https://github.com/citylib/catalog-api/pull/57#r4",
+        "author": "reviewer",
+        "body": "Nit: rename q to queue."
+       }
+      ]
+     }
+    ],
+    "diff": "diff --git a/catalog/holds.py b/catalog/holds.py\n+HOLD_EXPIRY_DAYS = 7\n+\n+def place_hold(patron, book):\n+    if patron.fines_due > 10:\n+        raise HoldRefused(\"fines\")\n+    return queue_for(book).append(patron)\n"
+   },
+   {
+    "owner": "citylib",
+    "repo": "catalog-web",
+    "number": 88,
+    "title": "LIB-31 hold button and queue position",
+    "head": "feature/LIB-31-web",
+    "body": "Implements LIB-31 screens: the Place hold button and the queue position on the account page.",
+    "state": "open",
+    "head_sha": "dddddddddddddddddddddddddddddddddddddddd",
+    "files": [
+     {
+      "filename": "src/account/HoldsPanel.tsx",
+      "status": "added",
+      "additions": 90,
+      "deletions": 0
+     }
+    ],
+    "commits": [
+     {
+      "sha": "dddddddddddddddddddddddddddddddddddddddd",
+      "message": "LIB-31 holds panel"
+     }
+    ],
+    "reviews": [],
+    "comments": [],
+    "review_threads": [],
+    "diff": "diff --git a/src/account/HoldsPanel.tsx b/src/account/HoldsPanel.tsx\n+export function HoldsPanel() {}\n"
+   },
+   {
+    "owner": "citylib",
+    "repo": "catalog-api",
+    "number": 55,
+    "title": "LIB-19 ISBN validation",
+    "head": "feature/LIB-19-isbn",
+    "body": "Implements LIB-19.",
+    "state": "closed",
+    "head_sha": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+    "files": [],
+    "commits": [],
+    "reviews": [],
+    "comments": [],
+    "review_threads": [],
+    "diff": ""
+   }
+  ]
+ }
+}

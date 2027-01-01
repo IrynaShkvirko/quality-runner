@@ -1,0 +1,4 @@
+
+[guards]
+output_cap_tool_patterns = ["tracker"]
+frame_tools = ["mcp__device__screenshot"]

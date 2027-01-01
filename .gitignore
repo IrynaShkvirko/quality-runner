@@ -1,0 +1,25 @@
+.DS_Store
+__pycache__/
+*.pyc
+.claude/settings.local.json
+CLAUDE.local.md
+CHANGELOG.md
+IMPROVEMENTS.md
+
+# files the Claude desktop app saves into the working folder
+Claude outputs/
+.ruff_cache/
+
+# DeepEval: its run cache, and the env files it reads keys from (keys stay out of git)
+.deepeval/
+.env
+.env.local
+.env.*.local
+
+# Eval reports (evals/README.md): one folder per run
+evals/results/
+
+# the web UI: installed packages and the build (ui/web)
+ui/web/node_modules/
+ui/web/dist/
+.python-version

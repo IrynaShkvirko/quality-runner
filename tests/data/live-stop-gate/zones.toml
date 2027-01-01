@@ -1,0 +1,13 @@
+
+[[guards.stop_gate_zones]]
+dir = "qa-work/regression/runs"
+prefix = "REG"
+live = ['^\|\s*\**CELL-\d+']
+unit = "cell"
+rule = "skills/regression: stop conditions"
+
+[[guards.stop_gate_zones]]
+dir = "qa-work/verification-flow"
+glob = "verify-run-*.md"
+prefix = "VER"
+unit = "ticket"

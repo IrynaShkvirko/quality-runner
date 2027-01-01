@@ -1,0 +1,12 @@
+
+[[context.jira.fields]]
+name = "Description"
+id = "description"
+
+[[context.jira.fields]]
+name = "Comments"
+id = "comment"
+
+[[context.jira.fields]]
+name = "Acceptance criteria"
+id = "customfield_10042"

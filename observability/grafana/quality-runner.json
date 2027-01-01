@@ -1,0 +1,1407 @@
+{
+ "uid": "quality-runner",
+ "title": "quality-runner",
+ "tags": [
+  "quality-runner",
+  "claude-code"
+ ],
+ "timezone": "browser",
+ "schemaVersion": 39,
+ "version": 1,
+ "editable": true,
+ "time": {
+  "from": "now-7d",
+  "to": "now"
+ },
+ "refresh": "",
+ "templating": {
+  "list": [
+   {
+    "name": "prom",
+    "label": "Prometheus",
+    "type": "datasource",
+    "query": "prometheus",
+    "current": {},
+    "hide": 0
+   },
+   {
+    "name": "tempo",
+    "label": "Tempo",
+    "type": "datasource",
+    "query": "tempo",
+    "current": {},
+    "hide": 0
+   },
+   {
+    "name": "loki",
+    "label": "Loki",
+    "type": "datasource",
+    "query": "loki",
+    "hide": 0,
+    "current": {},
+    "options": [],
+    "refresh": 1,
+    "regex": ""
+   },
+   {
+    "name": "run",
+    "label": "Run",
+    "type": "query",
+    "datasource": {
+     "type": "prometheus",
+     "uid": "${prom}"
+    },
+    "query": {
+     "query": "label_values(qr_tokens, qr_run)",
+     "refId": "run"
+    },
+    "definition": "label_values(qr_tokens, qr_run)",
+    "refresh": 2,
+    "multi": true,
+    "includeAll": true,
+    "allValue": ".*",
+    "current": {},
+    "sort": 2
+   }
+  ]
+ },
+ "panels": [
+  {
+   "id": 1,
+   "type": "row",
+   "title": "quality-runner runs (run-events.py otel, sent at every gate)",
+   "collapsed": false,
+   "gridPos": {
+    "x": 0,
+    "y": 0,
+    "w": 24,
+    "h": 1
+   },
+   "panels": []
+  },
+  {
+   "id": 2,
+   "title": "API-equivalent cost (selected runs)",
+   "type": "stat",
+   "gridPos": {
+    "x": 0,
+    "y": 1,
+    "w": 6,
+    "h": 4
+   },
+   "datasource": {
+    "type": "prometheus",
+    "uid": "${prom}"
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "prometheus",
+      "uid": "${prom}"
+     },
+     "expr": "sum(last_over_time(qr_cost_api_equivalent{qr_run=~\"$run\"}[$__range]))",
+     "legendFormat": "",
+     "instant": true,
+     "range": false
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "unit": "currencyUSD",
+     "noValue": "Not configured: [pricing.models] is empty, so only tokens are exported. Fill it (references/setup.md §\"Token prices\") and the next gate sends the cost."
+    },
+    "overrides": []
+   },
+   "options": {},
+   "description": "Tokens x [pricing.models] list prices - what the same calls would cost through the API. Not a bill."
+  },
+  {
+   "id": 3,
+   "title": "Tokens (selected runs)",
+   "type": "stat",
+   "gridPos": {
+    "x": 6,
+    "y": 1,
+    "w": 6,
+    "h": 4
+   },
+   "datasource": {
+    "type": "prometheus",
+    "uid": "${prom}"
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "prometheus",
+      "uid": "${prom}"
+     },
+     "expr": "sum(last_over_time(qr_tokens{qr_run=~\"$run\"}[$__range]))",
+     "legendFormat": "",
+     "instant": true,
+     "range": false
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "unit": "short"
+    },
+    "overrides": []
+   },
+   "options": {}
+  },
+  {
+   "id": 4,
+   "title": "Guard blocks",
+   "type": "stat",
+   "gridPos": {
+    "x": 12,
+    "y": 1,
+    "w": 6,
+    "h": 4
+   },
+   "datasource": {
+    "type": "prometheus",
+    "uid": "${prom}"
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "prometheus",
+      "uid": "${prom}"
+     },
+     "expr": "sum(last_over_time(qr_guard_blocks{qr_run=~\"$run\"}[$__range]))",
+     "legendFormat": "",
+     "instant": true,
+     "range": false
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "unit": "short"
+    },
+    "overrides": []
+   },
+   "options": {},
+   "description": "A guard refused an action: live-executor, gate-wait, skeptic, model, event-file protection, stop gates."
+  },
+  {
+   "id": 5,
+   "title": "Check failures",
+   "type": "stat",
+   "gridPos": {
+    "x": 18,
+    "y": 1,
+    "w": 6,
+    "h": 4
+   },
+   "datasource": {
+    "type": "prometheus",
+    "uid": "${prom}"
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "prometheus",
+      "uid": "${prom}"
+     },
+     "expr": "sum(last_over_time(qr_check_failures{qr_run=~\"$run\"}[$__range]))",
+     "legendFormat": "",
+     "instant": true,
+     "range": false
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "unit": "short"
+    },
+    "overrides": []
+   },
+   "options": {},
+   "description": "Package check scripts that did not pass (a violation, a config or input error, a crash)."
+  },
+  {
+   "id": 6,
+   "title": "Tokens by phase",
+   "type": "barchart",
+   "gridPos": {
+    "x": 0,
+    "y": 5,
+    "w": 12,
+    "h": 8
+   },
+   "datasource": {
+    "type": "prometheus",
+    "uid": "${prom}"
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "prometheus",
+      "uid": "${prom}"
+     },
+     "expr": "sum by (qr_phase) (last_over_time(qr_tokens{qr_run=~\"$run\"}[$__range]))",
+     "legendFormat": "{{qr_phase}}",
+     "instant": true,
+     "range": false,
+     "format": "table"
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "unit": "short"
+    },
+    "overrides": []
+   },
+   "options": {
+    "xField": "qr_phase"
+   },
+   "description": "Input, output, cache write and cache read together; the split is in the table below."
+  },
+  {
+   "id": 7,
+   "title": "API-equivalent cost by phase",
+   "type": "barchart",
+   "gridPos": {
+    "x": 12,
+    "y": 5,
+    "w": 12,
+    "h": 8
+   },
+   "datasource": {
+    "type": "prometheus",
+    "uid": "${prom}"
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "prometheus",
+      "uid": "${prom}"
+     },
+     "expr": "sum by (qr_phase) (last_over_time(qr_cost_api_equivalent{qr_run=~\"$run\"}[$__range]))",
+     "legendFormat": "{{qr_phase}}",
+     "instant": true,
+     "range": false,
+     "format": "table"
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "unit": "currencyUSD",
+     "noValue": "Not configured: [pricing.models] is empty, so only tokens are exported. Fill it (references/setup.md §\"Token prices\") and the next gate sends the cost."
+    },
+    "overrides": []
+   },
+   "options": {
+    "xField": "qr_phase"
+   },
+   "description": "Tokens x [pricing.models] list prices per phase. Empty when [pricing.models] is empty (tokens only)."
+  },
+  {
+   "id": 8,
+   "title": "Phase duration",
+   "type": "barchart",
+   "gridPos": {
+    "x": 0,
+    "y": 13,
+    "w": 8,
+    "h": 8
+   },
+   "datasource": {
+    "type": "prometheus",
+    "uid": "${prom}"
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "prometheus",
+      "uid": "${prom}"
+     },
+     "expr": "sum by (qr_phase) (last_over_time(qr_phase_duration{qr_run=~\"$run\"}[$__range]))",
+     "legendFormat": "{{qr_phase}}",
+     "instant": true,
+     "range": false,
+     "format": "table"
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "unit": "s"
+    },
+    "overrides": []
+   },
+   "options": {
+    "xField": "qr_phase"
+   }
+  },
+  {
+   "id": 9,
+   "title": "Sub-agents by phase and role",
+   "type": "table",
+   "gridPos": {
+    "x": 8,
+    "y": 13,
+    "w": 8,
+    "h": 8
+   },
+   "datasource": {
+    "type": "prometheus",
+    "uid": "${prom}"
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "prometheus",
+      "uid": "${prom}"
+     },
+     "expr": "sum by (qr_phase, qr_role) (last_over_time(qr_agents{qr_run=~\"$run\"}[$__range]))",
+     "legendFormat": "",
+     "instant": true,
+     "range": false,
+     "format": "table"
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "noValue": "none in the selected runs"
+    },
+    "overrides": []
+   },
+   "options": {},
+   "transformations": [
+    {
+     "id": "organize",
+     "options": {
+      "excludeByName": {
+       "Time": true
+      },
+      "renameByName": {
+       "qr_phase": "Phase",
+       "qr_role": "Role",
+       "Value": "Sub-agents"
+      },
+      "indexByName": {}
+     }
+    },
+    {
+     "id": "sortBy",
+     "options": {
+      "sort": [
+       {
+        "field": "Sub-agents",
+        "desc": true
+       }
+      ]
+     }
+    }
+   ],
+   "description": "How many sub-agents each phase started, per role (a re-launch counts again)."
+  },
+  {
+   "id": 10,
+   "title": "Gates by phase",
+   "type": "table",
+   "gridPos": {
+    "x": 16,
+    "y": 13,
+    "w": 8,
+    "h": 8
+   },
+   "datasource": {
+    "type": "prometheus",
+    "uid": "${prom}"
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "prometheus",
+      "uid": "${prom}"
+     },
+     "expr": "sum by (qr_phase) (last_over_time(qr_gates{qr_run=~\"$run\"}[$__range]))",
+     "legendFormat": "",
+     "instant": true,
+     "range": false,
+     "format": "table"
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "noValue": "none in the selected runs"
+    },
+    "overrides": []
+   },
+   "options": {},
+   "transformations": [
+    {
+     "id": "organize",
+     "options": {
+      "excludeByName": {
+       "Time": true
+      },
+      "renameByName": {
+       "qr_phase": "Phase",
+       "Value": "Gates"
+      },
+      "indexByName": {}
+     }
+    }
+   ],
+   "description": "How many human gates each phase held (a gate question asked again counts again)."
+  },
+  {
+   "id": 11,
+   "title": "Check scripts: runs and failures",
+   "type": "table",
+   "gridPos": {
+    "x": 0,
+    "y": 21,
+    "w": 12,
+    "h": 8
+   },
+   "datasource": {
+    "type": "prometheus",
+    "uid": "${prom}"
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "prometheus",
+      "uid": "${prom}"
+     },
+     "expr": "sum by (qr_script) (last_over_time(qr_checks{qr_run=~\"$run\"}[$__range]))",
+     "legendFormat": "",
+     "instant": true,
+     "range": false,
+     "format": "table"
+    },
+    {
+     "refId": "B",
+     "datasource": {
+      "type": "prometheus",
+      "uid": "${prom}"
+     },
+     "expr": "sum by (qr_script) (last_over_time(qr_check_failures{qr_run=~\"$run\"}[$__range]))",
+     "legendFormat": "",
+     "instant": true,
+     "range": false,
+     "format": "table"
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "noValue": "none in the selected runs"
+    },
+    "overrides": []
+   },
+   "options": {},
+   "transformations": [
+    {
+     "id": "merge",
+     "options": {}
+    },
+    {
+     "id": "organize",
+     "options": {
+      "excludeByName": {
+       "Time": true
+      },
+      "renameByName": {
+       "qr_script": "Script",
+       "Value #A": "Runs",
+       "Value #B": "Failures"
+      },
+      "indexByName": {}
+     }
+    },
+    {
+     "id": "sortBy",
+     "options": {
+      "sort": [
+       {
+        "field": "Runs",
+        "desc": true
+       }
+      ]
+     }
+    }
+   ],
+   "description": "Each package check script the run called: how many times, and how many of those ended with a violation (exit 2) or an error."
+  },
+  {
+   "id": 12,
+   "title": "Guard blocks by guard",
+   "type": "table",
+   "gridPos": {
+    "x": 12,
+    "y": 21,
+    "w": 12,
+    "h": 8
+   },
+   "datasource": {
+    "type": "prometheus",
+    "uid": "${prom}"
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "prometheus",
+      "uid": "${prom}"
+     },
+     "expr": "sum by (qr_gate) (last_over_time(qr_guard_blocks{qr_run=~\"$run\"}[$__range]))",
+     "legendFormat": "",
+     "instant": true,
+     "range": false,
+     "format": "table"
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "noValue": "no blocks in the selected runs"
+    },
+    "overrides": []
+   },
+   "options": {},
+   "transformations": [
+    {
+     "id": "organize",
+     "options": {
+      "excludeByName": {
+       "Time": true
+      },
+      "renameByName": {
+       "qr_gate": "Guard",
+       "Value": "Blocks"
+      },
+      "indexByName": {}
+     }
+    },
+    {
+     "id": "sortBy",
+     "options": {
+      "sort": [
+       {
+        "field": "Blocks",
+        "desc": true
+       }
+      ]
+     }
+    }
+   ],
+   "description": "How many tool calls each guard refused (security-guard, live-executor-guard, gate-wait-hook, …). The reasons are in the traces (guard spans)."
+  },
+  {
+   "id": 18,
+   "title": "Tokens by phase, model and type",
+   "type": "table",
+   "gridPos": {
+    "x": 0,
+    "y": 29,
+    "w": 24,
+    "h": 8
+   },
+   "datasource": {
+    "type": "prometheus",
+    "uid": "${prom}"
+   },
+   "fieldConfig": {
+    "defaults": {
+     "unit": "short",
+     "noValue": "none in the selected runs"
+    },
+    "overrides": []
+   },
+   "options": {},
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "prometheus",
+      "uid": "${prom}"
+     },
+     "expr": "sum by (qr_phase, gen_ai_request_model, qr_token_type) (last_over_time(qr_tokens{qr_run=~\"$run\"}[$__range]))",
+     "instant": true,
+     "range": false,
+     "format": "table",
+     "legendFormat": ""
+    }
+   ],
+   "transformations": [
+    {
+     "id": "organize",
+     "options": {
+      "excludeByName": {
+       "Time": true
+      },
+      "renameByName": {
+       "qr_phase": "Phase",
+       "gen_ai_request_model": "Model",
+       "qr_token_type": "Type",
+       "Value": "Tokens"
+      },
+      "indexByName": {}
+     }
+    },
+    {
+     "id": "sortBy",
+     "options": {
+      "sort": [
+       {
+        "field": "Tokens",
+        "desc": true
+       }
+      ]
+     }
+    }
+   ],
+   "description": "Tokens per phase, model and type (input, output, cache write, cache read; without_split = sub-agent totals reported without a split)."
+  },
+  {
+   "id": 13,
+   "title": "Run traces (run -> phase -> turns, sub-agents, gates, checks, guards)",
+   "type": "table",
+   "gridPos": {
+    "x": 0,
+    "y": 37,
+    "w": 24,
+    "h": 9
+   },
+   "datasource": {
+    "type": "tempo",
+    "uid": "${tempo}"
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "tempo",
+      "uid": "${tempo}"
+     },
+     "queryType": "traceql",
+     "query": "{ resource.service.name = \"quality-runner\" }",
+     "limit": 50,
+     "tableType": "traces"
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {},
+    "overrides": []
+   },
+   "options": {},
+   "description": "Open a trace for the span tree. session.id on a span leads to the Claude Code spans of the same session."
+  },
+  {
+   "id": 21,
+   "type": "row",
+   "title": "Tools (from the session transcripts: names only, no arguments)",
+   "collapsed": false,
+   "gridPos": {
+    "x": 0,
+    "y": 46,
+    "w": 24,
+    "h": 1
+   },
+   "panels": []
+  },
+  {
+   "id": 22,
+   "title": "Tool calls by phase and actor",
+   "type": "table",
+   "gridPos": {
+    "x": 0,
+    "y": 47,
+    "w": 24,
+    "h": 9
+   },
+   "datasource": {
+    "type": "prometheus",
+    "uid": "${prom}"
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "prometheus",
+      "uid": "${prom}"
+     },
+     "expr": "sum by (qr_phase, qr_actor, qr_tool, qr_program) (last_over_time(qr_tool_calls{qr_run=~\"$run\"}[$__range]))",
+     "instant": true,
+     "range": false,
+     "format": "table",
+     "legendFormat": ""
+    },
+    {
+     "refId": "B",
+     "datasource": {
+      "type": "prometheus",
+      "uid": "${prom}"
+     },
+     "expr": "sum by (qr_phase, qr_actor, qr_tool, qr_program) (last_over_time(qr_tool_calls{qr_run=~\"$run\", qr_outcome=\"failed\"}[$__range]))",
+     "instant": true,
+     "range": false,
+     "format": "table",
+     "legendFormat": ""
+    },
+    {
+     "refId": "C",
+     "datasource": {
+      "type": "prometheus",
+      "uid": "${prom}"
+     },
+     "expr": "sum by (qr_phase, qr_actor, qr_tool, qr_program) (last_over_time(qr_tool_calls{qr_run=~\"$run\", qr_outcome=\"denied\"}[$__range]))",
+     "instant": true,
+     "range": false,
+     "format": "table",
+     "legendFormat": ""
+    },
+    {
+     "refId": "D",
+     "datasource": {
+      "type": "prometheus",
+      "uid": "${prom}"
+     },
+     "expr": "sum by (qr_phase, qr_actor, qr_tool, qr_program) (last_over_time(qr_tool_duration{qr_run=~\"$run\"}[$__range]))",
+     "instant": true,
+     "range": false,
+     "format": "table",
+     "legendFormat": ""
+    },
+    {
+     "refId": "E",
+     "datasource": {
+      "type": "prometheus",
+      "uid": "${prom}"
+     },
+     "expr": "max by (qr_phase, qr_actor, qr_tool, qr_program) (last_over_time(qr_tool_duration_max{qr_run=~\"$run\"}[$__range]))",
+     "instant": true,
+     "range": false,
+     "format": "table",
+     "legendFormat": ""
+    }
+   ],
+   "transformations": [
+    {
+     "id": "merge",
+     "options": {}
+    },
+    {
+     "id": "organize",
+     "options": {
+      "excludeByName": {
+       "Time": true
+      },
+      "renameByName": {
+       "qr_phase": "Phase",
+       "qr_actor": "Actor",
+       "qr_tool": "Tool",
+       "qr_program": "Program",
+       "Value #A": "Calls",
+       "Value #B": "Failed",
+       "Value #C": "Denied",
+       "Value #D": "Time (s)",
+       "Value #E": "Slowest (s)"
+      },
+      "indexByName": {}
+     }
+    },
+    {
+     "id": "sortBy",
+     "options": {
+      "sort": [
+       {
+        "field": "Calls",
+        "desc": true
+       }
+      ]
+     }
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "noValue": "no tool calls recorded in the selected runs (runs from before this version have none)"
+    },
+    "overrides": [
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Time (s)"
+      },
+      "properties": [
+       {
+        "id": "unit",
+        "value": "s"
+       },
+       {
+        "id": "decimals",
+        "value": 1
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Slowest (s)"
+      },
+      "properties": [
+       {
+        "id": "unit",
+        "value": "s"
+       },
+       {
+        "id": "decimals",
+        "value": 1
+       }
+      ]
+     }
+    ]
+   },
+   "options": {
+    "showHeader": true
+   },
+   "description": "Every tool call of the main session (actor `main`) and of each sub-agent role, per phase. Failed = it ran and returned an error; Denied = it never ran (a guard or a permission refusal). Time = total time from the call to its result. Program = the program of a shell call (`git`, `python3 run-events.py`)."
+  },
+  {
+   "id": 23,
+   "title": "Top tools (calls)",
+   "type": "barchart",
+   "gridPos": {
+    "x": 0,
+    "y": 56,
+    "w": 12,
+    "h": 8
+   },
+   "datasource": {
+    "type": "prometheus",
+    "uid": "${prom}"
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "prometheus",
+      "uid": "${prom}"
+     },
+     "expr": "topk(15, sum by (qr_tool) (last_over_time(qr_tool_calls{qr_run=~\"$run\"}[$__range])))",
+     "instant": true,
+     "range": false,
+     "format": "table",
+     "legendFormat": ""
+    }
+   ],
+   "transformations": [
+    {
+     "id": "organize",
+     "options": {
+      "excludeByName": {
+       "Time": true
+      },
+      "renameByName": {
+       "qr_tool": "Tool",
+       "Value": "Calls"
+      }
+     }
+    },
+    {
+     "id": "sortBy",
+     "options": {
+      "sort": [
+       {
+        "field": "Calls",
+        "desc": true
+       }
+      ]
+     }
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "noValue": "no tool calls recorded in the selected runs"
+    },
+    "overrides": []
+   },
+   "options": {
+    "xField": "Tool",
+    "orientation": "horizontal"
+   },
+   "description": "The 15 most-called tools over the selected runs, all phases and actors."
+  },
+  {
+   "id": 24,
+   "title": "Shell programs",
+   "type": "table",
+   "gridPos": {
+    "x": 12,
+    "y": 56,
+    "w": 12,
+    "h": 8
+   },
+   "datasource": {
+    "type": "prometheus",
+    "uid": "${prom}"
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "prometheus",
+      "uid": "${prom}"
+     },
+     "expr": "sum by (qr_program) (last_over_time(qr_tool_calls{qr_run=~\"$run\", qr_tool=\"Bash\"}[$__range]))",
+     "instant": true,
+     "range": false,
+     "format": "table",
+     "legendFormat": ""
+    },
+    {
+     "refId": "B",
+     "datasource": {
+      "type": "prometheus",
+      "uid": "${prom}"
+     },
+     "expr": "sum by (qr_program) (last_over_time(qr_tool_calls{qr_run=~\"$run\", qr_tool=\"Bash\", qr_outcome=\"failed\"}[$__range]))",
+     "instant": true,
+     "range": false,
+     "format": "table",
+     "legendFormat": ""
+    },
+    {
+     "refId": "C",
+     "datasource": {
+      "type": "prometheus",
+      "uid": "${prom}"
+     },
+     "expr": "sum by (qr_program) (last_over_time(qr_tool_duration{qr_run=~\"$run\", qr_tool=\"Bash\"}[$__range]))",
+     "instant": true,
+     "range": false,
+     "format": "table",
+     "legendFormat": ""
+    }
+   ],
+   "transformations": [
+    {
+     "id": "merge",
+     "options": {}
+    },
+    {
+     "id": "organize",
+     "options": {
+      "excludeByName": {
+       "Time": true
+      },
+      "renameByName": {
+       "qr_program": "Program",
+       "Value #A": "Calls",
+       "Value #B": "Failed",
+       "Value #C": "Time (s)"
+      },
+      "indexByName": {}
+     }
+    },
+    {
+     "id": "sortBy",
+     "options": {
+      "sort": [
+       {
+        "field": "Calls",
+        "desc": true
+       }
+      ]
+     }
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "noValue": "no tool calls recorded in the selected runs (runs from before this version have none)"
+    },
+    "overrides": [
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Time (s)"
+      },
+      "properties": [
+       {
+        "id": "unit",
+        "value": "s"
+       },
+       {
+        "id": "decimals",
+        "value": 1
+       }
+      ]
+     }
+    ]
+   },
+   "options": {
+    "showHeader": true
+   },
+   "description": "What the shell calls ran: the program, or interpreter + script (`python3 api-call.py`). Arguments are never recorded."
+  },
+  {
+   "id": 25,
+   "title": "Tool choice",
+   "type": "table",
+   "gridPos": {
+    "x": 0,
+    "y": 64,
+    "w": 12,
+    "h": 8
+   },
+   "datasource": {
+    "type": "prometheus",
+    "uid": "${prom}"
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "prometheus",
+      "uid": "${prom}"
+     },
+     "expr": "sum by (qr_phase, qr_job, qr_tool, qr_expected) (last_over_time(qr_tool_choice{qr_run=~\"$run\"}[$__range]))",
+     "instant": true,
+     "range": false,
+     "format": "table",
+     "legendFormat": ""
+    }
+   ],
+   "transformations": [
+    {
+     "id": "organize",
+     "options": {
+      "excludeByName": {
+       "Time": true
+      },
+      "renameByName": {
+       "qr_phase": "Phase",
+       "qr_job": "Job",
+       "qr_tool": "Tool used",
+       "qr_expected": "Expected?",
+       "Value": "Calls"
+      },
+      "indexByName": {}
+     }
+    },
+    {
+     "id": "sortBy",
+     "options": {
+      "sort": [
+       {
+        "field": "Calls",
+        "desc": true
+       }
+      ]
+     }
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "noValue": "no browser or API calls in the selected runs"
+    },
+    "overrides": []
+   },
+   "options": {
+    "showHeader": true
+   },
+   "description": "For jobs with an expected tool: browser - the browser MCP of channels.web (expected = its tool prefix; unset = no prefix configured); api - scripts/run/api-call.py (expected) vs curl / wget run by the agent. `no` rows are the ones to look at."
+  },
+  {
+   "id": 26,
+   "title": "Claude Code tool results (all sessions, Loki)",
+   "type": "table",
+   "gridPos": {
+    "x": 12,
+    "y": 64,
+    "w": 12,
+    "h": 8
+   },
+   "datasource": {
+    "type": "loki",
+    "uid": "${loki}"
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "loki",
+      "uid": "${loki}"
+     },
+     "expr": "sum by (tool_name, success) (count_over_time({service_name=\"claude-code\"} | event_name=\"tool_result\" [$__range]))",
+     "instant": true,
+     "range": false,
+     "format": "table",
+     "legendFormat": ""
+    },
+    {
+     "refId": "B",
+     "datasource": {
+      "type": "loki",
+      "uid": "${loki}"
+     },
+     "expr": "avg by (tool_name, success) (avg_over_time({service_name=\"claude-code\"} | event_name=\"tool_result\" | unwrap duration_ms [$__range]))",
+     "instant": true,
+     "range": false,
+     "format": "table",
+     "legendFormat": ""
+    }
+   ],
+   "transformations": [
+    {
+     "id": "merge",
+     "options": {}
+    },
+    {
+     "id": "organize",
+     "options": {
+      "excludeByName": {
+       "Time": true
+      },
+      "renameByName": {
+       "tool_name": "Tool",
+       "success": "Succeeded",
+       "Value #A": "Calls",
+       "Value #B": "Avg ms"
+      },
+      "indexByName": {}
+     }
+    },
+    {
+     "id": "sortBy",
+     "options": {
+      "sort": [
+       {
+        "field": "Calls",
+        "desc": true
+       }
+      ]
+     }
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "noValue": "No Claude Code events: set OTEL_LOGS_EXPORTER=otlp (observability/README.md) and restart Claude Code."
+    },
+    "overrides": []
+   },
+   "options": {
+    "showHeader": true
+   },
+   "description": "Claude Code's own tool_result events (OTEL_LOGS_EXPORTER=otlp): every session on this machine over the time range, not only quality-runner runs, without phases or roles. Calls refused before running produce no event."
+  },
+  {
+   "id": 14,
+   "type": "row",
+   "title": "Claude Code (its own telemetry - setup: observability/README.md)",
+   "collapsed": false,
+   "gridPos": {
+    "x": 0,
+    "y": 72,
+    "w": 24,
+    "h": 1
+   },
+   "panels": []
+  },
+  {
+   "id": 19,
+   "title": "Claude Code cost estimate (time range)",
+   "type": "stat",
+   "gridPos": {
+    "x": 0,
+    "y": 73,
+    "w": 12,
+    "h": 4
+   },
+   "datasource": {
+    "type": "prometheus",
+    "uid": "${prom}"
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "prometheus",
+      "uid": "${prom}"
+     },
+     "expr": "sum(increase(claude_code_cost_usage_USD_total[$__range]))",
+     "instant": true,
+     "range": false
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "unit": "currencyUSD",
+     "noValue": "No Claude Code metrics: set the env block in observability/README.md (incl. OTEL_EXPORTER_OTLP_METRICS_TEMPORALITY_PREFERENCE=cumulative) and restart Claude Code; metrics arrive every 60 s."
+    },
+    "overrides": []
+   },
+   "options": {
+    "reduceOptions": {
+     "calcs": [
+      "lastNotNull"
+     ]
+    },
+    "textMode": "value"
+   },
+   "description": "Claude Code's own estimate over the dashboard's time range (all sessions, not only quality-runner runs)."
+  },
+  {
+   "id": 20,
+   "title": "Claude Code tokens (time range)",
+   "type": "stat",
+   "gridPos": {
+    "x": 12,
+    "y": 73,
+    "w": 12,
+    "h": 4
+   },
+   "datasource": {
+    "type": "prometheus",
+    "uid": "${prom}"
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "prometheus",
+      "uid": "${prom}"
+     },
+     "expr": "sum(increase(claude_code_token_usage_tokens_total[$__range]))",
+     "instant": true,
+     "range": false
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "unit": "short",
+     "noValue": "No Claude Code metrics: set the env block in observability/README.md (incl. OTEL_EXPORTER_OTLP_METRICS_TEMPORALITY_PREFERENCE=cumulative) and restart Claude Code; metrics arrive every 60 s."
+    },
+    "overrides": []
+   },
+   "options": {
+    "reduceOptions": {
+     "calcs": [
+      "lastNotNull"
+     ]
+    },
+    "textMode": "value"
+   },
+   "description": "All token types over the dashboard's time range."
+  },
+  {
+   "id": 15,
+   "title": "Claude Code cost estimate by model",
+   "type": "timeseries",
+   "gridPos": {
+    "x": 0,
+    "y": 77,
+    "w": 12,
+    "h": 8
+   },
+   "datasource": {
+    "type": "prometheus",
+    "uid": "${prom}"
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "prometheus",
+      "uid": "${prom}"
+     },
+     "expr": "sum by (model) (increase(claude_code_cost_usage_USD_total[$__rate_interval]))",
+     "legendFormat": "{{model}}"
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "unit": "currencyUSD",
+     "noValue": "No Claude Code metrics: set the env block in observability/README.md (incl. OTEL_EXPORTER_OTLP_METRICS_TEMPORALITY_PREFERENCE=cumulative) and restart Claude Code; metrics arrive every 60 s."
+    },
+    "overrides": []
+   },
+   "options": {},
+   "description": "Claude Code's own estimate (metric claude_code.cost.usage); it does not know your plan."
+  },
+  {
+   "id": 16,
+   "title": "Claude Code tokens by type",
+   "type": "timeseries",
+   "gridPos": {
+    "x": 12,
+    "y": 77,
+    "w": 12,
+    "h": 8
+   },
+   "datasource": {
+    "type": "prometheus",
+    "uid": "${prom}"
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "prometheus",
+      "uid": "${prom}"
+     },
+     "expr": "sum by (type) (increase(claude_code_token_usage_tokens_total[$__rate_interval]))",
+     "legendFormat": "{{type}}"
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "unit": "short",
+     "noValue": "No Claude Code metrics: set the env block in observability/README.md (incl. OTEL_EXPORTER_OTLP_METRICS_TEMPORALITY_PREFERENCE=cumulative) and restart Claude Code; metrics arrive every 60 s."
+    },
+    "overrides": []
+   },
+   "options": {}
+  },
+  {
+   "id": 17,
+   "title": "Claude Code traces",
+   "type": "table",
+   "gridPos": {
+    "x": 0,
+    "y": 85,
+    "w": 24,
+    "h": 9
+   },
+   "datasource": {
+    "type": "tempo",
+    "uid": "${tempo}"
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "tempo",
+      "uid": "${tempo}"
+     },
+     "queryType": "traceql",
+     "query": "{ resource.service.name = \"claude-code\" }",
+     "limit": 50,
+     "tableType": "traces"
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "noValue": "No Claude Code traces: traces are a beta - they need CLAUDE_CODE_ENHANCED_TELEMETRY_BETA=1 and OTEL_TRACES_EXPORTER=otlp (observability/README.md)."
+    },
+    "overrides": []
+   },
+   "options": {}
+  }
+ ],
+ "annotations": {
+  "list": []
+ }
+}

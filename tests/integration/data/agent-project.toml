@@ -1,0 +1,35 @@
+# Project config for the agent tests (test_agent_context.py): Jira and GitHub read through MCP,
+# Jira fields Description, Comments and one custom field, pull requests in two repositories.
+
+[tracker]
+kind = "jira"
+prefix = "PROJ"
+base_url = "https://acme.atlassian.net"
+read = "mcp:atlassian"
+
+[context.jira]
+read = "mcp:atlassian"
+probe = "atlassianUserInfo"
+
+[[context.jira.fields]]
+name = "Description"
+id = "description"
+kind = "text"
+use = "rules"
+
+[[context.jira.fields]]
+name = "Comments"
+id = "comment"
+kind = "list"
+use = "rules"
+
+[[context.jira.fields]]
+name = "Acceptance criteria"
+id = "customfield_10042"
+kind = "text"
+use = "rules"
+
+[context.github]
+read = "mcp:github"
+probe = "get_me"
+repos = ["acme/orders-web", "acme/orders-api"]

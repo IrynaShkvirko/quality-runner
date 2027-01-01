@@ -1,0 +1,14 @@
+[project]
+name = "e2e"
+version = "0.1.0"
+requires-python = ">=3.10"
+dependencies = ["faker", "pydantic>=2", "pytest-playwright>=0.5"]
+
+[tool.setuptools]
+packages = []                       # only the dependencies are installed, nothing of this folder
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]                  # so a test imports pages/, api/ and data/
+addopts = "--strict-markers --import-mode=importlib --tracing=retain-on-failure --output=test-results"
+markers = ["tc(case): the test case this test proves, as FEATURE/TC-N.M"]

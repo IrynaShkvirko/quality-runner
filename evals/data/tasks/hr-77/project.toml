@@ -1,0 +1,39 @@
+# Project config for the hr-77 eval task (HR-77, half-day leave requests in an HR tool): Jira and GitHub read through MCP, the acceptance
+# criteria in a custom field, pull requests in two repositories.
+
+[tracker]
+kind = "jira"
+prefix = "HR"
+base_url = "https://peoplehub-demo.atlassian.net"
+read = "mcp:atlassian"
+
+[context.jira]
+read = "mcp:atlassian"
+probe = "atlassianUserInfo"
+
+[[context.jira.fields]]
+name = "Description"
+id = "description"
+kind = "text"
+use = "rules"
+
+[[context.jira.fields]]
+name = "Comments"
+id = "comment"
+kind = "list"
+use = "rules"
+
+[[context.jira.fields]]
+name = "Acceptance criteria"
+id = "customfield_10042"
+kind = "text"
+use = "rules"
+
+[context.github]
+read = "mcp:github"
+probe = "get_me"
+repos = ["peoplehub/leave-web", "peoplehub/leave-api"]
+
+# The Phase 2 skeptic's guard closes the feature's code: the feature's API lives under leave/.
+[guards]
+skeptic_zones_web = ["leave"]

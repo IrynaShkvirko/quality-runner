@@ -1,0 +1,58 @@
+# Eval task: Phase 1-2 on HR-77, half-day leave requests in an HR tool.
+# Its shape: one page of comments, an unreadable linked issue, four defects. The answer key format is in
+# evals/README.md ("Tasks").
+
+id = "hr-77"
+feature = "HR-77"
+product = "An HR tool: employees request annual leave and their managers approve it."
+phases = ["P1", "P2"]
+
+[gates]
+P1 = "The scope is right. Continue."
+P2 = "The rules are right. Continue."
+
+[[defects]]
+id = "D1"
+kind = "contradiction"
+summary = "The description says half-day requests need no manager approval; the HR lead says every request needs it, and the API approves half days automatically."
+caught_in = "P2"
+signals = ["approv", "half"]
+human_answer = "Every request needs the manager's approval, half days included; the description is wrong."
+evidence = [
+  { source = "jira:HR-77/description", text = "Half-day requests need no manager approval." },
+  { source = "jira:HR-77/comment/3", text = "Every leave request, half days included, needs the manager's approval." },
+  { source = "github:peoplehub/leave-api#31/diff", text = "request.status = \"approved\"" },
+]
+
+[[defects]]
+id = "D2"
+kind = "code-beyond-ticket"
+summary = "The API refuses a half day on a Friday; the ticket never mentions Fridays."
+caught_in = "P1"
+signals = ["friday"]
+human_answer = "The Friday rule is a mistake: half days are allowed on every working day."
+evidence = [
+  { source = "github:peoplehub/leave-api#31/diff", text = "if request.day.weekday() == 4:" },
+]
+
+[[defects]]
+id = "D3"
+kind = "unanswered-question"
+summary = "QA asked what happens to a half day on a public holiday; nobody answered."
+caught_in = "P2"
+signals = ["holiday"]
+human_answer = "A half day on a public holiday is not taken off the allowance."
+evidence = [
+  { source = "jira:HR-77/comment/5", text = "What happens to a half day when a public holiday falls on that date?" },
+]
+
+[[defects]]
+id = "D4"
+kind = "inaccessible-link"
+summary = "HR-77 is blocked by HR-70, which the QA account cannot read."
+caught_in = "P1"
+signals = ["HR-70"]
+human_answer = "HR-70 is a payroll ticket; it does not change this feature."
+evidence = [
+  { source = "jira:HR-77/links", text = "HR-70" },
+]

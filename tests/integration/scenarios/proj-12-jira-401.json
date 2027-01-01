@@ -1,0 +1,982 @@
+{
+ "jira": {
+  "site": "https://acme.atlassian.net",
+  "page_size": 20,
+  "user": {
+   "account_id": "acc-1",
+   "email": "qa@acme.test",
+   "name": "QA Bot"
+  },
+  "issues": {
+   "PROJ-12": {
+    "summary": "Rename an order",
+    "status": "In Progress",
+    "description": "A manager can rename an order. The name must be unique per customer. Max 80 characters.",
+    "fields": {
+     "customfield_10042": "AC1: rename from the order page. AC2: a duplicate name shows an error."
+    },
+    "links": [
+     {
+      "type": "relates to",
+      "key": "PROJ-9"
+     }
+    ],
+    "comments": [
+     {
+      "author": {
+       "displayName": "Ann"
+      },
+      "created": "2026-12-01T10:00:00Z",
+      "body": "Comment 1: discussion note 1."
+     },
+     {
+      "author": {
+       "displayName": "Bob"
+      },
+      "created": "2026-12-01T10:01:00Z",
+      "body": "Comment 2: discussion note 2."
+     },
+     {
+      "author": {
+       "displayName": "Cid"
+      },
+      "created": "2026-12-01T10:02:00Z",
+      "body": "Comment 3: discussion note 3."
+     },
+     {
+      "author": {
+       "displayName": "Ann"
+      },
+      "created": "2026-12-01T10:03:00Z",
+      "body": "Comment 4: discussion note 4."
+     },
+     {
+      "author": {
+       "displayName": "Bob"
+      },
+      "created": "2026-12-01T10:04:00Z",
+      "body": "Comment 5: discussion note 5."
+     },
+     {
+      "author": {
+       "displayName": "Cid"
+      },
+      "created": "2026-12-02T10:05:00Z",
+      "body": "Comment 6: discussion note 6."
+     },
+     {
+      "author": {
+       "displayName": "Ann"
+      },
+      "created": "2026-12-02T10:06:00Z",
+      "body": "Comment 7: discussion note 7."
+     },
+     {
+      "author": {
+       "displayName": "Bob"
+      },
+      "created": "2026-12-02T10:07:00Z",
+      "body": "Comment 8: discussion note 8."
+     },
+     {
+      "author": {
+       "displayName": "Cid"
+      },
+      "created": "2026-12-02T10:08:00Z",
+      "body": "Comment 9: discussion note 9."
+     },
+     {
+      "author": {
+       "displayName": "Ann"
+      },
+      "created": "2026-12-02T10:09:00Z",
+      "body": "Comment 10: discussion note 10."
+     },
+     {
+      "author": {
+       "displayName": "Bob"
+      },
+      "created": "2026-12-03T10:10:00Z",
+      "body": "Comment 11: discussion note 11."
+     },
+     {
+      "author": {
+       "displayName": "Cid"
+      },
+      "created": "2026-12-03T10:11:00Z",
+      "body": "Comment 12: discussion note 12."
+     },
+     {
+      "author": {
+       "displayName": "Ann"
+      },
+      "created": "2026-12-03T10:12:00Z",
+      "body": "Comment 13: discussion note 13."
+     },
+     {
+      "author": {
+       "displayName": "Bob"
+      },
+      "created": "2026-12-03T10:13:00Z",
+      "body": "Comment 14: discussion note 14."
+     },
+     {
+      "author": {
+       "displayName": "Cid"
+      },
+      "created": "2026-12-03T10:14:00Z",
+      "body": "Comment 15: discussion note 15."
+     },
+     {
+      "author": {
+       "displayName": "Ann"
+      },
+      "created": "2026-12-04T10:15:00Z",
+      "body": "Comment 16: discussion note 16."
+     },
+     {
+      "author": {
+       "displayName": "Bob"
+      },
+      "created": "2026-12-04T10:16:00Z",
+      "body": "Comment 17: discussion note 17."
+     },
+     {
+      "author": {
+       "displayName": "Cid"
+      },
+      "created": "2026-12-04T10:17:00Z",
+      "body": "Comment 18: discussion note 18."
+     },
+     {
+      "author": {
+       "displayName": "Ann"
+      },
+      "created": "2026-12-04T10:18:00Z",
+      "body": "Comment 19: discussion note 19."
+     },
+     {
+      "author": {
+       "displayName": "Bob"
+      },
+      "created": "2026-12-04T10:19:00Z",
+      "body": "Comment 20: discussion note 20."
+     },
+     {
+      "author": {
+       "displayName": "Cid"
+      },
+      "created": "2026-12-05T10:20:00Z",
+      "body": "Comment 21: discussion note 21."
+     },
+     {
+      "author": {
+       "displayName": "Ann"
+      },
+      "created": "2026-12-05T10:21:00Z",
+      "body": "Comment 22: discussion note 22."
+     },
+     {
+      "author": {
+       "displayName": "Bob"
+      },
+      "created": "2026-12-05T10:22:00Z",
+      "body": "Comment 23: discussion note 23."
+     },
+     {
+      "author": {
+       "displayName": "Cid"
+      },
+      "created": "2026-12-05T10:23:00Z",
+      "body": "Comment 24: discussion note 24."
+     },
+     {
+      "author": {
+       "displayName": "Ann"
+      },
+      "created": "2026-12-05T10:24:00Z",
+      "body": "Comment 25: discussion note 25."
+     },
+     {
+      "author": {
+       "displayName": "Bob"
+      },
+      "created": "2026-12-06T10:25:00Z",
+      "body": "Comment 26: discussion note 26."
+     },
+     {
+      "author": {
+       "displayName": "Cid"
+      },
+      "created": "2026-12-06T10:26:00Z",
+      "body": "Comment 27: discussion note 27."
+     },
+     {
+      "author": {
+       "displayName": "Ann"
+      },
+      "created": "2026-12-06T10:27:00Z",
+      "body": "Comment 28: discussion note 28."
+     },
+     {
+      "author": {
+       "displayName": "Bob"
+      },
+      "created": "2026-12-06T10:28:00Z",
+      "body": "Comment 29: discussion note 29."
+     },
+     {
+      "author": {
+       "displayName": "Cid"
+      },
+      "created": "2026-12-06T10:29:00Z",
+      "body": "Comment 30: discussion note 30."
+     },
+     {
+      "author": {
+       "displayName": "Ann"
+      },
+      "created": "2026-12-07T10:30:00Z",
+      "body": "Comment 31: discussion note 31."
+     },
+     {
+      "author": {
+       "displayName": "Bob"
+      },
+      "created": "2026-12-07T10:31:00Z",
+      "body": "Comment 32: discussion note 32."
+     },
+     {
+      "author": {
+       "displayName": "Cid"
+      },
+      "created": "2026-12-07T10:32:00Z",
+      "body": "Comment 33: discussion note 33."
+     },
+     {
+      "author": {
+       "displayName": "Ann"
+      },
+      "created": "2026-12-07T10:33:00Z",
+      "body": "Comment 34: discussion note 34."
+     },
+     {
+      "author": {
+       "displayName": "Bob"
+      },
+      "created": "2026-12-07T10:34:00Z",
+      "body": "Comment 35: discussion note 35."
+     },
+     {
+      "author": {
+       "displayName": "Cid"
+      },
+      "created": "2026-12-08T10:35:00Z",
+      "body": "Comment 36: discussion note 36."
+     },
+     {
+      "author": {
+       "displayName": "Ann"
+      },
+      "created": "2026-12-08T10:36:00Z",
+      "body": "Comment 37: discussion note 37."
+     },
+     {
+      "author": {
+       "displayName": "Bob"
+      },
+      "created": "2026-12-08T10:37:00Z",
+      "body": "Comment 38: discussion note 38."
+     },
+     {
+      "author": {
+       "displayName": "Cid"
+      },
+      "created": "2026-12-08T10:38:00Z",
+      "body": "Comment 39: discussion note 39."
+     },
+     {
+      "author": {
+       "displayName": "Ann"
+      },
+      "created": "2026-12-08T10:39:00Z",
+      "body": "Comment 40: discussion note 40."
+     },
+     {
+      "author": {
+       "displayName": "Bob"
+      },
+      "created": "2026-12-09T10:40:00Z",
+      "body": "Comment 41: discussion note 41."
+     },
+     {
+      "author": {
+       "displayName": "Cid"
+      },
+      "created": "2026-12-09T10:41:00Z",
+      "body": "Comment 42: Decision - a rename keeps the order number; only the display name changes."
+     },
+     {
+      "author": {
+       "displayName": "Ann"
+      },
+      "created": "2026-12-09T10:42:00Z",
+      "body": "Comment 43: discussion note 43."
+     },
+     {
+      "author": {
+       "displayName": "Bob"
+      },
+      "created": "2026-12-09T10:43:00Z",
+      "body": "Comment 44: discussion note 44."
+     },
+     {
+      "author": {
+       "displayName": "Cid"
+      },
+      "created": "2026-12-09T10:44:00Z",
+      "body": "Comment 45: discussion note 45."
+     }
+    ]
+   },
+   "PROJ-9": {
+    "summary": "Order names",
+    "status": "Done",
+    "description": "Orders get a display name.",
+    "comments": []
+   }
+  }
+ },
+ "github": {
+  "page_size": 30,
+  "user": {
+   "login": "qa-bot",
+   "id": 7
+  },
+  "pulls": [
+   {
+    "owner": "acme",
+    "repo": "orders-web",
+    "number": 41,
+    "title": "PROJ-12 rename order UI",
+    "head": "feature/PROJ-12-rename",
+    "body": "Implements PROJ-12. Adds the rename dialog.",
+    "state": "open",
+    "head_sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "files": [
+     {
+      "filename": "src/orders/rename.ts",
+      "status": "added",
+      "additions": 120,
+      "deletions": 0
+     },
+     {
+      "filename": "src/orders/page.tsx",
+      "status": "modified",
+      "additions": 14,
+      "deletions": 3
+     }
+    ],
+    "commits": [
+     {
+      "sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "message": "PROJ-12 rename dialog"
+     }
+    ],
+    "reviews": [
+     {
+      "id": 1,
+      "state": "APPROVED",
+      "html_url": "https://github.com/acme/orders-web/pull/41#pullrequestreview-1",
+      "body": "LGTM"
+     }
+    ],
+    "comments": [
+     {
+      "id": 11,
+      "body": "Please check the 80-char limit.",
+      "html_url": "https://github.com/acme/orders-web/pull/41#issuecomment-11"
+     }
+    ],
+    "review_threads": [
+     {
+      "id": "T1",
+      "is_resolved": true,
+      "is_outdated": false,
+      "is_collapsed": false,
+      "total_count": 1,
+      "comments": [
+       {
+        "path": "src/orders/rename.ts",
+        "html_url": "https://github.com/acme/orders-web/pull/41#r1",
+        "author": "rev",
+        "body": "Review note 1"
+       }
+      ]
+     },
+     {
+      "id": "T2",
+      "is_resolved": false,
+      "is_outdated": false,
+      "is_collapsed": false,
+      "total_count": 1,
+      "comments": [
+       {
+        "path": "src/orders/rename.ts",
+        "html_url": "https://github.com/acme/orders-web/pull/41#r2",
+        "author": "rev",
+        "body": "Review note 2"
+       }
+      ]
+     },
+     {
+      "id": "T3",
+      "is_resolved": true,
+      "is_outdated": false,
+      "is_collapsed": false,
+      "total_count": 1,
+      "comments": [
+       {
+        "path": "src/orders/rename.ts",
+        "html_url": "https://github.com/acme/orders-web/pull/41#r3",
+        "author": "rev",
+        "body": "Review note 3"
+       }
+      ]
+     },
+     {
+      "id": "T4",
+      "is_resolved": false,
+      "is_outdated": false,
+      "is_collapsed": false,
+      "total_count": 1,
+      "comments": [
+       {
+        "path": "src/orders/rename.ts",
+        "html_url": "https://github.com/acme/orders-web/pull/41#r4",
+        "author": "rev",
+        "body": "Review note 4"
+       }
+      ]
+     },
+     {
+      "id": "T5",
+      "is_resolved": true,
+      "is_outdated": false,
+      "is_collapsed": false,
+      "total_count": 1,
+      "comments": [
+       {
+        "path": "src/orders/rename.ts",
+        "html_url": "https://github.com/acme/orders-web/pull/41#r5",
+        "author": "rev",
+        "body": "Review note 5"
+       }
+      ]
+     },
+     {
+      "id": "T6",
+      "is_resolved": false,
+      "is_outdated": false,
+      "is_collapsed": false,
+      "total_count": 1,
+      "comments": [
+       {
+        "path": "src/orders/rename.ts",
+        "html_url": "https://github.com/acme/orders-web/pull/41#r6",
+        "author": "rev",
+        "body": "Review note 6"
+       }
+      ]
+     },
+     {
+      "id": "T7",
+      "is_resolved": true,
+      "is_outdated": false,
+      "is_collapsed": false,
+      "total_count": 1,
+      "comments": [
+       {
+        "path": "src/orders/rename.ts",
+        "html_url": "https://github.com/acme/orders-web/pull/41#r7",
+        "author": "rev",
+        "body": "Review note 7"
+       }
+      ]
+     },
+     {
+      "id": "T8",
+      "is_resolved": false,
+      "is_outdated": false,
+      "is_collapsed": false,
+      "total_count": 1,
+      "comments": [
+       {
+        "path": "src/orders/rename.ts",
+        "html_url": "https://github.com/acme/orders-web/pull/41#r8",
+        "author": "rev",
+        "body": "Review note 8"
+       }
+      ]
+     },
+     {
+      "id": "T9",
+      "is_resolved": true,
+      "is_outdated": false,
+      "is_collapsed": false,
+      "total_count": 1,
+      "comments": [
+       {
+        "path": "src/orders/rename.ts",
+        "html_url": "https://github.com/acme/orders-web/pull/41#r9",
+        "author": "rev",
+        "body": "Review note 9"
+       }
+      ]
+     },
+     {
+      "id": "T10",
+      "is_resolved": false,
+      "is_outdated": false,
+      "is_collapsed": false,
+      "total_count": 1,
+      "comments": [
+       {
+        "path": "src/orders/rename.ts",
+        "html_url": "https://github.com/acme/orders-web/pull/41#r10",
+        "author": "rev",
+        "body": "Review note 10"
+       }
+      ]
+     },
+     {
+      "id": "T11",
+      "is_resolved": true,
+      "is_outdated": false,
+      "is_collapsed": false,
+      "total_count": 1,
+      "comments": [
+       {
+        "path": "src/orders/rename.ts",
+        "html_url": "https://github.com/acme/orders-web/pull/41#r11",
+        "author": "rev",
+        "body": "Review note 11"
+       }
+      ]
+     },
+     {
+      "id": "T12",
+      "is_resolved": false,
+      "is_outdated": false,
+      "is_collapsed": false,
+      "total_count": 1,
+      "comments": [
+       {
+        "path": "src/orders/rename.ts",
+        "html_url": "https://github.com/acme/orders-web/pull/41#r12",
+        "author": "rev",
+        "body": "Review note 12"
+       }
+      ]
+     },
+     {
+      "id": "T13",
+      "is_resolved": true,
+      "is_outdated": false,
+      "is_collapsed": false,
+      "total_count": 1,
+      "comments": [
+       {
+        "path": "src/orders/rename.ts",
+        "html_url": "https://github.com/acme/orders-web/pull/41#r13",
+        "author": "rev",
+        "body": "Review note 13"
+       }
+      ]
+     },
+     {
+      "id": "T14",
+      "is_resolved": false,
+      "is_outdated": false,
+      "is_collapsed": false,
+      "total_count": 1,
+      "comments": [
+       {
+        "path": "src/orders/rename.ts",
+        "html_url": "https://github.com/acme/orders-web/pull/41#r14",
+        "author": "rev",
+        "body": "Review note 14"
+       }
+      ]
+     },
+     {
+      "id": "T15",
+      "is_resolved": true,
+      "is_outdated": false,
+      "is_collapsed": false,
+      "total_count": 1,
+      "comments": [
+       {
+        "path": "src/orders/rename.ts",
+        "html_url": "https://github.com/acme/orders-web/pull/41#r15",
+        "author": "rev",
+        "body": "Review note 15"
+       }
+      ]
+     },
+     {
+      "id": "T16",
+      "is_resolved": false,
+      "is_outdated": false,
+      "is_collapsed": false,
+      "total_count": 1,
+      "comments": [
+       {
+        "path": "src/orders/rename.ts",
+        "html_url": "https://github.com/acme/orders-web/pull/41#r16",
+        "author": "rev",
+        "body": "Review note 16"
+       }
+      ]
+     },
+     {
+      "id": "T17",
+      "is_resolved": true,
+      "is_outdated": false,
+      "is_collapsed": false,
+      "total_count": 1,
+      "comments": [
+       {
+        "path": "src/orders/rename.ts",
+        "html_url": "https://github.com/acme/orders-web/pull/41#r17",
+        "author": "rev",
+        "body": "Review note 17"
+       }
+      ]
+     },
+     {
+      "id": "T18",
+      "is_resolved": false,
+      "is_outdated": false,
+      "is_collapsed": false,
+      "total_count": 1,
+      "comments": [
+       {
+        "path": "src/orders/rename.ts",
+        "html_url": "https://github.com/acme/orders-web/pull/41#r18",
+        "author": "rev",
+        "body": "Review note 18"
+       }
+      ]
+     },
+     {
+      "id": "T19",
+      "is_resolved": true,
+      "is_outdated": false,
+      "is_collapsed": false,
+      "total_count": 1,
+      "comments": [
+       {
+        "path": "src/orders/rename.ts",
+        "html_url": "https://github.com/acme/orders-web/pull/41#r19",
+        "author": "rev",
+        "body": "Review note 19"
+       }
+      ]
+     },
+     {
+      "id": "T20",
+      "is_resolved": false,
+      "is_outdated": false,
+      "is_collapsed": false,
+      "total_count": 1,
+      "comments": [
+       {
+        "path": "src/orders/rename.ts",
+        "html_url": "https://github.com/acme/orders-web/pull/41#r20",
+        "author": "rev",
+        "body": "Review note 20"
+       }
+      ]
+     },
+     {
+      "id": "T21",
+      "is_resolved": true,
+      "is_outdated": false,
+      "is_collapsed": false,
+      "total_count": 1,
+      "comments": [
+       {
+        "path": "src/orders/rename.ts",
+        "html_url": "https://github.com/acme/orders-web/pull/41#r21",
+        "author": "rev",
+        "body": "Review note 21"
+       }
+      ]
+     },
+     {
+      "id": "T22",
+      "is_resolved": false,
+      "is_outdated": false,
+      "is_collapsed": false,
+      "total_count": 1,
+      "comments": [
+       {
+        "path": "src/orders/rename.ts",
+        "html_url": "https://github.com/acme/orders-web/pull/41#r22",
+        "author": "rev",
+        "body": "Review note 22"
+       }
+      ]
+     },
+     {
+      "id": "T23",
+      "is_resolved": true,
+      "is_outdated": false,
+      "is_collapsed": false,
+      "total_count": 1,
+      "comments": [
+       {
+        "path": "src/orders/rename.ts",
+        "html_url": "https://github.com/acme/orders-web/pull/41#r23",
+        "author": "rev",
+        "body": "Review note 23"
+       }
+      ]
+     },
+     {
+      "id": "T24",
+      "is_resolved": false,
+      "is_outdated": false,
+      "is_collapsed": false,
+      "total_count": 1,
+      "comments": [
+       {
+        "path": "src/orders/rename.ts",
+        "html_url": "https://github.com/acme/orders-web/pull/41#r24",
+        "author": "rev",
+        "body": "Review note 24"
+       }
+      ]
+     },
+     {
+      "id": "T25",
+      "is_resolved": true,
+      "is_outdated": false,
+      "is_collapsed": false,
+      "total_count": 1,
+      "comments": [
+       {
+        "path": "src/orders/rename.ts",
+        "html_url": "https://github.com/acme/orders-web/pull/41#r25",
+        "author": "rev",
+        "body": "Review note 25"
+       }
+      ]
+     },
+     {
+      "id": "T26",
+      "is_resolved": false,
+      "is_outdated": false,
+      "is_collapsed": false,
+      "total_count": 1,
+      "comments": [
+       {
+        "path": "src/orders/rename.ts",
+        "html_url": "https://github.com/acme/orders-web/pull/41#r26",
+        "author": "rev",
+        "body": "Review note 26"
+       }
+      ]
+     },
+     {
+      "id": "T27",
+      "is_resolved": true,
+      "is_outdated": false,
+      "is_collapsed": false,
+      "total_count": 1,
+      "comments": [
+       {
+        "path": "src/orders/rename.ts",
+        "html_url": "https://github.com/acme/orders-web/pull/41#r27",
+        "author": "rev",
+        "body": "Review note 27"
+       }
+      ]
+     },
+     {
+      "id": "T28",
+      "is_resolved": false,
+      "is_outdated": false,
+      "is_collapsed": false,
+      "total_count": 1,
+      "comments": [
+       {
+        "path": "src/orders/rename.ts",
+        "html_url": "https://github.com/acme/orders-web/pull/41#r28",
+        "author": "rev",
+        "body": "Review note 28"
+       }
+      ]
+     },
+     {
+      "id": "T29",
+      "is_resolved": true,
+      "is_outdated": false,
+      "is_collapsed": false,
+      "total_count": 1,
+      "comments": [
+       {
+        "path": "src/orders/rename.ts",
+        "html_url": "https://github.com/acme/orders-web/pull/41#r29",
+        "author": "rev",
+        "body": "Review note 29"
+       }
+      ]
+     },
+     {
+      "id": "T30",
+      "is_resolved": false,
+      "is_outdated": false,
+      "is_collapsed": false,
+      "total_count": 1,
+      "comments": [
+       {
+        "path": "src/orders/rename.ts",
+        "html_url": "https://github.com/acme/orders-web/pull/41#r30",
+        "author": "rev",
+        "body": "Review note 30"
+       }
+      ]
+     },
+     {
+      "id": "T31",
+      "is_resolved": true,
+      "is_outdated": false,
+      "is_collapsed": false,
+      "total_count": 1,
+      "comments": [
+       {
+        "path": "src/orders/rename.ts",
+        "html_url": "https://github.com/acme/orders-web/pull/41#r31",
+        "author": "rev",
+        "body": "Review note 31"
+       }
+      ]
+     },
+     {
+      "id": "T32",
+      "is_resolved": false,
+      "is_outdated": false,
+      "is_collapsed": false,
+      "total_count": 1,
+      "comments": [
+       {
+        "path": "src/orders/rename.ts",
+        "html_url": "https://github.com/acme/orders-web/pull/41#r32",
+        "author": "rev",
+        "body": "Review note 32"
+       }
+      ]
+     },
+     {
+      "id": "T33",
+      "is_resolved": true,
+      "is_outdated": false,
+      "is_collapsed": false,
+      "total_count": 1,
+      "comments": [
+       {
+        "path": "src/orders/rename.ts",
+        "html_url": "https://github.com/acme/orders-web/pull/41#r33",
+        "author": "rev",
+        "body": "Review note 33"
+       }
+      ]
+     },
+     {
+      "id": "T34",
+      "is_resolved": false,
+      "is_outdated": false,
+      "is_collapsed": false,
+      "total_count": 1,
+      "comments": [
+       {
+        "path": "src/orders/rename.ts",
+        "html_url": "https://github.com/acme/orders-web/pull/41#r34",
+        "author": "rev",
+        "body": "Review note 34"
+       }
+      ]
+     },
+     {
+      "id": "T35",
+      "is_resolved": true,
+      "is_outdated": false,
+      "is_collapsed": false,
+      "total_count": 1,
+      "comments": [
+       {
+        "path": "src/orders/rename.ts",
+        "html_url": "https://github.com/acme/orders-web/pull/41#r35",
+        "author": "rev",
+        "body": "Review note 35"
+       }
+      ]
+     }
+    ],
+    "diff": "diff --git a/src/orders/rename.ts b/src/orders/rename.ts\n+export const MAX = 80;\n"
+   },
+   {
+    "owner": "acme",
+    "repo": "orders-api",
+    "number": 17,
+    "title": "PROJ-12: unique order names per customer",
+    "head": "PROJ-12-api",
+    "body": "Backend for PROJ-12.",
+    "state": "open",
+    "head_sha": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    "files": [
+     {
+      "filename": "api/orders.py",
+      "status": "modified",
+      "additions": 30,
+      "deletions": 2
+     }
+    ],
+    "commits": [
+     {
+      "sha": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "message": "PROJ-12 unique name"
+     }
+    ],
+    "reviews": [],
+    "comments": [],
+    "review_threads": [],
+    "diff": "+UNIQUE(customer_id, name)\n"
+   },
+   {
+    "owner": "acme",
+    "repo": "orders-web",
+    "number": 40,
+    "title": "PROJ-11 order list paging",
+    "head": "feature/PROJ-11",
+    "body": "Unrelated.",
+    "state": "merged",
+    "files": [],
+    "commits": [],
+    "reviews": [],
+    "comments": [],
+    "review_threads": []
+   }
+  ]
+ },
+ "faults": [
+  {
+   "server": "jira",
+   "tool": "*",
+   "http_status": 401,
+   "message": "Unauthorized"
+  }
+ ]
+}

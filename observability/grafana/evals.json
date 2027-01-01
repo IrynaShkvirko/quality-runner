@@ -1,0 +1,306 @@
+{
+ "uid": "quality-runner-evals",
+ "title": "quality-runner evals",
+ "tags": [
+  "quality-runner",
+  "evals"
+ ],
+ "timezone": "browser",
+ "schemaVersion": 39,
+ "version": 1,
+ "editable": true,
+ "time": {
+  "from": "now-30d",
+  "to": "now"
+ },
+ "refresh": "",
+ "annotations": {
+  "list": [
+   {
+    "name": "Eval runs",
+    "enable": true,
+    "iconColor": "blue",
+    "datasource": {
+     "type": "loki",
+     "uid": "${loki}"
+    },
+    "expr": "{service_name=\"quality-runner-evals\"} |= \"eval run\"",
+    "titleFormat": "eval run",
+    "textFormat": "commit {{qr_commit}} · {{qr_failed}} failed · {{qr_trials}} trial(s)"
+   }
+  ]
+ },
+ "templating": {
+  "list": [
+   {
+    "name": "prom",
+    "label": "Prometheus",
+    "type": "datasource",
+    "query": "prometheus",
+    "current": {},
+    "hide": 0
+   },
+   {
+    "name": "loki",
+    "label": "Loki",
+    "type": "datasource",
+    "query": "loki",
+    "current": {},
+    "hide": 0
+   },
+   {
+    "name": "mode",
+    "label": "Mode",
+    "type": "query",
+    "datasource": {
+     "type": "prometheus",
+     "uid": "${prom}"
+    },
+    "query": {
+     "query": "label_values(qr_eval_score, qr_mode)",
+     "refId": "mode"
+    },
+    "definition": "label_values(qr_eval_score, qr_mode)",
+    "refresh": 2,
+    "multi": true,
+    "includeAll": true,
+    "allValue": ".*",
+    "current": {},
+    "sort": 1
+   },
+   {
+    "name": "suite",
+    "label": "Suite",
+    "type": "query",
+    "datasource": {
+     "type": "prometheus",
+     "uid": "${prom}"
+    },
+    "query": {
+     "query": "label_values(qr_eval_score, qr_suite)",
+     "refId": "suite"
+    },
+    "definition": "label_values(qr_eval_score, qr_suite)",
+    "refresh": 2,
+    "multi": true,
+    "includeAll": true,
+    "allValue": ".*",
+    "current": {},
+    "sort": 1
+   }
+  ]
+ },
+ "panels": [
+  {
+   "id": 1,
+   "type": "row",
+   "title": "Eval scores (evals/, sent when an eval session ends with telemetry on)",
+   "collapsed": false,
+   "gridPos": {
+    "x": 0,
+    "y": 0,
+    "w": 24,
+    "h": 1
+   },
+   "panels": []
+  },
+  {
+   "id": 2,
+   "type": "stat",
+   "title": "Metrics passing in every trial",
+   "datasource": {
+    "type": "prometheus",
+    "uid": "${prom}"
+   },
+   "description": "Share of suite × task × metric series whose last run passed in all trials (pass^k).",
+   "gridPos": {
+    "x": 0,
+    "y": 1,
+    "w": 6,
+    "h": 5
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "expr": "avg(last_over_time(qr_eval_pass_k{qr_mode=~\"$mode\", qr_suite=~\"$suite\"}[$__range]))",
+     "instant": true
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "unit": "percentunit",
+     "min": 0,
+     "max": 1,
+     "noValue": "No eval scores yet: run the evals with telemetry on (evals/README.md, \"Telemetry\")",
+     "thresholds": {
+      "mode": "absolute",
+      "steps": [
+       {
+        "color": "red",
+        "value": null
+       },
+       {
+        "color": "green",
+        "value": 1
+       }
+      ]
+     }
+    },
+    "overrides": []
+   },
+   "options": {
+    "reduceOptions": {
+     "calcs": [
+      "lastNotNull"
+     ],
+     "fields": "",
+     "values": false
+    },
+    "colorMode": "background"
+   }
+  },
+  {
+   "id": 3,
+   "type": "timeseries",
+   "title": "Score over time",
+   "datasource": {
+    "type": "prometheus",
+    "uid": "${prom}"
+   },
+   "description": "Mean score over the trials of each run, per suite, task and metric.",
+   "gridPos": {
+    "x": 6,
+    "y": 1,
+    "w": 18,
+    "h": 9
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "expr": "qr_eval_score{qr_mode=~\"$mode\", qr_suite=~\"$suite\"}",
+     "legendFormat": "{{qr_suite}} · {{qr_task}} · {{qr_metric}}"
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "min": 0,
+     "max": 1,
+     "noValue": "No eval scores yet: run the evals with telemetry on (evals/README.md, \"Telemetry\")",
+     "custom": {
+      "drawStyle": "points",
+      "pointSize": 6
+     }
+    },
+    "overrides": []
+   },
+   "options": {
+    "legend": {
+     "displayMode": "table",
+     "placement": "right"
+    },
+    "tooltip": {
+     "mode": "multi"
+    }
+   }
+  },
+  {
+   "id": 4,
+   "type": "table",
+   "title": "Latest scores",
+   "datasource": {
+    "type": "prometheus",
+    "uid": "${prom}"
+   },
+   "description": "The last run's mean score and pass^k per suite, task and metric.",
+   "gridPos": {
+    "x": 0,
+    "y": 10,
+    "w": 12,
+    "h": 10
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "expr": "last_over_time(qr_eval_score{qr_mode=~\"$mode\", qr_suite=~\"$suite\"}[$__range])",
+     "instant": true,
+     "format": "table"
+    },
+    {
+     "refId": "B",
+     "expr": "last_over_time(qr_eval_pass_k{qr_mode=~\"$mode\", qr_suite=~\"$suite\"}[$__range])",
+     "instant": true,
+     "format": "table"
+    }
+   ],
+   "transformations": [
+    {
+     "id": "merge",
+     "options": {}
+    },
+    {
+     "id": "organize",
+     "options": {
+      "excludeByName": {
+       "Time": true,
+       "__name__": true,
+       "job": true,
+       "instance": true,
+       "service_name": true,
+       "otel_scope_name": true,
+       "otel_scope_version": true
+      },
+      "indexByName": {},
+      "renameByName": {
+       "qr_suite": "Suite",
+       "qr_task": "Task",
+       "qr_metric": "Metric",
+       "qr_mode": "Mode",
+       "Value #A": "Mean score",
+       "Value #B": "pass^k (1 = every trial)"
+      }
+     }
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "noValue": "No eval scores yet: run the evals with telemetry on (evals/README.md, \"Telemetry\")"
+    },
+    "overrides": []
+   }
+  },
+  {
+   "id": 5,
+   "type": "logs",
+   "title": "Failing cases",
+   "datasource": {
+    "type": "loki",
+    "uid": "${loki}"
+   },
+   "description": "One line per failed metric in a trial: suite, task, metric, trial and the reason. The run line carries the commit.",
+   "gridPos": {
+    "x": 12,
+    "y": 10,
+    "w": 12,
+    "h": 10
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "expr": "{service_name=\"quality-runner-evals\"} | qr_success = \"false\""
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "noValue": "No failing cases in this range"
+    },
+    "overrides": []
+   },
+   "options": {
+    "showTime": true,
+    "wrapLogMessage": true,
+    "enableLogDetails": true,
+    "sortOrder": "Descending"
+   }
+  }
+ ]
+}

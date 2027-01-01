@@ -1,0 +1,50 @@
+{
+  "automate": {
+    "words": {
+      "SKILL.md": 1200,
+      "references/explore.md": 500,
+      "references/fix.md": 300,
+      "references/plan.md": 500,
+      "references/python.md": 900,
+      "references/review.md": 400,
+      "references/test-rules.md": 650,
+      "references/typescript.md": 850,
+      "references/write.md": 400
+    }
+  },
+  "quality-runner": {
+    "words": {
+      "SKILL.md": 6800,
+      "phases/1-explore.md": 8850,
+      "phases/2-define.md": 7550,
+      "phases/3-design.md": 4150,
+      "phases/4-verify.md": 2750,
+      "phases/5-execute.md": 7450,
+      "phases/6-report.md": 6500,
+      "references/3-mobile-sets.md": 1100,
+      "references/5-executor-standard.md": 1550,
+      "references/5-host-contract.md": 650,
+      "references/5-preflight.md": 1950,
+      "references/5-seeding.md": 850,
+      "references/5-verdicts.md": 2250,
+      "references/conductor.md": 1450,
+      "references/config.md": 9250,
+      "references/markers.md": 4200,
+      "references/mobile-layer.md": 6850,
+      "references/mobile-maestro.md": 1800,
+      "references/models.md": 400,
+      "references/principles.md": 3600,
+      "references/roles/briefs.md": 4000,
+      "references/roles/live-verifier.md": 300,
+      "references/roles/rules-skeptic.md": 900,
+      "references/run-files.md": 600,
+      "references/security.md": 650,
+      "references/single-approval.md": 550,
+      "references/setup.md": 4350,
+      "references/web-layer.md": 2500
+    },
+    "lines": {
+      "SKILL.md": 500
+    }
+  }
+}

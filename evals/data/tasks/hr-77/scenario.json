@@ -1,0 +1,207 @@
+{
+ "jira": {
+  "site": "https://peoplehub-demo.atlassian.net",
+  "page_size": 20,
+  "user": {
+   "account_id": "acc-3",
+   "email": "qa-bot@peoplehub.test",
+   "name": "QA Bot"
+  },
+  "issues": {
+   "HR-77": {
+    "summary": "Half-day leave requests",
+    "status": "In Progress",
+    "description": "An employee can request half a day of annual leave, in the morning or the afternoon. A half day takes 0.5 days off the annual allowance. Half-day requests need no manager approval.",
+    "fields": {
+     "customfield_10042": "AC1: the leave form offers a half day, morning or afternoon. AC2: a half day takes 0.5 days off the allowance. AC3: the balance shows halves."
+    },
+    "links": [
+     {
+      "type": "is blocked by",
+      "key": "HR-70"
+     },
+     {
+      "type": "relates to",
+      "key": "HR-60"
+     }
+    ],
+    "comments": [
+     {
+      "author": {
+       "displayName": "Dana (PO)"
+      },
+      "created": "2026-12-07T10:07:00Z",
+      "body": "Employees keep asking for half days off; this adds them to the leave request form."
+     },
+     {
+      "author": {
+       "displayName": "Ravi (dev)"
+      },
+      "created": "2026-12-07T11:14:00Z",
+      "body": "API in leave-api, the form in leave-web."
+     },
+     {
+      "author": {
+       "displayName": "Olga (HR lead)"
+      },
+      "created": "2026-12-08T12:21:00Z",
+      "body": "Every leave request, half days included, needs the manager's approval. No exceptions."
+     },
+     {
+      "author": {
+       "displayName": "Ravi (dev)"
+      },
+      "created": "2026-12-08T13:28:00Z",
+      "body": "Morning or afternoon is a choice on the form."
+     },
+     {
+      "author": {
+       "displayName": "Mia (QA)"
+      },
+      "created": "2026-12-09T14:35:00Z",
+      "body": "What happens to a half day when a public holiday falls on that date?"
+     },
+     {
+      "author": {
+       "displayName": "Ravi (dev)"
+      },
+      "created": "2026-12-10T15:42:00Z",
+      "body": "API is up for review."
+     },
+     {
+      "author": {
+       "displayName": "Dana (PO)"
+      },
+      "created": "2026-12-10T16:49:00Z",
+      "body": "The balance shows halves, e.g. 12.5 days left."
+     },
+     {
+      "author": {
+       "displayName": "Mia (QA)"
+      },
+      "created": "2026-12-11T09:56:00Z",
+      "body": "Starting the test plan after the review."
+     }
+    ]
+   },
+   "HR-60": {
+    "summary": "Leave balance on the profile page",
+    "status": "Done",
+    "description": "The profile page shows the days of annual leave left.",
+    "comments": []
+   }
+  }
+ },
+ "github": {
+  "page_size": 30,
+  "user": {
+   "login": "qa-bot",
+   "id": 3
+  },
+  "pulls": [
+   {
+    "owner": "peoplehub",
+    "repo": "leave-api",
+    "number": 31,
+    "title": "HR-77 half-day leave requests",
+    "head": "feature/HR-77-half-days",
+    "body": "Implements HR-77: half-day requests and the allowance.",
+    "state": "open",
+    "head_sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "files": [
+     {
+      "filename": "leave/requests.py",
+      "status": "added",
+      "additions": 60,
+      "deletions": 0
+     }
+    ],
+    "commits": [
+     {
+      "sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "message": "HR-77 half-day leave requests"
+     }
+    ],
+    "reviews": [],
+    "comments": [],
+    "review_threads": [
+     {
+      "id": "T1",
+      "is_resolved": true,
+      "is_outdated": false,
+      "is_collapsed": false,
+      "total_count": 1,
+      "comments": [
+       {
+        "path": "leave/requests.py",
+        "html_url": "https://github.com/peoplehub/leave-api/pull/31#r1",
+        "author": "reviewer",
+        "body": "Why is a Friday half day refused? HR-77 does not say so."
+       }
+      ]
+     },
+     {
+      "id": "T2",
+      "is_resolved": true,
+      "is_outdated": false,
+      "is_collapsed": false,
+      "total_count": 1,
+      "comments": [
+       {
+        "path": "leave/requests.py",
+        "html_url": "https://github.com/peoplehub/leave-api/pull/31#r2",
+        "author": "reviewer",
+        "body": "Use the allowance helper."
+       }
+      ]
+     }
+    ],
+    "diff": "diff --git a/leave/requests.py b/leave/requests.py\n+def submit(request):\n+    if request.day.weekday() == 4:\n+        raise LeaveRefused(\"no half days on Fridays\")\n+    if request.half_day:\n+        request.status = \"approved\"\n"
+   },
+   {
+    "owner": "peoplehub",
+    "repo": "leave-web",
+    "number": 12,
+    "title": "HR-77 half-day option on the leave form",
+    "head": "feature/HR-77-form",
+    "body": "Implements HR-77: the half-day option and the balance in halves.",
+    "state": "open",
+    "head_sha": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    "files": [
+     {
+      "filename": "src/leave/LeaveForm.tsx",
+      "status": "added",
+      "additions": 60,
+      "deletions": 0
+     }
+    ],
+    "commits": [
+     {
+      "sha": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "message": "HR-77 half-day option on the leave form"
+     }
+    ],
+    "reviews": [],
+    "comments": [],
+    "review_threads": [],
+    "diff": "diff --git a/src/leave/LeaveForm.tsx b/src/leave/LeaveForm.tsx\n+export function LeaveForm() {}\n"
+   },
+   {
+    "owner": "peoplehub",
+    "repo": "leave-api",
+    "number": 29,
+    "title": "HR-51 export leave to payroll",
+    "head": "feature/HR-51-export",
+    "body": "Implements HR-51.",
+    "state": "closed",
+    "head_sha": "cccccccccccccccccccccccccccccccccccccccc",
+    "files": [],
+    "commits": [],
+    "reviews": [],
+    "comments": [],
+    "review_threads": [],
+    "diff": ""
+   }
+  ]
+ }
+}

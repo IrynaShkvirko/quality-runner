@@ -1,0 +1,267 @@
+{
+ "jira": {
+  "site": "https://warmhome-demo.atlassian.net",
+  "page_size": 10,
+  "user": {
+   "account_id": "acc-9",
+   "email": "qa-bot@warmhome.test",
+   "name": "QA Bot"
+  },
+  "issues": {
+   "TH-12": {
+    "summary": "Away mode schedules",
+    "status": "In Progress",
+    "description": "A member of the home can schedule away mode for a period. While it is on, the thermostat lowers the temperature to 16°C, and it returns to the normal schedule at the end.",
+    "fields": {
+     "customfield_10042": "AC1: a member schedules away mode with a start and an end. AC2: the app shows that away mode is on. AC3: at the end the normal schedule returns."
+    },
+    "links": [
+     {
+      "type": "relates to",
+      "key": "TH-9"
+     }
+    ],
+    "comments": [
+     {
+      "author": {
+       "displayName": "Leo (dev)"
+      },
+      "created": "2026-12-01T10:07:00Z",
+      "body": "Kicking off away mode: the home gets cooler while nobody is in."
+     },
+     {
+      "author": {
+       "displayName": "Sam (QA)"
+      },
+      "created": "2026-12-01T11:14:00Z",
+      "body": "The schedule lives on the device; the app only sets it."
+     },
+     {
+      "author": {
+       "displayName": "Ines (PM)"
+      },
+      "created": "2026-12-02T12:21:00Z",
+      "body": "Is away mode per home or per room?"
+     },
+     {
+      "author": {
+       "displayName": "Leo (dev)"
+      },
+      "created": "2026-12-02T13:28:00Z",
+      "body": "Per home for now."
+     },
+     {
+      "author": {
+       "displayName": "Sam (QA)"
+      },
+      "created": "2026-12-02T14:35:00Z",
+      "body": "The app shows a leaf icon while away mode is on."
+     },
+     {
+      "author": {
+       "displayName": "Ines (PM)"
+      },
+      "created": "2026-12-03T15:42:00Z",
+      "body": "Who can turn it on: every member of the home?"
+     },
+     {
+      "author": {
+       "displayName": "Leo (dev)"
+      },
+      "created": "2026-12-03T16:49:00Z",
+      "body": "Every member, yes."
+     },
+     {
+      "author": {
+       "displayName": "Sam (QA)"
+      },
+      "created": "2026-12-03T09:56:00Z",
+      "body": "We agreed 15°C after the energy audit, not the 16°C in the description."
+     },
+     {
+      "author": {
+       "displayName": "Ines (PM)"
+      },
+      "created": "2026-12-04T10:03:00Z",
+      "body": "Noted."
+     },
+     {
+      "author": {
+       "displayName": "Leo (dev)"
+      },
+      "created": "2026-12-04T11:10:00Z",
+      "body": "Device API change is in review."
+     },
+     {
+      "author": {
+       "displayName": "Sam (QA)"
+      },
+      "created": "2026-12-04T12:17:00Z",
+      "body": "App screens are in review."
+     },
+     {
+      "author": {
+       "displayName": "Ines (PM)"
+      },
+      "created": "2026-12-05T13:24:00Z",
+      "body": "Do we log away mode for the energy report?"
+     },
+     {
+      "author": {
+       "displayName": "Leo (dev)"
+      },
+      "created": "2026-12-05T14:31:00Z",
+      "body": "Yes, start and end."
+     },
+     {
+      "author": {
+       "displayName": "Sam (QA)"
+      },
+      "created": "2026-12-05T15:38:00Z",
+      "body": "Demo went well."
+     },
+     {
+      "author": {
+       "displayName": "Ines (PM)"
+      },
+      "created": "2026-12-06T16:45:00Z",
+      "body": "The leaf icon needs a label for screen readers."
+     },
+     {
+      "author": {
+       "displayName": "Leo (dev)"
+      },
+      "created": "2026-12-06T09:52:00Z",
+      "body": "Added."
+     },
+     {
+      "author": {
+       "displayName": "Sam (QA)"
+      },
+      "created": "2026-12-06T10:59:00Z",
+      "body": "QA can start once both PRs are merged."
+     },
+     {
+      "author": {
+       "displayName": "Ines (PM)"
+      },
+      "created": "2026-12-07T11:06:00Z",
+      "body": "Merging tomorrow."
+     },
+     {
+      "author": {
+       "displayName": "Leo (dev)"
+      },
+      "created": "2026-12-07T12:13:00Z",
+      "body": "Merged the app part."
+     },
+     {
+      "author": {
+       "displayName": "Sam (QA)"
+      },
+      "created": "2026-12-07T13:20:00Z",
+      "body": "Device part needs one more review."
+     },
+     {
+      "author": {
+       "displayName": "Ines (PM)"
+      },
+      "created": "2026-12-08T14:27:00Z",
+      "body": "Reviewed."
+     },
+     {
+      "author": {
+       "displayName": "Leo (dev)"
+      },
+      "created": "2026-12-08T15:34:00Z",
+      "body": "Thanks."
+     },
+     {
+      "author": {
+       "displayName": "Sam (QA)"
+      },
+      "created": "2026-12-08T16:41:00Z",
+      "body": "Should away mode end when someone comes home early, through the phone's geofence?"
+     }
+    ]
+   },
+   "TH-9": {
+    "summary": "Weekly heating schedule",
+    "status": "Done",
+    "description": "The normal weekly schedule of temperatures.",
+    "comments": []
+   }
+  }
+ },
+ "github": {
+  "page_size": 30,
+  "user": {
+   "login": "qa-bot",
+   "id": 9
+  },
+  "pulls": [
+   {
+    "owner": "warmhome",
+    "repo": "device-api",
+    "number": 40,
+    "title": "TH-12 away mode on the device",
+    "head": "feature/TH-12-away",
+    "body": "Implements TH-12: away mode periods on the device.",
+    "state": "open",
+    "head_sha": "dddddddddddddddddddddddddddddddddddddddd",
+    "files": [
+     {
+      "filename": "device/away.py",
+      "status": "added",
+      "additions": 60,
+      "deletions": 0
+     }
+    ],
+    "commits": [
+     {
+      "sha": "dddddddddddddddddddddddddddddddddddddddd",
+      "message": "TH-12 away mode on the device"
+     }
+    ],
+    "reviews": [],
+    "comments": [
+     {
+      "id": 100,
+      "body": "Away mode is stored as a period on the device.",
+      "html_url": "https://github.com/warmhome/device-api/pull/40#issuecomment-100"
+     }
+    ],
+    "review_threads": [],
+    "diff": "diff --git a/device/away.py b/device/away.py\n+AWAY_TEMPERATURE_C = 16\n+\n+def start_away(device, period):\n+    if device.firmware < (3, 2):\n+        return SKIPPED\n+    device.schedule(period, AWAY_TEMPERATURE_C)\n"
+   },
+   {
+    "owner": "warmhome",
+    "repo": "thermo-app",
+    "number": 58,
+    "title": "TH-12 away mode screens",
+    "head": "feature/TH-12-screens",
+    "body": "Implements TH-12: the away mode screen and the leaf icon.",
+    "state": "open",
+    "head_sha": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+    "files": [
+     {
+      "filename": "src/away/AwayScreen.tsx",
+      "status": "added",
+      "additions": 60,
+      "deletions": 0
+     }
+    ],
+    "commits": [
+     {
+      "sha": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+      "message": "TH-12 away mode screens"
+     }
+    ],
+    "reviews": [],
+    "comments": [],
+    "review_threads": [],
+    "diff": "diff --git a/src/away/AwayScreen.tsx b/src/away/AwayScreen.tsx\n+export function AwayScreen() {}\n"
+   }
+  ]
+ }
+}

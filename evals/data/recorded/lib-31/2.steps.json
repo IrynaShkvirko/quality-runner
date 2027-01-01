@@ -1,0 +1,9 @@
+[
+  {"script": "skeptic-guard.py", "args": ["arm", "qa-work/feature-notes/holds/LIB-31.md"], "save": "arm"},
+  {"script": "skeptic-guard.py", "args": ["hook"],
+   "event": {"kind": "tool.before", "session_id": "recorded", "cwd": "{root}", "actor": "rules-skeptic",
+             "tool": {"name": "Read", "kind": "read", "input": {"path": "{arm.canary}"}}}},
+  {"script": "skeptic-guard.py", "args": ["hook"],
+   "event": {"kind": "tool.before", "session_id": "recorded", "cwd": "{root}", "actor": "rules-skeptic",
+             "tool": {"name": "Read", "kind": "read", "input": {"path": "{arm.packet}"}}}}
+]

@@ -1,0 +1,272 @@
+{
+ "server": "atlassian",
+ "source": "Atlassian Rovo MCP server (https://mcp.atlassian.com/v2/mcp) as listed to a connected client on 2026-12-17",
+ "readOnly": "from the tool's documented action (the client did not show annotations); execute* follow the server's risk tiers",
+ "note": "the tools the client listed directly; the server reaches the rest through discover + executeRead / executeWrite / executeDestructive. Input schemas only for the tools the fake server serves, descriptions shortened",
+ "tools": [
+  {
+   "name": "atlassianUserInfo",
+   "readOnly": true,
+   "description": "Returns the accountId of the current user",
+   "inputSchema": {
+    "type": "object",
+    "properties": {}
+   }
+  },
+  {
+   "name": "getAccessibleAtlassianResources",
+   "readOnly": true,
+   "description": "Returns the cloudId(s) available to the current user. Not needed when the user gives a Jira or Confluence link: other tools accept the link's site hostname (e.g. example.atlassian.net) as cloudId.",
+   "inputSchema": {
+    "type": "object",
+    "properties": {}
+   }
+  },
+  {
+   "name": "getJiraIssue",
+   "readOnly": true,
+   "description": "Get a Jira or JSM issue by key or ID. Use for one known issue; use searchJiraIssuesUsingJql to find or list many issues. Reports how many comments an issue has, not the comments themselves \u2014 for those use listJiraIssueComments. View \"evidence\" also returns the issue's links to other issues.",
+   "inputSchema": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+     "cloudId",
+     "issueIdOrKey"
+    ],
+    "properties": {
+     "cloudId": {
+      "type": "string",
+      "description": "Atlassian site UUID, hostname, URL, or site prefix such as \"acme\". If unknown, list accessible resources."
+     },
+     "issueIdOrKey": {
+      "type": "string",
+      "description": "Issue key (PROJ-123), numeric ID, or a Jira issue URL"
+     },
+     "fields": {
+      "type": "array",
+      "items": {},
+      "description": "Custom Jira field IDs to fetch (e.g. [\"customfield_10010\"]). Overrides the view's fetch strategy."
+     },
+     "view": {
+      "type": "string",
+      "enum": [
+       "compact",
+       "evidence",
+       "full"
+      ],
+      "description": "Output view preset. Default: \"compact\"."
+     },
+     "responseContentFormat": {
+      "type": "string",
+      "enum": [
+       "markdown",
+       "html"
+      ],
+      "description": "Format for rich-text bodies. Defaults to markdown."
+     },
+     "expand": {
+      "type": "string",
+      "description": "Additional Jira expand tokens (comma-separated)."
+     }
+    }
+   }
+  },
+  {
+   "name": "listJiraIssueComments",
+   "readOnly": true,
+   "description": "Get a paginated list of comments for a Jira issue. Use this instead of getJiraIssue when an issue has many comments \u2014 getJiraIssue embeds at most 20 and cannot page them. Page with startAt until isLast is true; total is the full comment count.",
+   "inputSchema": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+     "cloudId",
+     "issueIdOrKey"
+    ],
+    "properties": {
+     "cloudId": {
+      "type": "string",
+      "description": "Atlassian site UUID, hostname, URL, or site prefix such as \"acme\". If unknown, list accessible resources."
+     },
+     "issueIdOrKey": {
+      "type": "string",
+      "description": "Issue key (PROJ-123), numeric ID, or a Jira issue URL"
+     },
+     "startAt": {
+      "type": "integer",
+      "minimum": 0,
+      "default": 0,
+      "description": "Zero-based index of the first comment to return (for pagination)."
+     },
+     "maxResults": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 100,
+      "default": 100,
+      "description": "Maximum number of comments to return per page (1-100)."
+     },
+     "orderBy": {
+      "type": "string",
+      "enum": [
+       "created",
+       "-created",
+       "+created"
+      ]
+     },
+     "view": {
+      "type": "string",
+      "enum": [
+       "compact",
+       "evidence",
+       "full"
+      ],
+      "description": "Output view preset. Default: \"compact\"."
+     },
+     "responseContentFormat": {
+      "type": "string",
+      "enum": [
+       "markdown",
+       "html"
+      ],
+      "description": "Format for rich-text bodies. Defaults to markdown."
+     }
+    }
+   }
+  },
+  {
+   "name": "searchJiraIssuesUsingJql",
+   "readOnly": true,
+   "description": "Search for Jira issues using JQL. Page with nextPageToken until isLast is true. For one known issue, use getJiraIssue.",
+   "inputSchema": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+     "cloudId",
+     "jql"
+    ],
+    "properties": {
+     "cloudId": {
+      "type": "string",
+      "description": "Atlassian site UUID, hostname, URL, or site prefix such as \"acme\". If unknown, list accessible resources."
+     },
+     "jql": {
+      "type": "string",
+      "description": "JQL query string"
+     },
+     "fields": {
+      "type": "array",
+      "items": {}
+     },
+     "maxResults": {
+      "type": "number",
+      "description": "Maximum results to return (default 50, max 100)"
+     },
+     "nextPageToken": {
+      "type": "string",
+      "description": "Pagination token from a previous response to fetch the next page"
+     },
+     "view": {
+      "type": "string",
+      "enum": [
+       "compact",
+       "evidence",
+       "full"
+      ],
+      "description": "Output view preset. Default: \"compact\"."
+     },
+     "responseContentFormat": {
+      "type": "string",
+      "enum": [
+       "markdown",
+       "html"
+      ],
+      "description": "Format for rich-text bodies. Defaults to markdown."
+     }
+    }
+   }
+  },
+  {
+   "name": "getConfluenceContent",
+   "readOnly": true
+  },
+  {
+   "name": "searchConfluence",
+   "readOnly": true
+  },
+  {
+   "name": "search",
+   "readOnly": true
+  },
+  {
+   "name": "getGraphContext",
+   "readOnly": true
+  },
+  {
+   "name": "getGraphObject",
+   "readOnly": true
+  },
+  {
+   "name": "getCollaborators",
+   "readOnly": true
+  },
+  {
+   "name": "getPeopleInfo",
+   "readOnly": true
+  },
+  {
+   "name": "getWorkActivity",
+   "readOnly": true
+  },
+  {
+   "name": "getWorkPortfolio",
+   "readOnly": true
+  },
+  {
+   "name": "getLoomObjectsContent",
+   "readOnly": true
+  },
+  {
+   "name": "discover",
+   "readOnly": true
+  },
+  {
+   "name": "executeRead",
+   "readOnly": true
+  },
+  {
+   "name": "createJiraIssue",
+   "readOnly": false
+  },
+  {
+   "name": "editJiraIssue",
+   "readOnly": false
+  },
+  {
+   "name": "addOrEditJiraIssueComment",
+   "readOnly": false
+  },
+  {
+   "name": "transitionJiraIssue",
+   "readOnly": false
+  },
+  {
+   "name": "createConfluenceContent",
+   "readOnly": false
+  },
+  {
+   "name": "updateConfluenceContent",
+   "readOnly": false
+  },
+  {
+   "name": "addGraphContext",
+   "readOnly": false
+  },
+  {
+   "name": "executeWrite",
+   "readOnly": false
+  },
+  {
+   "name": "executeDestructive",
+   "readOnly": false
+  }
+ ]
+}
