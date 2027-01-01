@@ -329,6 +329,15 @@ def test_a_stop_message_with_choices_is_a_question():
     assert _launch.choices("P1 closed") is None and _launch.choices("**PICK ONE:**") is None
 
 
+def test_a_gate_question_written_in_words_is_a_question():
+    message = "## P6 · Report\n\n**Decision:**\n1. File it?\n\n**Accept all recommendations, or change some (say which)?**\n"
+
+    assert _launch.choices(message) == {
+        "question": "Accept all recommendations, or change some (say which)?",
+        "options": ["Accept all recommendations", "Change some (say which)"]}
+    assert _launch.choices(message + "\nAnswered: yes.") is None
+
+
 def test_a_run_that_stops_with_choices_waits_for_one(server):
     call(server, "POST", body={"arguments": "Promo codes", "notes": "**PICK ONE:**\n1. **Go on:** now\n2. **Stop:** here"})
 
@@ -489,6 +498,7 @@ def test_only_single_approval_asks_for_drafts(mode, drafted):
 
 
 def test_a_waiting_gate_accepts_the_deferrals_it_asks_about():
+    assert _checks._before_gate([("checks/check-writes.py", ["--feature", "PROJ-1"])])[0][1][-1] == "--gate"
     commands = _checks._before_gate([("cases/check-coverage-map.py", ["cases.md"]),
                                      ("cases/check-coverage-map.py", None), ("cases/check-tc-tags.py", ["cases.md"])])
 

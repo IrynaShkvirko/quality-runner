@@ -92,3 +92,19 @@ def test_a_drafted_run_writes_only_what_was_drafted(writes_project, writes_sampl
 
     assert got == code, err
     assert message in err
+
+
+@pytest.mark.parametrize(("drafts", "code", "message"), [
+    ("## BUG-1 · a\n## BUG-3 · b\n## Summary comment\n", 0, ""),
+    ("## BUG-1 · a\n## Summary comment\n", 2, "BUG-3 is a new-bug with no draft"),
+], ids=["all-drafted", "one-missing"])
+def test_at_the_closing_question_a_new_bug_needs_a_draft_not_a_ticket(writes_project, writes_sample, drafts, code,
+                                                                      message):
+    root = writes_project(replaced(writes_sample, (BUG_3_ROW + "\n", "")))
+    log = next(path for path in root.rglob("*.md") if "## Duplicate search" in path.read_text(encoding="utf-8"))
+    log.with_name(log.stem + ".drafts.md").write_text(drafts, encoding="utf-8")
+
+    got, _, err = run_script(SCRIPT, ["--feature", "PROJ-12", "--drafted", "--gate"], cwd=root)
+
+    assert got == code, err
+    assert message in err
