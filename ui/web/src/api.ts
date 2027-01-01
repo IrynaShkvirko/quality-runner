@@ -179,6 +179,10 @@ export interface Launch {
   /** Earlier steps the server no longer keeps. */
   hidden?: number;
   id: string;
+  /** Seconds since 1970 when the session last printed anything. */
+  heard?: number;
+  /** The session failed or was stopped, and no gate waits: it can be told to go on. */
+  can_continue?: boolean;
   /** A message written while the session ran, not sent yet. */
   later?: string;
   /** Names the run through all its phases, each of which has an `id` of its own. */

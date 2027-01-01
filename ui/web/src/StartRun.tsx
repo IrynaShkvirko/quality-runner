@@ -6,6 +6,7 @@ import { RunReport, unasked } from './RunReport';
 import { RunThread } from './RunThread';
 import { QuestionCard } from './QuestionCard';
 import { RunInput } from './RunInput';
+import { CONTINUE, Recovery } from './Recovery';
 import { RunCard } from './RunCard';
 import { TestProgress } from './TestProgress';
 import { RunHeader, type PanelSwitch } from './RunHeader';
@@ -188,6 +189,7 @@ export function StartRun({ launch, gates, over = '', compose, busy = false, onSt
         {running && launch.batches ? (
           <p className="muted">The last session filled its context, so a fresh one goes on with the rest of the plan.</p>
         ) : null}
+        <Recovery launch={launch} disabled={sending} onStop={() => void act(onStop)} onContinue={() => void act(() => onAnswer(launch.id, CONTINUE))} />
         {running && launch.allow_all ? <p className="waiting">All actions are allowed until this phase ends.</p> : null}
         {queued ? <p className="muted">It starts by itself when the running session ends.</p> : null}
         {running || queued ? null : (

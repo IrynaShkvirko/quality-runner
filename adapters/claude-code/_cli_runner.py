@@ -15,6 +15,7 @@ import os
 import signal
 import subprocess
 import threading
+import time
 from collections.abc import Callable, Iterable, Mapping, Sequence
 
 from _cli_args import RunSpec, build_run_args
@@ -28,6 +29,7 @@ INHERITED = (
 )
 STDERR_TAIL_CHARS = 4096
 KILL_GRACE_SECONDS = 5.0
+LINGER_SECONDS = 60.0    # how long a process may stay, quiet, after its result
 
 log = logging.getLogger(__name__)
 
@@ -42,10 +44,14 @@ class ClaudeRun:
 
     def __init__(self, spec: RunSpec, prompt: str, cwd: str, listener: Callable[[dict], None],
                  command: Sequence[str] = ("claude",), env: Mapping[str, str] | None = None,
-                 redact: Callable[[str], str] = lambda text: text, grace: float = KILL_GRACE_SECONDS) -> None:
+                 redact: Callable[[str], str] = lambda text: text, grace: float = KILL_GRACE_SECONDS,
+                 linger: float = LINGER_SECONDS) -> None:
         self._listener = listener
         self._redact = redact
         self._grace = grace
+        self._linger = linger
+        self._quiet_since: float | None = None    # set by the result, moved by whatever comes after it
+        self._open_calls: set[str] = set()
         self._input_lock = threading.Lock()
         self._done = threading.Event()
         self._stop_requested = False
@@ -124,16 +130,46 @@ class ClaudeRun:
             for item in parse_line(line.rstrip("\r\n")):
                 if item["type"] == "outcome":
                     self._outcome = item  # held back: it is final only when the process has ended
+                    self._quiet_since = time.monotonic()
                     self._end_input()
                 else:
+                    self._note(item)
                     self._emit(item)
+
+    def _note(self, item: dict) -> None:
+        """Keep track of what is still at work after the result: a background subagent goes on printing."""
+        kind = item.get("kind")
+        if kind == "tool_use":
+            self._open_calls.add(item["payload"]["tool_use_id"])
+        elif kind == "tool_result":
+            self._open_calls.discard(item["payload"]["tool_use_id"])
+        if self._quiet_since is not None and kind in ("text", "tool_use", "tool_result"):
+            self._quiet_since = time.monotonic()
+
+    def _exit_code(self) -> int:
+        """Wait for the process to end. One that gave its result and stays, quiet, is ended: something it started
+        (a dev server, a watcher) keeps it alive, and the session would count as running for good."""
+        while True:
+            try:
+                return self._process.wait(0.2)
+            except subprocess.TimeoutExpired:
+                since = self._quiet_since
+                if since is None or self._open_calls or time.monotonic() - since < self._linger:
+                    continue
+                log.warning("claude did not exit after its result; ending it")
+                self._signal(signal.SIGTERM)
+                try:
+                    return self._process.wait(self._grace)
+                except subprocess.TimeoutExpired:
+                    self._signal(getattr(signal, "SIGKILL", signal.SIGTERM))
+                    return self._process.wait()
 
     def _read_stderr(self) -> None:
         for line in self._process.stderr:
             self._stderr_tail = (self._stderr_tail + self._redact(line))[-STDERR_TAIL_CHARS:]
 
     def _watch(self) -> None:
-        code = self._process.wait()
+        code = self._exit_code()
         for reader in self._readers:
             reader.join(self._grace)
         if any(reader.is_alive() for reader in self._readers):
@@ -142,10 +178,10 @@ class ClaudeRun:
             for reader in self._readers:
                 reader.join(self._grace)
         self._end_input()
-        if self._stop_requested:
-            outcome = {"type": "outcome", "outcome": "stopped"}
-        elif self._outcome is not None:
+        if self._outcome is not None:    # the turn was over, whatever ended the process
             outcome = self._outcome
+        elif self._stop_requested:
+            outcome = {"type": "outcome", "outcome": "stopped"}
         else:
             how = f"was killed by signal {-code}" if code < 0 else f"exited with code {code}"
             tail = self._stderr_tail.strip()

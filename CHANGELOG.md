@@ -24,6 +24,9 @@ All notable changes to this package are documented here. The format follows
 - The web app goes on with Execute by itself after a card batch, in a fresh session, up to 5 times in a row.
 
 ### Changed
+- A session whose turn is over but whose process stays, for instance because of a dev server it started, is ended after
+  a quiet minute. The web app says when a running session has gone quiet, and offers **Continue** after a failed or
+  stopped one.
 - The run's title bar in the web app stays at the top while you scroll the conversation.
 - The web app takes a message while a phase runs and sends it when the phase ends. It never answers a question you
   have not seen: then the message waits for you to send or remove it.

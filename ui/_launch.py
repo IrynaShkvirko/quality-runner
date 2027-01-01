@@ -285,12 +285,16 @@ class Launcher:
             arguments = self._arguments
         if state.get("unstarted"):    # there is no session to resume in a terminal
             state["resume"] = ""
+        # Not while a gate is open: "continue" would count as the answer to it.
+        can_continue = (state["state"] in ("failed", "stopped", "rate_limited") and not state["question"]
+                        and not self.gone and not self._gate_open(state["id"]))
         progress = _automate.progress(self.cfg, arguments) if automates(arguments) else None
         if progress and progress["pull_request"]:
             progress["pull"] = self.pull_status(progress["pull_request"])
         return {**state, "key": self.key, "name": _runs.launch_name(self.cfg, arguments), "can_next": (can_next := self._can_next(state)),
                 "hands_over": can_next and self._over(state["id"]),
                 "automate": automates(arguments),
+                "can_continue": can_continue,
                 "progress": progress,
                 "run": self._run_id(state["sessions"], state["id"]),
                 "project": project_name(self.main), "repo": _repo.label(self.main), "branch": _repo.current_branch(self.cfg)}
@@ -575,11 +579,17 @@ class Launcher:
         if state["state"] != "finished" or state["question"] or not all(check["ok"] for check in state["checks"]):
             return False
         try:
-            runs = self.cfg.path("qa.runs")
-            gates = (_gates.from_events_files(runs, session), _gates.from_journals(runs, session))
-            return "open" not in gates and self._over(session)
+            return not self._gate_open(session) and self._over(session)
         except (OSError, _config.ConfigError, _runs.TooLarge):
             return False
+
+    def _gate_open(self, session: str) -> bool:
+        """A gate of the session still waits for the human; True when its files cannot be read."""
+        try:
+            runs = self.cfg.path("qa.runs")
+            return "open" in (_gates.from_events_files(runs, session), _gates.from_journals(runs, session))
+        except (OSError, _config.ConfigError):
+            return True
 
     def _spawn(self, state: dict, prompt: str, **which: str) -> tuple[int, dict]:
         self.ticket = secrets.token_urlsafe(32)
@@ -678,6 +688,7 @@ class Launcher:
                 self.limits.update({name: item[name] for name in self.limits if item.get(name)})
             return
         with self._lock:
+            state["heard"] = time.time()    # the page says when a running session has gone quiet
             news = self._console.hear(item)
             self._threaded(item)
             if item["type"] == "outcome":

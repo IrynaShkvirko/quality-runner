@@ -1007,3 +1007,22 @@ def test_a_running_session_takes_no_files(server):
     body = {"id": session, "answer": "See this", "files": [{"name": "a.txt", "data": "aGk="}]}
 
     assert call(server, "POST", "/api/launch/answer", body=body)[0] == 400
+
+
+def test_a_stopped_session_can_be_told_to_go_on(server):
+    session = start(server, "Checkout web hang")[1]["launch"]["id"]
+    assert not call(server)[1]["launch"]["can_continue"]
+
+    call(server, "POST", "/api/launch/stop", body={})
+
+    assert ended(server)["can_continue"] is True
+    assert answer(server, session, "Continue from where you stopped.")[0] == 202
+
+
+def test_an_open_gate_offers_no_continue(server, monkeypatch):
+    monkeypatch.setattr(_launch.Launcher, "_gate_open", lambda self, session: True)
+    start(server, "Checkout web hang")
+
+    call(server, "POST", "/api/launch/stop", body={})
+
+    assert ended(server)["can_continue"] is False
