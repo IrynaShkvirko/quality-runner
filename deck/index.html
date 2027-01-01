@@ -194,6 +194,7 @@ fx-l::before{content:"";position:absolute;inset:-1px;border-radius:inherit;paddi
 .facts span{font-size:20px;line-height:1.3}
 .doclink{position:absolute;top:44px;right:88px;z-index:2;display:inline-flex;align-items:center;gap:12px;padding:14px 22px;border:1px solid var(--line-hi);border-radius:999px;background:var(--surface);-webkit-backdrop-filter:blur(20px) saturate(150%);backdrop-filter:blur(20px) saturate(150%);box-shadow:var(--shadow);color:var(--ink);text-decoration:none;font-family:var(--f-mono);font-size:16px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;transition:var(--tr)}
 .doclink i{font-style:normal;color:var(--agent)}
+.doclink.docs{right:236px}
 .doclink:hover,.doclink:focus-visible{border-color:var(--agent);box-shadow:0 0 0 4px var(--agent-soft),var(--shadow)}
 .slide.active>.doclink{animation:rise 1s var(--ease) .3s backwards}
 .statement{justify-content:center;gap:30px}
@@ -659,6 +660,7 @@ body.qa *,body.qa *::before,body.qa *::after{animation:none!important;transition
 <div><b>Who decides</b><span>You approve rules and every write</span></div>
 </div>
 <a class="doclink" href="https://github.com/IrynaShkvirko/quality-runner" target="_blank" rel="noopener">GitHub <i>→</i></a>
+<a class="doclink docs" href="docs/">Docs <i>→</i></a>
 <template class="notes"><p>Introduce yourself and the question of the talk: an agent can produce test cases fast, so what makes them trustworthy?</p></template>
 </section>
 

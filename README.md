@@ -207,6 +207,8 @@ See [Costs](docs/costs-and-observability.md).
 
 ## Documentation
 
+The same pages as a searchable site: [Quality Runner Docs](https://irynashkvirko.github.io/quality-runner/docs/).
+
 | I want to… | Read |
 |---|---|
 | Use the command, the web app and the run files | [Usage](docs/usage.md) |
