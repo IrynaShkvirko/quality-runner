@@ -52,7 +52,8 @@ PLUGIN = Path(__file__).resolve().parents[1]
 SKILL = "/quality-runner:quality-runner"
 AUTOMATE = "/quality-runner:automate"
 AUTOMATE_ARGUMENTS = re.compile(
-    r"automate (?!-)[\w.-]+(?: --(?:fix|lang[ =](?:typescript|python)|repo[ =](?!-)[\w./~-]+))*")
+    r"automate (?!-)[\w.-]+(?: TC-[0-9A-Z]+\.\d+[a-z]?)*(?: --(?:fix|lang[ =](?:typescript|python)|repo[ =](?!-)[\w./~-]+))*")
+CASE_ID = re.compile(r"\btc[- ]?(\d+\.\d+[a-z]?)\b", re.I)    # as typed: TC-1.1, tc 1.1
 MAX_ARGUMENTS = 500
 MAX_ANSWER = 4000
 MAX_STEPS = 200
@@ -86,6 +87,27 @@ def command_line(arguments: str) -> str:
     return f"{AUTOMATE} {arguments.removeprefix('automate ')}" if automates(arguments) else f"{SKILL} {arguments}"
 
 
+def automate_line(text: str, feature: str = "", strict: bool = False) -> str:
+    """``automate {feature} [TC-…] [--flags]`` from what was typed, or '' when the text is not that. ``feature`` is the
+    one meant when none is named. ``strict`` is for a run's message box, where any other text is for the session: a
+    feature named there is a ticket key or the run's own."""
+    words = text.split()
+    if not words or words[0].lower() != "automate":
+        return ""
+    rest = " ".join(words[1:])
+    cases = [f"TC-{number}" for number in CASE_ID.findall(rest)]
+    left = re.sub(r",|\band\b", " ", CASE_ID.sub(" ", rest)).split()
+    flags = next((index for index, word in enumerate(left) if word.startswith("--")), len(left))
+    named, flags = left[:flags], left[flags:]
+    if len(named) > 1:
+        return ""
+    name = named[0] if named else feature
+    if strict and named and name != feature and not _runs.TICKET_KEY.fullmatch(name):
+        return ""
+    line = " ".join(["automate", name, *cases, *flags])
+    return line if name and AUTOMATE_ARGUMENTS.fullmatch(line) else ""
+
+
 def problem(cfg: _config.Config, arguments: str) -> str:
     """Why these arguments cannot start a run, or ''."""
     if not arguments:
@@ -94,7 +116,7 @@ def problem(cfg: _config.Config, arguments: str) -> str:
         return f"one line of at most {MAX_ARGUMENTS} characters"
     if automates(arguments):
         return "" if AUTOMATE_ARGUMENTS.fullmatch(arguments) else \
-            "write: automate {feature} [--fix] [--lang typescript|python] [--repo name]"
+            "write: automate {feature} [TC-1.1 …] [--fix] [--lang typescript|python] [--repo name]"
     try:
         _, problems = run_args.parse(cfg, arguments, None)
     except (_common.UsageError, _config.ConfigError) as error:
@@ -348,7 +370,7 @@ class Launcher:
     def start(self, arguments: str, notes: str = "", files: object = ()) -> tuple[int, dict]:
         arguments, notes = arguments.strip(), notes.strip()
         if automates(arguments) and arguments.isprintable():
-            arguments = " ".join(arguments.split())
+            arguments = automate_line(arguments) or " ".join(arguments.split())
         said = ""
         if arguments and arguments.isprintable() and not automates(arguments):
             try:
@@ -481,6 +503,12 @@ class Launcher:
             self._state.update(batches=batches)
         self._changed()
         return True
+
+    def asks_for_tests(self, text: str) -> str:
+        """The ``automate`` line that a message to this run asks for, or ''."""
+        with self._lock:
+            found = _runs.TICKET_KEY.search(getattr(self, "_arguments", "") or "")
+        return automate_line(text, found.group(0) if found else "", strict=True)
 
     def next_phase(self, session: str, words: str = "", files: object = (), ahead: bool = False) -> tuple[int, dict]:
         """Another phase of the same run, in a session of its own: the skill finds which one from the run's files.

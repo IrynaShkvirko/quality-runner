@@ -32,6 +32,8 @@ it again with the answer.
     python3 ${CLAUDE_SKILL_DIR}/../quality-runner/scripts/automation/select-cases.py --feature {feature}
 
 Exit `4` (no test-case file found): ask for the files and pass them as arguments.
+Case ids after the feature (`TC-1.1`): plan only those; every other chosen case is `left-out`, "not asked for", unless an existing map
+already plans it: keep that row.
 
 ## Step 3 — the plan
 

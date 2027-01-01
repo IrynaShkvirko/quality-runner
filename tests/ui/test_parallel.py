@@ -93,3 +93,15 @@ def test_an_automate_run_stays_in_the_project_folder(launches):
 
     assert settled(launches, key)["state"] == "finished"
     assert launches.get(key).cfg.root == launches.get(key).main.root
+
+
+def test_a_message_that_asks_for_tests_starts_a_run_of_its_own(launches):
+    run = launches.start("PROJ-4 web")[1]["launch"]
+    settled(launches, run["key"])
+
+    status, value = launches.answer(run["id"], "automate tc 1.1")
+
+    assert status == 202
+    assert value["launch"]["key"] != run["key"]
+    assert value["launch"]["command"] == "/quality-runner:automate PROJ-4 TC-1.1"
+    assert launches.state(run["key"])["command"] == run["command"]

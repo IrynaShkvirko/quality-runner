@@ -1036,3 +1036,20 @@ def test_an_open_gate_offers_no_continue(server, monkeypatch):
     call(server, "POST", "/api/launch/stop", body={})
 
     assert ended(server)["can_continue"] is False
+
+
+@pytest.mark.parametrize(("typed", "line"), [
+    ("automate tc 1.1", "automate KEY-4 TC-1.1"),
+    ("Automate TC-1.1, TC-2.3 and tc2.4", "automate KEY-4 TC-1.1 TC-2.3 TC-2.4"),
+    ("automate KEY-9", "automate KEY-9"),
+    ("automate KEY-4 tc-1.1 --lang python", "automate KEY-4 TC-1.1 --lang python"),
+    ("automate everything", ""),
+    ("automate the login tests", ""),
+    ("please automate tc 1.1", ""),
+])
+def test_a_message_that_asks_for_tests_is_read_as_the_command(typed, line):
+    assert _launch.automate_line(typed, "KEY-4", strict=True) == line
+
+
+def test_without_a_feature_there_is_nothing_to_automate():
+    assert _launch.automate_line("automate tc 1.1", strict=True) == ""
