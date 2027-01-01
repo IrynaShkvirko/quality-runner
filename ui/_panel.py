@@ -33,7 +33,7 @@ def artifacts(cfg: _config.Config, key: str, feature: str, modules: list[str]) -
             mine = path.parent.name in modules
         else:
             mine = bool(terms & {part.lower() for part in (*path.parts[:-1], path.stem)})
-            mine = mine or bool(key and entry["kind"] == "note" and mentions(cfg, entry["path"], key))
+            mine = mine or bool(key and entry["kind"] in ("note", "plan") and mentions(cfg, entry["path"], key))
         if mine:
             found.append({"path": entry["path"], "kind": entry["kind"]})
     return found

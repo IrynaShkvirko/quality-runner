@@ -6,7 +6,7 @@ import type { Launch, Limits, Panel, Timeline } from './api';
 import { PhaseTimeline } from './PhaseTimeline';
 import { SessionList } from './SessionList';
 
-const KIND: Record<string, string> = { context: 'Context', note: 'Feature note', test_cases: 'Test cases', report: 'Report' };
+const KIND: Record<string, string> = { context: 'Context', note: 'Feature note', plan: 'Test plan', test_cases: 'Test cases', report: 'Report' };
 
 interface RunPanelProps {
   launch: Launch;

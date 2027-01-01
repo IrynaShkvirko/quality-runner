@@ -56,6 +56,15 @@ def test_the_ticket_drafts_are_served_beside_the_notes(cfg):
     assert listed["qa-work/writes/KEY-4.drafts.md"] == "writes"
 
 
+def test_the_test_plan_is_a_document_of_its_own(cfg):
+    (cfg.root / "qa-work/test-plans/orders").mkdir(parents=True)
+    (cfg.root / "qa-work/test-plans/orders/rename.md").write_text("# Test plan", encoding="utf-8")
+
+    listed = {row["path"]: row["kind"] for row in _runs.list_documents(cfg)}
+
+    assert listed["qa-work/test-plans/orders/rename.md"] == "plan"
+
+
 def test_documents_by_kind(cfg):
     listed = {row["path"]: row["kind"] for row in respond(cfg, "/api/documents")[1]["documents"]}
 

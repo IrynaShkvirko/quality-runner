@@ -105,12 +105,13 @@ def test_brief_allowed(executor_project, prompt, role, in_window, code):
 
 @pytest.mark.parametrize(("path", "actor", "code"), [
     ("qa-work/test-cases/o/f-v1.md", "live-verifier", 2),
+    ("qa-work/test-plans/o/f.md", "live-verifier", 2),
     ("qa-work/feature-notes/o/x.md", "live-verifier", 2),
     ("qa-work/quality-runner/runs/2026-10-26-demo-web.md", "live-verifier", 2),
     ("skills/x/references/5-executor-standard.md", "live-verifier", 0),
     ("qa-work/quality-runner/runs/evidence/x/1.png", "live-verifier", 0),
     ("qa-work/test-cases/o/x.md", "main", 0),
-], ids=["case-file", "feature-note", "run-journal", "executor-standard", "evidence", "main-session"])
+], ids=["case-file", "test-plan", "feature-note", "run-journal", "executor-standard", "evidence", "main-session"])
 def test_read_blindness(executor_project, path, actor, code):
     executor_project.put(PLAN)
 

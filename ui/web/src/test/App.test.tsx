@@ -76,6 +76,7 @@ describe('App', () => {
     expect(fetch).toHaveBeenCalledWith('/api/documents/content?path=notes%2Fpromo%20codes.md', expect.anything());
 
     fireEvent.keyDown(screen.getByRole('tab', { name: /Feature notes/ }), { key: 'ArrowRight' });
+    fireEvent.keyDown(screen.getByRole('tab', { name: /Test plan/ }), { key: 'ArrowRight' });
     expect(screen.getByRole('tab', { name: /Test cases/ }).getAttribute('aria-selected')).toBe('true');
     expect((await screen.findByText(/"cases"/)).textContent).toBe('{\n  "cases": [\n    1\n  ]\n}');
 

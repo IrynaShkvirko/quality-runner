@@ -182,6 +182,7 @@ DEFAULTS: dict[str, dict] = {
         "modules": "none",
         "feature_notes": "<root>/feature-notes/{module}/{feature}.md",
         "test_cases": "<root>/test-cases/{module}/{type}-vX.Y.md",
+        "test_plans": "<root>/test-plans/{module}/{feature}.md",
         "coverage_matrix": "<root>/test-cases/{module}/coverage-matrix.md",
         "runs": "<root>/quality-runner/runs/",
         "tags": "<root>/test-cases/_TAGS.md",

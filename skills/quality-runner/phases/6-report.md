@@ -440,6 +440,8 @@ stay with the cause. Tickets — only those whose drafts the human gave an OK to
   claims without a run that make it untrue. A new surface without a module → a row in
   `{cfg.qa.mobile_registry}/modules-dimension.md` (a dimension, knowledge — edited by hand deliberately).
 
+- **Test plan**, if any: update "Not covered" (left unchecked, why) and "Open questions".
+
 ## Run journal entry (the skill's meta-journal — about the run, not the feature)
 The main agent (the dispatcher, not the card-executor role) **consolidates** into this run's file
 `{cfg.qa.runs}/{YYYY-MM-DD}-{module}-{platform}.md`

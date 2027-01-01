@@ -198,15 +198,16 @@ already answered and the human confirmed are skipped. The block order is fixed.
    able to open it.
 2. Show the **write plan** (only NEW files; existing ones are not touched):
    - `quality-runner.toml` — the config;
-   - `{cfg.qa.templates}/` — copies of the ten templates from the skill's `assets/templates/` if they are not there yet
-     (`_FEATURE_NOTE_TEMPLATE.md`, `_TEST_CASE_TEMPLATE.md`, `_TAGS.md`, `_COVERAGE_MATRIX_TEMPLATE.md`,
+   - `{cfg.qa.templates}/` — copies of the eleven templates from the skill's `assets/templates/` if they are not there yet
+     (`_FEATURE_NOTE_TEMPLATE.md`, `_TEST_CASE_TEMPLATE.md`, `_TEST_PLAN_TEMPLATE.md`, `_TAGS.md`, `_COVERAGE_MATRIX_TEMPLATE.md`,
      `_BUG_REPORT_TEMPLATE.md`, `_RUN_JOURNAL_TEMPLATE.md`, `_CONTEXT_TEMPLATE.md`, `_WRITES_TEMPLATE.md`, `_INVARIANTS_TEMPLATE.md`,
      `_PERMISSIONS_TEMPLATE.md`);
    - `{cfg.qa.tags}` — a copy of `_TAGS.md` in which section "1. Module" is replaced by the `cfg.qa.modules` list and
      the example roles of section "4. Role" (`super-admin`, `admin`, `user`) by one tag per `roles.list` entry,
      kebab-case (the special role `public` stays only if the product has unauthenticated pages); the template itself
      stays unchanged, the rest of the dictionary is universal;
-   - empty folders for feature notes, test cases and run journals (`cfg.qa.feature_notes`, `cfg.qa.test_cases`, `cfg.qa.runs`);
+   - empty folders for feature notes, test cases, test plans and run journals (`cfg.qa.feature_notes`, `cfg.qa.test_cases`,
+     `cfg.qa.test_plans`, `cfg.qa.runs`);
    - `{cfg.qa.improvements}` and `{cfg.qa.security_backlog}` — empty files with a heading (the security backlog may hold
      items the human named during setup);
    - `{qa.root}/permissions-matrix.md` — only if the human dictated a matrix in Block B;

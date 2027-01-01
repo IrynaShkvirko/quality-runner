@@ -259,6 +259,20 @@ table { width: 100%; border-collapse: collapse; font-size: var(--font-size-sm); 
 .bug h2 button { align-items: baseline; }
 .bug-head { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
 .bug-title { font-size: var(--font-size-sm); overflow-wrap: anywhere; }
+.plan { display: flex; flex-direction: column; gap: 14px; font-size: var(--font-size-sm); }
+.plan h2 { margin: 0; font-size: var(--font-size-md, 1rem); color: var(--color-text-strong); }
+.plan dl, .plan dd { margin: 0; }
+.plan-row { display: grid; grid-template-columns: 130px minmax(0, 1fr); gap: 4px 20px; padding: 14px 0; border-top: 1px solid var(--color-line); }
+.plan-row dt { font-weight: var(--font-weight-semibold); color: var(--color-text-2); }
+.plan-row dd { overflow-wrap: anywhere; }
+.plan-row .markdown :is(ul, ol) { margin: 0; padding-inline-start: 1.2em; }
+.plan-row .markdown > :first-child { margin-top: 0; }
+.plan-row .markdown > :last-child { margin-bottom: 0; }
+.plan-rules { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 8px; }
+.plan-rules li { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
+.plan-rules p { margin: 0; }
+.plan-rules .bug-severity { flex: none; }
+@media (max-width: 640px) { .plan-row { grid-template-columns: minmax(0, 1fr); } }
 .bug-facts { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: var(--font-size-xs); font-weight: 400; color: var(--color-text-muted); }
 .bug-severity { color: var(--color-wait); font-weight: var(--font-weight-semibold); }
 .bug-severity:is([data-severity='blocker'], [data-severity='critical'], [data-severity='major']) { color: var(--color-bad); }

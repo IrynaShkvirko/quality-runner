@@ -133,7 +133,7 @@ user's project under `cfg.qa.*`, never here. The working directory is the user's
 | `phases/` | **read** — the current phase file, in full, when the phase starts | method of each phase |
 | `references/` | **read** — when a step points to the file | principles, platform layers, Phase 5 references, roles, conductor, config contract, setup, fixed strings |
 | `assets/output/` | **read** — at the gate step | form of the report to the human at each gate |
-| `assets/templates/` | **copy** into `cfg.qa.templates` at setup, then fill the copies | feature note, test case, tags, coverage matrix, run journal, bug report |
+| `assets/templates/` | **copy** into `cfg.qa.templates` at setup, then fill the copies | feature note, test case, test plan, tags, coverage matrix, run journal, bug report |
 | `assets/quality-runner.toml.template` | **copy** at setup | project config template |
 | `scripts/` | **run** — `python3 scripts/<name> --help` shows the arguments; never read them as instructions | gates, journal, deterministic checks. Exit codes: `0` pass · `2` gate violation · `3` config missing/invalid · `4` input missing · `64` usage · `1` internal error; a missing script or file is never a pass |
 
@@ -482,8 +482,8 @@ to it.
   [references/setup.md](references/setup.md) (first run) · [assets/quality-runner.toml.template](assets/quality-runner.toml.template).
 - **Fixed strings** — [references/markers.md](references/markers.md): every heading, key and marker a script parses.
 - **Templates** — `assets/templates/`: [_FEATURE_NOTE_TEMPLATE.md](assets/templates/_FEATURE_NOTE_TEMPLATE.md) ·
-  [_TEST_CASE_TEMPLATE.md](assets/templates/_TEST_CASE_TEMPLATE.md) (Phase 3) · [_TAGS.md](assets/templates/_TAGS.md) ·
-  [_COVERAGE_MATRIX_TEMPLATE.md](assets/templates/_COVERAGE_MATRIX_TEMPLATE.md) ·
+  [_TEST_CASE_TEMPLATE.md](assets/templates/_TEST_CASE_TEMPLATE.md) (Phase 3) · [_TEST_PLAN_TEMPLATE.md](assets/templates/_TEST_PLAN_TEMPLATE.md)
+  (Phase 3, 6) · [_TAGS.md](assets/templates/_TAGS.md) · [_COVERAGE_MATRIX_TEMPLATE.md](assets/templates/_COVERAGE_MATRIX_TEMPLATE.md) ·
   [_RUN_JOURNAL_TEMPLATE.md](assets/templates/_RUN_JOURNAL_TEMPLATE.md) ·
   [_CONTEXT_TEMPLATE.md](assets/templates/_CONTEXT_TEMPLATE.md) (Phase 1 Step 0) ·
   [_WRITES_TEMPLATE.md](assets/templates/_WRITES_TEMPLATE.md) (Phase 6 duplicate search and tracker writes) ·
