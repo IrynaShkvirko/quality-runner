@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
-import { fetchContent, fetchDocuments, fetchRuns, fetchTimeline, fetchUsage, fetchConnections, fetchSettings, fetchAbilities, fetchOverview, fetchLimits, fetchConsole, fetchPanel, fetchThread, WrongToken, fetchLaunch, startRun, stopRun, answerRun, nextPhase, decidePermission, type DocumentEntry, type Launch, type Run } from './api';
+import { fetchContent, fetchDocuments, fetchRuns, fetchTimeline, fetchUsage, fetchConnections, fetchSettings, fetchAbilities, fetchOverview, fetchLimits, fetchConsole, fetchPanel, fetchThread, WrongToken, fetchLaunch, startRun, stopRun, answerRun, dropMessage, nextPhase, decidePermission, type DocumentEntry, type Launch, type Run } from './api';
 import { Shell } from './Shell';
 import { followChanges } from './stream';
 import { savedTheme, showTheme } from './theme';
@@ -112,6 +112,10 @@ export function App() {
         }}
         onAnswer={async (id, answer, files) => {
           await answerRun(session.token, id, answer, files);
+          await load(session.token, true);
+        }}
+        onDrop={async (id) => {
+          await dropMessage(session.token, id);
           await load(session.token, true);
         }}
         onNext={async (id, message, files) => {

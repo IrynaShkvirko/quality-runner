@@ -179,6 +179,8 @@ export interface Launch {
   /** Earlier steps the server no longer keeps. */
   hidden?: number;
   id: string;
+  /** A message written while the session ran, not sent yet. */
+  later?: string;
   /** Names the run through all its phases, each of which has an `id` of its own. */
   key?: string;
   command: string;
@@ -370,6 +372,9 @@ export const startRun = (token: string, args: string, notes = '', files: Upload[
 
 export const answerRun = (token: string, id: string, answer: string, files: Upload[] = []): Promise<void> =>
   post(token, '/api/launch/answer', files.length ? { id, answer, files } : { id, answer });
+
+/** Forget the message written while the session ran. */
+export const dropMessage = (token: string, id: string): Promise<void> => post(token, '/api/launch/drop', { id });
 
 /** `message` is what you tell the phase that starts. */
 export const nextPhase = (token: string, id: string, message = '', files: Upload[] = []): Promise<void> =>
