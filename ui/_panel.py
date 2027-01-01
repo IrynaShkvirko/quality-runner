@@ -27,6 +27,8 @@ def artifacts(cfg: _config.Config, key: str, feature: str, modules: list[str]) -
     found = []
     for entry in _runs.list_documents(cfg):
         path = Path(entry["path"])
+        if entry["kind"] == "writes":    # the run's own record of tickets; the Bugs tab reads it
+            continue
         if entry["kind"] == "test_cases":
             mine = path.parent.name in modules
         else:

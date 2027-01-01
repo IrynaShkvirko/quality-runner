@@ -99,6 +99,14 @@ table = _md.table_rows
 section = _md.section
 
 
+def drafted_title(wpath: Path, finding: str) -> str:
+    """The bug's title in the drafts file next to the writes file, or a dash."""
+    path = wpath.with_suffix(".drafts.md")
+    text = path.read_text(encoding="utf-8") if path.is_file() else ""
+    match = re.search(rf"^## {re.escape(finding)} · (.+?)\s*$", text, re.M)
+    return match.group(1).replace("|", "\\|") if match else "—"
+
+
 def gather(cfg, args) -> dict:
     tc_text = _common.read_text(args.tc, "test-case file")
     cases, ids = count_cases(tc_text)
@@ -124,9 +132,13 @@ def gather(cfg, args) -> dict:
                 status = ("created" if re.fullmatch(r"[A-Z][A-Z0-9]+-\d+", title) else
                           "created by hand" if title.lower().startswith("human:") else "not filed")
                 bugs.append({"finding": row[0], "title": row[1], "ticket": title, "status": status})
+        listed = {bug["finding"] for bug in bugs}
         for row in table(section(writes_text, "Duplicate search")):
             if len(row) >= 5 and row[4].startswith("duplicate of"):
                 dups.append({"finding": row[0], "of": row[4][len("duplicate of"):].strip()})
+            elif len(row) >= 5 and row[4].startswith("new-bug") and row[0] not in listed:    # no ticket so far
+                bugs.append({"finding": row[0], "title": drafted_title(wpath, row[0]), "ticket": "—",
+                             "status": "waiting for approval"})
     gaps, fresh, prs = "Context gaps: no context file", "Context freshness: no context file", []
     try:
         cpath = cfg.path("context.file", feature=args.feature)
