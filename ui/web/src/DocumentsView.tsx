@@ -6,7 +6,12 @@ import { DocumentView } from './DocumentView';
 /** The tabs of a feature, in the order the method writes the files. Bugs are gathered from its note and drafts. */
 const TABS = [
   { kind: 'context', label: 'Context', empty: 'No context file' },
-  { kind: 'plan', label: 'Test plan', empty: 'No test plan' },
+  {
+    kind: 'plan',
+    label: 'Test plan',
+    empty: 'No test plan',
+    why: 'A run writes one when it designs the test cases; runs made before test plans existed have none.',
+  },
   { kind: 'test_cases', label: 'Test cases', empty: 'No test cases' },
   { kind: 'bugs', label: 'Bugs', empty: 'No bugs' },
   { kind: 'report', label: 'Reports', empty: 'No report' },
@@ -92,7 +97,6 @@ export function DocumentsView({ documents, read, initial }: DocumentsViewProps) 
             aria-selected={found.kind === kind}
             aria-controls="document-panel"
             tabIndex={found.kind === kind || (!tab && found === TABS[0]) ? 0 : -1}
-            data-empty={filesOf(found.kind).length ? undefined : ''}
             onClick={() => setKind(found.kind)}
             onKeyDown={onKeyDown}
           >
@@ -131,7 +135,7 @@ export function DocumentsView({ documents, read, initial }: DocumentsViewProps) 
         ) : (
           <p className="note">
             {tab?.empty ?? 'No feature note'}
-            {feature ? ` for ${feature}` : ''} yet.
+            {feature ? ` for ${feature}` : ''} yet.{tab && 'why' in tab ? ` ${tab.why}` : ''}
           </p>
         )}
       </div>

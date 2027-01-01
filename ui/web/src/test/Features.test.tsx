@@ -27,6 +27,14 @@ describe('the documents of a feature', () => {
     expect(await screen.findByText('text of cases/tags.md')).toBeTruthy();
   });
 
+  it('say why a feature has no test plan', () => {
+    render(<DocumentsView documents={DOCUMENTS} read={read} />);
+
+    fireEvent.click(screen.getByRole('tab', { name: 'Test plan' }));
+
+    expect(screen.getByText(/^No test plan for KEY-1 yet\. A run writes one/)).toBeTruthy();
+  });
+
   it('still open a feature note that a card asks for', async () => {
     render(<DocumentsView documents={DOCUMENTS} read={read} initial="notes/KEY-2.md" />);
 
