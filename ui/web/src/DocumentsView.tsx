@@ -84,7 +84,7 @@ export function DocumentsView({ documents, read, initial }: DocumentsViewProps) 
               ))}
             </ul>
             <article className="card document" aria-label={fileName(open.path)}>
-              <DocumentView key={`${open.path} ${open.modified}`} path={open.path} kind={open.kind} read={read} />
+              <DocumentView key={open.path} path={open.path} version={open.modified} kind={open.kind} read={read} />
             </article>
           </>
         ) : (
