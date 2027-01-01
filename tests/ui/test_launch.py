@@ -662,6 +662,7 @@ def test_notes_and_files_follow_the_command_and_stay_for_the_next_phase(server, 
     assert status == 202
     assert sent[0].startswith("/quality-runner:quality-runner Promo web\n\n")
     assert "only the discount field" in sent[0] and "/a.txt" in sent[0]
+    assert server.launcher.get().thread()["items"][0]["text"] == "Promo web\nonly the discount field"
     assert server.launcher.state()["command"] == "/quality-runner:quality-runner Promo web"
     assert server.launcher.state()["files"] == ["a.txt"]
 

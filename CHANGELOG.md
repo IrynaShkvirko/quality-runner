@@ -41,6 +41,7 @@ All notable changes to this package are documented here. The format follows
   the model tier table are in `references/`; the text moved, the rules did not change.
 
 ### Fixed
+- The web app shows your whole message: the lines after the first were left out, and line breaks were joined.
 - The web app no longer shows Execute as done after the commit of its first card batch.
 - In the web app a finished phase stays marked as done when the next phase starts, on the run card and in **Stages**,
   and the run is no longer listed twice until that phase writes its first record. The run card marks each phase with

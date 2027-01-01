@@ -345,6 +345,7 @@ class Launcher:
                 arguments, said = _describe.command(self.cfg, arguments, notes)
             except (_describe.Unclear, _config.ConfigError) as error:
                 return 400, {"error": str(error)}
+        shown = "\n".join(part for part in (said or arguments, notes) if part)    # your message, every line of it
         notes = "\n".join(part for part in (said, notes) if part)
         why = problem(self.cfg, arguments)
         if not why and len(notes) > _attachments.MAX_NOTES:
@@ -355,12 +356,13 @@ class Launcher:
             uploads = _attachments.check(self.cfg, list(files))
         except _attachments.Refused as error:
             return 400, {"error": str(error)}
-        return self._begin(arguments, notes, uploads, None, said)
+        return self._begin(arguments, notes, uploads, None, shown)
 
     def _begin(self, arguments: str, notes: str, uploads: list, extra: tuple | None,
                said: str = "", ahead: bool = False) -> tuple[int, dict]:
-        """``ahead``: the run goes on by itself, so it does not wait behind what is queued. For a later phase ``said``
-        is the human's message to it, and ``uploads`` are its files: they are not repeated to the phases after it."""
+        """``ahead``: the run goes on by itself, so it does not wait behind what is queued. ``said`` is the human's
+        message as the conversation shows it. For a later phase ``uploads`` are its files: they are not repeated to
+        the phases after it."""
         session = str(uuid.uuid4())
         goes_on = extra is not None    # another phase of this run
         with self.slot, self._lock:
@@ -411,7 +413,7 @@ class Launcher:
                     self._thread.you(said, [name for name, _ in uploads])
             else:
                 self._thread = Thread(self._console.mask)
-                self._thread.you(said or arguments, extra[1])
+                self._thread.you(said, extra[1])
         return self._send(state, state["command"] + extra[0] + added, session_id=session)
 
     def _send(self, state: dict, prompt: str, **which: str) -> tuple[int, dict]:
