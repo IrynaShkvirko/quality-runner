@@ -59,6 +59,7 @@ All notable changes to this package are documented here. The format follows
   the model tier table are in `references/`; the text moved, the rules did not change.
 
 ### Fixed
+- The web app shows a message once when the run had to write it again before its turn could end.
 - The web app asks the closing question of a report as a card, also when the run wrote it only as text, and no
   longer reports the unfiled bugs as a failed check while that question is open.
 - The web app shows your whole message: the lines after the first were left out, and line breaks were joined.
