@@ -31,6 +31,27 @@ describe('RunThread', () => {
     expect(screen.queryByText('The scope is set.')).toBeNull();
   });
 
+  it('shows a message the run wrote again only once', async () => {
+    const draft =
+      'I have not started on TC-1.1 yet. The case has no live verdict, and a test written now would assume the card ' +
+      'titles and their order without anyone having seen them. Run Phase 5 first, then start automate for the ticket.';
+    const again = `${draft} basis: the automate skill writes tests from cases that were run live.`;
+    const twice: ThreadItem[] = [
+      { seq: 0, kind: 'you', text: 'automate TC-1.1', files: [] },
+      { seq: 1, kind: 'claude', text: draft },
+      { seq: 2, kind: 'claude', text: again },
+    ];
+    const read = async () => ({ id: 'x', items: twice });
+
+    render(<RunThread launch={{ ...launch, message: again }} asked="run" read={read} />);
+    expect(await screen.findByText('automate TC-1.1')).toBeTruthy();
+    expect(screen.queryByText(/I have not started/)).toBeNull();
+
+    cleanup();
+    render(<RunThread launch={{ ...launch, message: 'Done.' }} asked="run" read={read} />);
+    expect(await screen.findAllByText(/I have not started/)).toHaveLength(1);
+  });
+
   it('keeps an answered question with what was picked and the rest', async () => {
     const answered: ThreadItem = { seq: 9, kind: 'answered', at: 0, chosen: 'stop', others: ['retry', 'skip'] };
     render(<RunThread launch={launch} asked="run" read={async () => ({ id: 'x', items: [answered] })} />);

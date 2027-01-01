@@ -16,12 +16,35 @@ const worked = (seconds: number): string => {
 
 const same = (one: string, other: string): boolean => one.trim() === other.trim();
 
-/** Without the words the report or the question card already shows. */
+/** Each run of five words in a text, without its Markdown marks. */
+function phrases(text: string): string[] {
+  const words = text.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
+  return words.slice(4).map((_, i) => words.slice(i, i + 5).join(' '));
+}
+
+/**
+ * Whether `later` says `earlier` again. A hook that refuses the end of a turn makes the run write its message once
+ * more, mostly in the same words with what was asked for added.
+ */
+function saidAgain(earlier: string, later: string): boolean {
+  if (same(earlier, later)) return true;
+  const said = phrases(earlier);
+  const again = new Set(phrases(later));
+  // A short message shares its few phrases too easily to tell.
+  return said.length >= 20 && said.filter((phrase) => again.has(phrase)).length >= said.length * 0.6;
+}
+
+/** Without a message the run went on to write again, and the words the report or the question card already shows. */
 function unrepeated(items: ThreadItem[], launch: Launch): ThreadItem[] {
-  if (launch.state === 'running') return items;
+  const once = items.filter((item, index) => {
+    if (item.kind !== 'claude') return true;
+    const next = items.slice(index + 1).find((other) => other.kind === 'claude' || other.kind === 'you');
+    return !(next?.kind === 'claude' && saidAgain(item.text, next.text));
+  });
+  if (launch.state === 'running') return once;
   const shown = [launch.message, launch.question?.question ?? ''].filter(Boolean);
-  const from = items.map((item) => item.kind).lastIndexOf('you');
-  return items.filter((item, index) => index < from || item.kind !== 'claude' || !shown.some((text) => same(text, item.text)));
+  const from = once.map((item) => item.kind).lastIndexOf('you');
+  return once.filter((item, index) => index < from || item.kind !== 'claude' || !shown.some((text) => saidAgain(item.text, text)));
 }
 
 interface RunThreadProps {
