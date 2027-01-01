@@ -303,6 +303,27 @@ describe('App', () => {
     expect(posted).toEqual(['/api/launch/answer {"id":"a","answer":"Skip card two"}', '/api/launch/drop {"id":"a"}']);
   });
 
+  it('offers to continue a failed session, and to stop one that went quiet', async () => {
+    let launch: object = { id: 'a', command: 'run', state: 'failed', message: 'claude exited', resume: '', can_continue: true };
+    const posted: string[] = [];
+    vi.stubGlobal('fetch', vi.fn(async (target: string, options?: RequestInit) => {
+      if (target === '/api/stream') return new Response(new ReadableStream());
+      if (options?.method === 'POST') {
+        posted.push(`${target} ${options.body as string}`);
+        launch = { ...launch, state: 'running', can_continue: false, heard: Date.now() / 1000 - 600 };
+        return new Response('{}', { status: 202 });
+      }
+      return new Response(JSON.stringify({ runs: [], documents: [], launch }));
+    }));
+    open('secret');
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Continue' }));
+
+    expect(await screen.findByRole('button', { name: 'Stop session' })).toBeTruthy();
+    expect(screen.getByText(/for 10 minutes/)).toBeTruthy();
+    expect(posted).toEqual(['/api/launch/answer {"id":"a","answer":"Continue from where you stopped."}']);
+  });
+
   it('starts the next phase of a finished session, or says why it cannot', async () => {
     let launch: object = { id: 'a', command: 'run', state: 'finished', message: 'Done', resume: 'claude' };
     const posted: string[] = [];

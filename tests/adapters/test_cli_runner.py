@@ -32,6 +32,9 @@ FAKE = textwrap.dedent('''
         time.sleep(60)
     if mode == "orphan":
         subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)"])
+    if mode == "linger":
+        say({"type": "result", "subtype": "success", "result": "Done"})
+        time.sleep(60)
     if mode == "follow":
         assistant("first")
         assistant(text_of(sys.stdin.readline()))
@@ -153,3 +156,22 @@ def test_extra_names_are_passed():
     source = {"PATH": "/bin", "GITHUB_PAT": "value", "OTHER": "value"}
 
     assert child_env(source, ["GITHUB_PAT", "ABSENT"]) == {"PATH": "/bin", "GITHUB_PAT": "value"}
+
+
+def test_a_process_that_stays_after_its_result_is_ended(start):
+    run, items = start("linger", linger=0.5)
+
+    outcome = run.wait(20)
+
+    assert (outcome["outcome"], outcome["message"]) == ("result", "Done")
+    assert items[-1] == outcome
+
+
+def test_a_stop_after_the_result_keeps_the_result(start):
+    run, items = start("linger")
+    for _ in range(200):
+        if any(item.get("kind") == "result" for item in items):
+            break
+        run.wait(0.05)
+
+    assert run.stop()["outcome"] == "result"

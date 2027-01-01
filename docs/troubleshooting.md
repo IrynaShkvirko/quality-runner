@@ -16,6 +16,7 @@
 | The skeptic answers `NO PACKET` | it was launched without the packet from `skeptic-guard.py arm` | let the phase text launch it; by hand, pass the packet path `arm` printed. Until then the rules are labelled `unaudited` |
 | Phase 1 says a source `failed` or `not-configured` | the MCP server is not connected or its sign-in expired | run `/mcp` and sign in; or answer the agent's offer to paste the ticket — the gap is stated at the gate |
 | A Figma link is `skipped: no frame link` | the link points to a whole file | copy a link to a frame or layer (Copy link to selection) |
+| The web app says nothing has come from the session for some minutes | a command or tool hangs, or the process is stuck | check the console; press **Stop session**, then **Continue** |
 | The run stops with "Context freshness" | the ticket or PR changed since Phase 1 | choose: continue on the snapshot, refresh and re-check, or go back to a phase |
 | The run stops with "quarantined block(s) wait for the human" | the detector flagged text the agent read | open the quarantine file the message names, then answer release / keep / stop per id; never paste the text into the chat |
 | Normal product wording keeps getting quarantined | the product has its own AI features | release it, and add the phrase to `security.injection_allow` |
