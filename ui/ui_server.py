@@ -110,7 +110,7 @@ class Handler(BaseHTTPRequestHandler):
         elif self.command == "GET" and self.path == "/api/stream":
             self._stream()
         elif path in ("/api/launch", "/api/launch/console", "/api/launch/panel", "/api/launch/thread", "/api/launch/stop", "/api/launch/answer",
-                      "/api/launch/next", "/api/launch/permission") and self.server.launcher is not None:
+                      "/api/launch/next", "/api/launch/permission", "/api/launch/drop") and self.server.launcher is not None:
             self._launch(path)
         elif self.command == "GET" and path == "/api/capabilities" and self.server.cfg is not None:
             self._answer(200, capabilities(self.server.cfg))
@@ -179,6 +179,9 @@ class Handler(BaseHTTPRequestHandler):
                 self._answer(*launcher.answer(session, answer, files))
             else:
                 self._answer(400, {"error": "send JSON with the run's id and the answer"})
+        elif self.command == "POST" and path == "/api/launch/drop":
+            session = self._body().get("id")
+            self._answer(*launcher.drop(session if isinstance(session, str) else ""))
         elif self.command == "POST" and path == "/api/launch/permission":
             body = self._body()
             session, request, allow = body.get("id"), body.get("request"), body.get("allow")

@@ -23,6 +23,8 @@ All notable changes to this package are documented here. The format follows
 - The web app goes on with Execute by itself after a card batch, in a fresh session, up to 5 times in a row.
 
 ### Changed
+- The web app takes a message while a phase runs and sends it when the phase ends. It never answers a question you
+  have not seen: then the message waits for you to send or remove it.
 - The web app's pages are words in a bar at the top, with Connections, Capabilities and Config & limits under
   **Settings**. The plan's use, **Live** and the theme switch moved there too; the runs stay at the left of every page.
 - In the web app a decision leads with the question itself, and a permission request looks the same and says until when

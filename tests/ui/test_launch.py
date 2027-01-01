@@ -45,6 +45,10 @@ FAKE = textwrap.dedent('''
             block("tool_use", id=str(number), name="Glob", input={})
     if "hang" in prompt:
         time.sleep(60)
+    if "wait" in prompt:
+        import os
+        while not os.path.exists("go"):
+            time.sleep(0.02)
     print(json.dumps({"type": "result", "subtype": "success", "result": prompt + " | " + " ".join(sys.argv[1:])}),
           flush=True)
     sys.stdin.read()
@@ -944,3 +948,62 @@ def test_a_run_saved_by_the_version_before_is_shown(server):
     saved.write_text(json.dumps({"version": 1, **one}), encoding="utf-8")
 
     assert restarted(server).state()["key"] == one["state"]["id"]
+
+
+def test_a_message_written_while_a_session_runs_goes_when_it_ends(server, monkeypatch):
+    monkeypatch.setattr(_launch.Launcher, "_takes", lambda self, state: bool(state.get("later")))
+    session = start(server, "Promo codes wait")[1]["launch"]["id"]
+
+    assert answer(server, session, "Skip card two")[0] == 202
+    status, value = answer(server, session, "and card three")
+
+    assert (status, value["launch"]["state"], value["launch"]["later"]) == (202, "running", "Skip card two\nand card three")
+    (server.cfg.root / "go").touch()
+    deadline = time.monotonic() + 20
+    while not (state := ended(server)).get("sent") and time.monotonic() < deadline:
+        time.sleep(0.05)
+    assert state["sent"] == "Skip card two\nand card three" and f"--resume {session}" in state["message"]
+    assert "later" not in state
+
+
+def test_a_kept_message_stays_when_the_session_closed_nothing(server):
+    session = start(server, "Promo codes wait")[1]["launch"]["id"]
+    answer(server, session, "Go on")
+    (server.cfg.root / "go").touch()
+
+    state = ended(server)
+
+    assert (state["state"], state["later"], state["sent"]) == ("finished", "Go on", "")
+
+
+def test_a_kept_message_never_answers_a_question(server):
+    session = start(server, "ask wait")[1]["launch"]["id"]
+    answer(server, session, "Yes")
+    (server.cfg.root / "go").touch()
+
+    state = ended(server)
+
+    assert state["question"] and state["later"] == "Yes" and state["sent"] == ""
+    assert answer(server, session, "Yes")[0] == 202
+    assert "later" not in ended(server)
+
+
+def test_a_kept_message_stays_after_stop_and_can_be_removed(server):
+    session = start(server, "Checkout web hang")[1]["launch"]["id"]
+    drop = lambda: call(server, "POST", "/api/launch/drop", body={"id": session})[0]    # noqa: E731
+    assert drop() == 409
+    answer(server, session, "Go on")
+
+    call(server, "POST", "/api/launch/stop", body={})
+
+    assert ended(server)["later"] == "Go on"
+    assert drop() == 200
+    assert "later" not in call(server)[1]["launch"]
+
+
+def test_a_running_session_takes_no_files(server):
+    session = start(server, "Checkout web hang")[1]["launch"]["id"]
+
+    body = {"id": session, "answer": "See this", "files": [{"name": "a.txt", "data": "aGk="}]}
+
+    assert call(server, "POST", "/api/launch/answer", body=body)[0] == 400

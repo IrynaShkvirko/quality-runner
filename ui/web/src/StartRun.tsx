@@ -51,9 +51,10 @@ interface StartRunProps {
   onAnswer: (id: string, answer: string, files?: Upload[]) => Promise<void>;
   onNext: (id: string, message?: string, files?: Upload[]) => Promise<void>;
   onDecide: (id: string, request: string, allow: boolean, all?: boolean) => Promise<void>;
+  onDrop: (id: string) => Promise<void>;
 }
 
-export function StartRun({ launch, gates, over = '', compose, busy = false, onStarted, readTimeline, readUsage, onOpen, onConsole, readPanel, readThread, onOpenDocument, panel, onStart, onStop, onAnswer, onNext, onDecide }: StartRunProps) {
+export function StartRun({ launch, gates, over = '', compose, busy = false, onStarted, readTimeline, readUsage, onOpen, onConsole, readPanel, readThread, onOpenDocument, panel, onStart, onStop, onAnswer, onDrop, onNext, onDecide }: StartRunProps) {
   const [error, setError] = useState('');
   const [sending, setSending] = useState(false);
   const [chosen, setChosen] = useState<boolean | null>(null);
@@ -233,12 +234,27 @@ export function StartRun({ launch, gates, over = '', compose, busy = false, onSt
             ))}
           </fieldset>
         ) : null}
+        {launch.later ? (
+          <div className="later">
+            <p>{running ? 'Sends when this phase ends' : 'Not sent yet'}</p>
+            <blockquote>{launch.later}</blockquote>
+            {running || queued ? null : (
+              <button type="button" disabled={sending} onClick={() => void act(() => (toNext ? onNext(launch.id, launch.later) : onAnswer(launch.id, launch.later!)))}>
+                Send it
+              </button>
+            )}
+            <button type="button" disabled={sending} onClick={() => void act(() => onDrop(launch.id))}>
+              Remove
+            </button>
+          </div>
+        ) : null}
         <RunInput
           key={launch.id}
+          noFiles={running}
           reply
-          placeholder={question ? 'Or write your own answer…' : toNext ? 'Write a message to start the next phase with…' : undefined}
-          disabled={sending || running || queued}
-          onSend={(text, _, files) => act(() => (toNext ? onNext(launch.id, text, files) : onAnswer(launch.id, text, files)))}
+          placeholder={running ? 'Write a message. It is sent when this phase ends…' : question ? 'Or write your own answer…' : toNext ? 'Write a message to start the next phase with…' : undefined}
+          disabled={sending || queued}
+          onSend={(text, _, files) => act(() => (toNext && !running ? onNext(launch.id, text, files) : onAnswer(launch.id, text, files)))}
         />
       </div>
     </>

@@ -279,6 +279,30 @@ describe('App', () => {
     await waitFor(() => expect(posted).toEqual(['/api/launch {"arguments":"automate checkout --fix"}']));
   });
 
+  it('keeps a message written while the session runs, and lets you remove it', async () => {
+    let launch: object = { id: 'a', command: 'run', state: 'running', message: '', resume: '' };
+    const posted: string[] = [];
+    vi.stubGlobal('fetch', vi.fn(async (target: string, options?: RequestInit) => {
+      if (target === '/api/stream') return new Response(new ReadableStream());
+      if (options?.method === 'POST') {
+        posted.push(`${target} ${options.body as string}`);
+        launch = { ...launch, later: target === '/api/launch/answer' ? 'Skip card two' : undefined };
+        return new Response('{}', { status: 202 });
+      }
+      return new Response(JSON.stringify({ runs: [], documents: [], launch }));
+    }));
+    open('secret');
+
+    const box = await screen.findByRole('textbox', { name: 'Message' });
+    fireEvent.change(box, { target: { value: 'Skip card two' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+
+    expect(await screen.findByText('Sends when this phase ends')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Remove' }));
+    await waitFor(() => expect(screen.queryByText('Sends when this phase ends')).toBeNull());
+    expect(posted).toEqual(['/api/launch/answer {"id":"a","answer":"Skip card two"}', '/api/launch/drop {"id":"a"}']);
+  });
+
   it('starts the next phase of a finished session, or says why it cannot', async () => {
     let launch: object = { id: 'a', command: 'run', state: 'finished', message: 'Done', resume: 'claude' };
     const posted: string[] = [];

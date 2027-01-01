@@ -41,6 +41,7 @@ interface ShellProps {
   onStart: (args: string, notes: string, files: Upload[]) => Promise<void>;
   onStop: () => Promise<void>;
   onAnswer: (id: string, answer: string, files?: Upload[]) => Promise<void>;
+  onDrop: (id: string) => Promise<void>;
   onNext: (id: string, message?: string, files?: Upload[]) => Promise<void>;
   onDecide: (id: string, request: string, allow: boolean, all?: boolean) => Promise<void>;
   onRefresh: () => void;
@@ -57,7 +58,7 @@ interface ShellProps {
   readThread?: () => Promise<ThreadLog | null>;
 }
 
-export function Shell({ runs, documents, error, busy, live, launch, launches, onSelect, parallel, gates, onStart, onStop, onAnswer, onNext, onDecide, onRefresh, readDocument, readTimeline, readUsage, readConnections, readSettings, readAbilities, readOverview, readLimits, readConsole, readPanel, readThread }: ShellProps) {
+export function Shell({ runs, documents, error, busy, live, launch, launches, onSelect, parallel, gates, onStart, onStop, onAnswer, onDrop, onNext, onDecide, onRefresh, readDocument, readTimeline, readUsage, readConnections, readSettings, readAbilities, readOverview, readLimits, readConsole, readPanel, readThread }: ShellProps) {
   const [selectedId, setSelectedId] = useState('');
   const [page, setPage] = useState<Page>('run');
   /** The run from the list that was looked at last, '' for the started run. */
@@ -185,6 +186,7 @@ export function Shell({ runs, documents, error, busy, live, launch, launches, on
               onStart={onStart}
               onStop={onStop}
               onAnswer={onAnswer}
+              onDrop={onDrop}
               onNext={onNext}
               onDecide={onDecide}
             />

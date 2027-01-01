@@ -135,6 +135,10 @@ class Launches:
         run = self._of(session) or self._new()
         return run.decide(session, request, allow, every)
 
+    def drop(self, session: str) -> tuple[int, dict]:
+        run = self._of(session) or self._new()
+        return run.drop(session)
+
     def stop(self, session: str = "") -> Launcher | None:
         """Stop that run's session, or take it out of the queue; without a session, stop the running one."""
         run = self._of(session) if session else next(iter(self.running()), None)

@@ -311,6 +311,7 @@ table { width: 100%; border-collapse: collapse; font-size: var(--font-size-sm); 
 .composer li { display: flex; align-items: center; gap: 6px; padding: 4px 6px 4px 10px; border: 1px solid var(--color-line); border-radius: 999px; font-size: var(--font-size-sm); overflow-wrap: anywhere; }
 .composer li button, .composer .attach { display: inline-grid; place-items: center; background: none; border: 0; color: var(--color-text-muted); cursor: pointer; }
 .composer .attach { width: 36px; height: 36px; flex: none; }
+.composer .attach:disabled { opacity: 0.4; cursor: default; }
 .composer .bar { display: flex; align-items: center; gap: 8px; }
 .composer .bar p { flex: 1; margin: 0; font-size: var(--font-size-xs); color: var(--color-text-muted); }
 .composer .problem { margin: 0; font-size: var(--font-size-sm); color: var(--color-wait); }
@@ -362,6 +363,9 @@ table { width: 100%; border-collapse: collapse; font-size: var(--font-size-sm); 
 .send-to legend { float: left; padding: 0; color: var(--color-text-muted); }
 .send-to label { display: flex; align-items: center; gap: 6px; cursor: pointer; }
 .send-to input { margin: 0; accent-color: var(--color-accent); }
+.later { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; max-width: 728px; margin: 0 auto 8px; padding: 0 16px; font-size: var(--font-size-xs); color: var(--color-text-2); }
+.later p { margin: 0; color: var(--color-text-muted); }
+.later blockquote { flex: 1 1 200px; margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; max-height: 96px; overflow: auto; }
 .run-card { align-self: stretch; min-width: 0; display: flex; flex-direction: column; gap: 10px; padding: 14px 16px; border-radius: var(--radius-card); border: 1px solid var(--color-line-2); background: var(--color-field); }
 .run-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 10px; }
 .run-key { font-family: var(--font-mono); font-weight: var(--font-weight-semibold); color: var(--color-text-strong); }

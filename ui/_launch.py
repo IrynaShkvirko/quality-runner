@@ -33,6 +33,7 @@ import _automate
 import _checks
 import _common
 import _config
+import _gates
 import _describe
 import _panel
 import _phases
@@ -393,6 +394,7 @@ class Launcher:
                 except (OSError, _config.ConfigError) as error:
                     return 500, {"error": f"the files cannot be saved: {error}"}
             earlier = self._state["sessions"] if goes_on else []
+            later = self._state.get("later", "") if goes_on else ""    # kept, and not the message that starts this
             resume = shlex.join(["claude", "--resume", session, "--plugin-dir", str(PLUGIN)])
             state = self._state = {"id": session, "command": command_line(arguments), "state": "queued" if waits else "running",
                                    "message": "", "question": None, "asked": None, "steps": [], "hidden": 0, "sent": "",
@@ -400,6 +402,8 @@ class Launcher:
                                    "auto_next": not automates(arguments) and chains(self.cfg, arguments), "started_after": "", "chained": 0, "batches": 0, "files": extra[1], "started": time.time(), "ended": None,
                                    "queued_at": time.time(), "unstarted": True,    # no session to resume yet
                                    "resume": f"cd {shlex.quote(str(self.cfg.root))} && {resume}"}
+            if later and later != said:
+                state["later"] = later
             self._asking, self._answered, self._arguments, self._extra = {}, None, arguments, extra
             self.key = self.key or session
             self.begun()    # still holding the slot: the others see it running
@@ -442,27 +446,27 @@ class Launcher:
         (prompt, which), self._pending = self._pending, None
         self._spawn(self._state, prompt, **which)
 
-    def _go_on(self, state: dict) -> bool:
+    def _go_on(self, state: dict, words: str = "") -> bool:
         """Start the next phase by itself. Only after this session closed a later phase than the one before and the
         server's checks passed, so a session that got nowhere cannot start another."""
         if self._can_next(state) and _checks.batch_ended(self.cfg, state["id"]):
-            return self._next_batch(state)
+            return self._next_batch(state, words)
         if not state["auto_next"] or not state["checks"] or not self._can_next(state):
             return False
         if not _checks.single_approval(self.cfg, state["id"]):
             return False
         closed = _checks.closed_by(self.cfg, state["id"])
-        if closed <= state["chained"] or self.next_phase(state["id"], ahead=True)[0] != 202:
+        if closed <= state["chained"] or self.next_phase(state["id"], words, ahead=True)[0] != 202:
             return False
         with self._lock:
             self._state.update(chained=closed, started_after=_phases.NAMES[closed - 1])
         self._changed()
         return True
 
-    def _next_batch(self, state: dict) -> bool:
+    def _next_batch(self, state: dict, words: str = "") -> bool:
         """Execute goes on with the cards that are left, whatever the run's gates: its plan is approved once."""
         batches = state.get("batches", 0) + 1
-        if batches > MAX_BATCHES or self.next_phase(state["id"], ahead=True)[0] != 202:
+        if batches > MAX_BATCHES or self.next_phase(state["id"], words, ahead=True)[0] != 202:
             return False
         with self._lock:
             self._state.update(batches=batches)
@@ -500,7 +504,9 @@ class Launcher:
 
     def answer(self, session: str, answer: str, files: object = ()) -> tuple[int, dict]:
         """Send what the human typed or picked, verbatim, into the session: it is what closes an open gate. Any session
-        that is not running or queued takes a message; one that never started is started by it."""
+        that is not running or queued takes a message; one that never started is started by it. What is written while
+        the session runs is kept and sent when it ends (``_takes``), never into the running process: there it could
+        count as the answer to a gate the human has not seen."""
         answer = answer.strip()
         why = answer_problem(answer)
         if why:
@@ -509,6 +515,8 @@ class Launcher:
             uploads = _attachments.check(self.cfg, list(files))
         except _attachments.Refused as error:
             return 400, {"error": str(error)}
+        if (kept := self._keep(session, answer, uploads)) is not None:
+            return kept
         with self.slot, self._lock:
             state = self._state
             if not state or state["id"] != session or state["state"] in ("running", "queued"):
@@ -519,6 +527,8 @@ class Launcher:
                 paths = _attachments.save(self.cfg, f"{session}/{secrets.token_hex(4)}", uploads)
             except (OSError, _config.ConfigError) as error:
                 return 500, {"error": f"the files cannot be saved: {error}"}
+            if state.get("later") == answer:
+                del state["later"]
             self._answered = (state["question"], len(state["steps"]) + state["hidden"])
             state.update(state="queued" if self.others(False) else "running", held=state["question"], message="",
                          question=None, sent=answer, checks=[], started=time.time(), queued_at=time.time(), ended=None)
@@ -533,6 +543,43 @@ class Launcher:
         if state.get("unstarted"):
             return self._send(state, f"{state['command']}{self._extra[0]}\n\n{prompt}", session_id=session)
         return self._send(state, prompt, resume=session)
+
+    def _keep(self, session: str, words: str, uploads: list) -> tuple[int, dict] | None:
+        """Keep a message for a running session; None when the session is not running."""
+        with self._lock:
+            state = self._state
+            if not state or state["id"] != session or state["state"] != "running":
+                return None
+            if uploads:
+                return 400, {"error": "files can be attached when the phase has ended"}
+            joined = f"{state['later']}\n{words}" if state.get("later") else words
+            if why := answer_problem(joined):
+                return 400, {"error": why}
+            state["later"] = joined
+        self._changed()
+        return 202, {"launch": self.state()}
+
+    def drop(self, session: str) -> tuple[int, dict]:
+        """Forget the message that was kept."""
+        with self._lock:
+            state = self._state
+            if not state or state["id"] != session or not state.pop("later", None):
+                return 409, {"error": "there is no message to remove"}
+        self._changed()
+        return 200, {"launch": self.state()}
+
+    def _takes(self, state: dict) -> bool:
+        """Whether a kept message may go by itself: the session committed its work and asks nothing. Otherwise the
+        human reads what it ended with first, and sends the message or removes it."""
+        session = state["id"]
+        if state["state"] != "finished" or state["question"] or not all(check["ok"] for check in state["checks"]):
+            return False
+        try:
+            runs = self.cfg.path("qa.runs")
+            gates = (_gates.from_events_files(runs, session), _gates.from_journals(runs, session))
+            return "open" not in gates and self._over(session)
+        except (OSError, _config.ConfigError, _runs.TooLarge):
+            return False
 
     def _spawn(self, state: dict, prompt: str, **which: str) -> tuple[int, dict]:
         self.ticket = secrets.token_urlsafe(32)
@@ -665,8 +712,12 @@ class Launcher:
             for step in state["steps"]:
                 if step["state"] == "running":
                     step.update(state="interrupted", ended=time.time())
-        if not self._go_on(state):
+        words = state.get("later", "")
+        words = words if words and self._takes(state) else ""
+        if not self._go_on(state, words):
             self._changed()
+            if words:
+                self.answer(state["id"], words)
         self.ended()
 
     def _threaded(self, item: dict) -> None:

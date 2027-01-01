@@ -20,11 +20,13 @@ interface RunInputProps {
   reply?: boolean;
   /** What the empty box of a reply says. */
   placeholder?: string;
+  /** Only text can be sent now: no files are taken. */
+  noFiles?: boolean;
   /** Rejects when the run did not start: the text and the files then stay. */
   onSend: (args: string, notes: string, files: Upload[]) => Promise<boolean>;
 }
 
-export function RunInput({ disabled, reply = false, placeholder = 'Write a message…', onSend }: RunInputProps) {
+export function RunInput({ disabled, reply = false, placeholder = 'Write a message…', noFiles = false, onSend }: RunInputProps) {
   const action = reply ? 'Send' : 'Start';
   const [draft, setDraft] = useState('');
   const [files, setFiles] = useState<File[]>([]);
@@ -33,6 +35,10 @@ export function RunInput({ disabled, reply = false, placeholder = 'Write a messa
   const ready = !disabled && draft.trim() !== '';
 
   const add = (given: File[]) => {
+    if (noFiles) {
+      setProblem('Files can be attached when the phase has ended.');
+      return;
+    }
     const all = [...files, ...given];
     if (all.length > MAX_FILES) setProblem(`At most ${MAX_FILES} files.`);
     else if (all.some((file) => file.size > MAX_FILE)) setProblem('A file can be 5 MB at most.');
@@ -129,7 +135,7 @@ export function RunInput({ disabled, reply = false, placeholder = 'Write a messa
             event.target.value = '';
           }}
         />
-        <button type="button" className="attach" aria-label="Attach files" onClick={() => picker.current?.click()}>
+        <button type="button" className="attach" aria-label="Attach files" disabled={noFiles} onClick={() => picker.current?.click()}>
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
             <path d="M14 3H6v18h12V7zM14 3v4h4M12 11v6M9 14h6" />
           </svg>

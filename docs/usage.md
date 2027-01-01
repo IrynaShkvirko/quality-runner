@@ -54,6 +54,10 @@ injection check flags is refused.
 Above the run card is the run's conversation, over all its phases: your messages, what the agent wrote, and its tool
 calls folded into "Worked for …".
 
+You can write while a phase runs. The message waits above the box and goes when the session ends, if the session
+committed its work and asks nothing; otherwise it stays there for you to **Send it** or **Remove** it. It takes text
+only: attach files when the phase has ended.
+
 The page keeps the last 20 started runs, each with its own conversation, console and panel: **New run** adds one,
 and its card in the sidebar brings an earlier one back, where you can write to it or start its next phase. One session
 runs at a time. A run, a message or a next phase sent while one is going is **Queued** and starts in the order it came
