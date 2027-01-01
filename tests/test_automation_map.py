@@ -47,7 +47,7 @@ def test_a_complete_map_passes_and_nothing_is_written_to_the_product(planned):
 
 
 @pytest.mark.parametrize(("edit", "problem"), [
-    (("| PROJ-12/TC-2.2 | — | left-out | — | no live verdict |\n", ""), "PROJ-12/TC-2.2: missing from the map"),
+    (("| PROJ-12/TC-2.2 | — | left-out | — | no live verdict | — | |\n", ""), "PROJ-12/TC-2.2: missing from the map"),
     (("| PROJ-12/TC-2.2 | — | left-out | — | no live verdict |", f"| PROJ-12/TC-2.2 | {SPEC} | automate | — | |"),
      "PROJ-12/TC-2.2: status `automate`"),
     (("| PROJ-51 |", "| broken |"), "the reason must name the ticket (PROJ-51)"),
@@ -65,8 +65,31 @@ def test_a_wrong_map_is_refused(planned, edit, problem):
     assert any(problem in violation for violation in violations), violations
 
 
+UI_ROW = f"| PROJ-12/TC-1.2 | {SPEC} | automate | — | | ui | the row is shown |"
+
+
+@pytest.mark.parametrize(("edit", "problem"), [
+    (("| ui | the row is shown |", "| unit | the row is shown |"), "level `unit`, but a planned case is api or ui or e2e"),
+    (("| ui | the row is shown |", "| ui | |"), "say why it is `ui`"),
+    (("| ui | the row is shown |", "| api | a server answer |"), "belongs in the `api` screen row only"),
+    (("| api | a server answer |\n| PROJ-12/TC-1.4", "| e2e | a journey |\n| PROJ-12/TC-1.4"), "only in the `api` screen row"),
+    ((UI_ROW, UI_ROW.removesuffix(" ui | the row is shown |")), "a row needs 7 cells"),
+])
+def test_a_planned_case_needs_a_level_that_fits_its_screen(planned, edit, problem):
+    code, violations = check(planned(edit))
+
+    assert code == 2
+    assert any(problem in violation for violation in violations), violations
+
+
+def test_a_plan_approved_without_levels_still_passes(planned):
+    old = (UI_ROW, UI_ROW.removesuffix(" ui | the row is shown |"))
+
+    assert check(planned(old, ("Approval: pending", "Approval: approved 2026-12-29")), "--approved") == (0, [])
+
+
 def test_a_case_listed_twice_is_refused(planned):
-    row = "| PROJ-12/TC-2.2 | — | left-out | — | no live verdict |\n"
+    row = "| PROJ-12/TC-2.2 | — | left-out | — | no live verdict | — | |\n"
 
     assert check(planned((row, row + row)))[1] == ["PROJ-12/TC-2.2: listed twice"]
 

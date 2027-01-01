@@ -8,19 +8,19 @@
 
 ## Cases
 
-| Case | Test file | Status | Data created | Reason |
-|---|---|---|---|---|
-| PROJ-12/TC-1.1 | e2e/tests/orders.spec.ts | automate | one order | |
-| PROJ-12/TC-1.2 | e2e/tests/orders.spec.ts | automate | — | |
-| PROJ-12/TC-1.3 | e2e/tests/orders.spec.ts | expected-failure | one order | PROJ-51 |
-| PROJ-12/TC-1.4 | e2e/tests/orders.spec.ts | expected-failure | — | PROJ-52 |
-| PROJ-12/TC-1.5 | — | left-out | — | failed, no filed bug |
-| PROJ-12/TC-1.6 | — | left-out | — | partly confirmed |
-| PROJ-12/TC-1.7 | — | left-out | — | blocked, never run |
-| PROJ-12/TC-1.8 | — | left-out | — | unverified |
-| PROJ-12/TC-1.9 | — | left-out | — | static only |
-| PROJ-12/TC-2.1 | — | left-out | — | deferred |
-| PROJ-12/TC-2.2 | — | left-out | — | no live verdict |
+| Case | Test file | Status | Data created | Reason | Level | Why this level |
+|---|---|---|---|---|---|---|
+| PROJ-12/TC-1.1 | e2e/tests/orders.spec.ts | automate | one order | | ui | the form is the subject |
+| PROJ-12/TC-1.2 | e2e/tests/orders.spec.ts | automate | — | | ui | the row is shown |
+| PROJ-12/TC-1.3 | e2e/tests/orders.spec.ts | expected-failure | one order | PROJ-51 | api | a server answer |
+| PROJ-12/TC-1.4 | e2e/tests/orders.spec.ts | expected-failure | — | PROJ-52 | api | a server answer |
+| PROJ-12/TC-1.5 | — | left-out | — | failed, no filed bug | — | |
+| PROJ-12/TC-1.6 | — | left-out | — | partly confirmed | — | |
+| PROJ-12/TC-1.7 | — | left-out | — | blocked, never run | — | |
+| PROJ-12/TC-1.8 | — | left-out | — | unverified | — | |
+| PROJ-12/TC-1.9 | — | left-out | — | static only | — | |
+| PROJ-12/TC-2.1 | — | left-out | — | deferred | — | |
+| PROJ-12/TC-2.2 | — | left-out | — | no live verdict | — | |
 
 ## Screens
 
