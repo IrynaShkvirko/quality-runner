@@ -256,6 +256,19 @@ table { width: 100%; border-collapse: collapse; font-size: var(--font-size-sm); 
 .case-body .markdown li { margin-block: 4px; }
 .case-body summary, .case-rest summary { cursor: pointer; color: var(--color-text-muted); }
 .case-body details .facts, .case-rest .folds { margin-top: 12px; }
+.bug h2 button { align-items: baseline; }
+.bug-head { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.bug-title { font-size: var(--font-size-sm); overflow-wrap: anywhere; }
+.bug-facts { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: var(--font-size-xs); font-weight: 400; color: var(--color-text-muted); }
+.bug-severity { color: var(--color-wait); font-weight: var(--font-weight-semibold); }
+.bug-severity:is([data-severity='blocker'], [data-severity='critical'], [data-severity='major']) { color: var(--color-bad); }
+.bug-severity:is([data-severity='minor'], [data-severity='low'], [data-severity='trivial']) { color: var(--color-text-2); }
+.bug .fold-body { font-size: var(--font-size-sm); }
+.bug .facts { gap: 12px; }
+.bug dt { font-weight: var(--font-weight-semibold); color: var(--color-text-2); }
+.bug dd { overflow-wrap: anywhere; }
+.bug .markdown :is(ul, ol) { margin: 0; padding-inline-start: 1.3em; }
+@media (max-width: 760px) { .bug .facts > div { grid-template-columns: minmax(0, 1fr); gap: 2px; } }
 @media (max-width: 760px) {
   .case-body .facts > div { grid-template-columns: minmax(0, 1fr); gap: 2px; }
   .table-wrap td.case-title { min-width: 0; }

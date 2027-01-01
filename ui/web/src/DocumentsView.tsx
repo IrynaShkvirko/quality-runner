@@ -1,12 +1,14 @@
 import { useEffect, useState, type KeyboardEvent } from 'react';
 import type { DocumentEntry } from './api';
+import { BugsView } from './BugsView';
 import { DocumentView } from './DocumentView';
 
-/** The server's document kinds, in the order the method writes them. */
+/** The server's document kinds, in the order the method writes them. Bugs are gathered from a feature's files. */
 const KINDS = [
   { kind: 'context', label: 'Context', empty: 'No context files yet.' },
   { kind: 'note', label: 'Feature notes', empty: 'No feature notes yet.' },
   { kind: 'test_cases', label: 'Test cases', empty: 'No test cases yet.' },
+  { kind: 'bugs', label: 'Bugs', empty: 'No bugs yet.' },
   { kind: 'report', label: 'Reports', empty: 'No reports yet.' },
 ];
 
@@ -21,7 +23,9 @@ interface DocumentsViewProps {
 
 export function DocumentsView({ documents, read, initial }: DocumentsViewProps) {
   const filesOf = (kind: string) =>
-    documents.filter((entry) => entry.kind === kind).sort((a, b) => b.modified.localeCompare(a.modified));
+    documents
+      .filter((entry) => (kind === 'bugs' ? entry.kind === 'note' && !entry.path.endsWith('.bug-drafts.md') : entry.kind === kind))
+      .sort((a, b) => b.modified.localeCompare(a.modified));
   const [kind, setKind] = useState(
     () => documents.find((entry) => entry.path === initial)?.kind ?? KINDS.find((tab) => filesOf(tab.kind).length > 0)?.kind ?? 'context',
   );
@@ -61,7 +65,7 @@ export function DocumentsView({ documents, read, initial }: DocumentsViewProps) 
             onClick={() => setKind(tab.kind)}
             onKeyDown={onKeyDown}
           >
-            {tab.label} <span className="count">{filesOf(tab.kind).length}</span>
+            {tab.label} {tab.kind === 'bugs' ? null : <span className="count">{filesOf(tab.kind).length}</span>}
           </button>
         ))}
       </div>
@@ -84,7 +88,11 @@ export function DocumentsView({ documents, read, initial }: DocumentsViewProps) 
               ))}
             </ul>
             <article className="card document" aria-label={fileName(open.path)}>
-              <DocumentView key={open.path} path={open.path} version={open.modified} kind={open.kind} read={read} />
+              {kind === 'bugs' ? (
+                <BugsView key={`bugs ${open.path}`} note={open} documents={documents} read={read} />
+              ) : (
+                <DocumentView key={open.path} path={open.path} version={open.modified} kind={open.kind} read={read} />
+              )}
             </article>
           </>
         ) : (

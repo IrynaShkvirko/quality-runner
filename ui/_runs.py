@@ -24,7 +24,7 @@ HEADER_TEXT = ("date", "status", "platform", "env", "build")
 HEADER_LISTS = ("modules", "phases")
 # kind -> the config key whose folder holds it
 DOCUMENTS = {"context": "context.file", "note": "qa.feature_notes", "test_cases": "qa.test_cases",
-             "report": "reports.dir"}
+             "report": "reports.dir", "writes": "tracker.write_log"}
 SUFFIXES = (".md", ".json")
 WORKTREES = ".claude/worktrees"
 TICKET_KEY = re.compile(r"\b[A-Z][A-Z0-9_]+-\d+\b")

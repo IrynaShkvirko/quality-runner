@@ -136,3 +136,16 @@ def test_publish_runs_the_command_and_returns_the_url(report_project):
 
 def test_publish_to_an_unknown_target_is_a_config_error(report_project):
     assert report_project.run("publish", "--target", "nope")[0] == 3
+
+
+def test_a_bug_without_a_ticket_so_far_is_listed(report_project):
+    writes = report_project.root / "qa-work" / "writes" / "PROJ-12.md"
+    writes.write_text("## Duplicate search\n\n| Finding | Query | Results | Opened | Decision |\n|---|---|---|---|---|\n"
+                      "| BUG-3 | q | 0 | — | new-bug |\n\n## Bugs\n\n| Finding | Title | Ticket |\n|---|---|---|\n")
+    writes.with_suffix(".drafts.md").write_text("# Drafts\n\n## BUG-3 · The name is cut\n\nText\n")
+
+    report_project.run("build")
+
+    assert report_project.result()["bugs"] == [
+        {"finding": "BUG-3", "title": "The name is cut", "ticket": "—", "status": "waiting for approval"}]
+    assert "No new bugs" not in report_project.report.read_text()

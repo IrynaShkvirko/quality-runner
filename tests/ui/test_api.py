@@ -47,6 +47,15 @@ def test_one_run_and_its_events(cfg):
     assert respond(cfg, "/api/runs/2026-08-05-orders-web/events") == (200, {"events": []})
 
 
+def test_the_ticket_drafts_are_served_beside_the_notes(cfg):
+    (cfg.root / "qa-work/writes").mkdir(parents=True)
+    (cfg.root / "qa-work/writes/KEY-4.drafts.md").write_text("# Drafts", encoding="utf-8")
+
+    listed = {row["path"]: row["kind"] for row in _runs.list_documents(cfg)}
+
+    assert listed["qa-work/writes/KEY-4.drafts.md"] == "writes"
+
+
 def test_documents_by_kind(cfg):
     listed = {row["path"]: row["kind"] for row in respond(cfg, "/api/documents")[1]["documents"]}
 
