@@ -10,6 +10,7 @@ import { CONTINUE, Recovery } from './Recovery';
 import { RunCard } from './RunCard';
 import { TestProgress } from './TestProgress';
 import { RunHeader, type PanelSwitch } from './RunHeader';
+import type { RunActions } from './RunMenu';
 import { askedFor } from './runStatus';
 
 const STATE: Record<Launch['state'], string> = {
@@ -29,6 +30,8 @@ const STOPS: [boolean, string, string][] = [
 
 interface StartRunProps {
   launch: Launch | null;
+  /** Archive and Delete of the shown run. */
+  actions?: RunActions;
   /** The project's `gates.mode`: what a run does when the command does not say. */
   gates: string;
   /** How the shown run closed, '' while it is open. */
@@ -55,7 +58,7 @@ interface StartRunProps {
   onDrop: (id: string) => Promise<void>;
 }
 
-export function StartRun({ launch, gates, over = '', compose, busy = false, onStarted, readTimeline, readUsage, onOpen, onConsole, readPanel, readThread, onOpenDocument, panel, onStart, onStop, onAnswer, onDrop, onNext, onDecide }: StartRunProps) {
+export function StartRun({ launch, gates, over = '', compose, busy = false, onStarted, readTimeline, readUsage, onOpen, onConsole, readPanel, readThread, onOpenDocument, panel, onStart, onStop, onAnswer, onDrop, onNext, onDecide, actions }: StartRunProps) {
   const [error, setError] = useState('');
   const [sending, setSending] = useState(false);
   const [chosen, setChosen] = useState<boolean | null>(null);
@@ -134,7 +137,7 @@ export function StartRun({ launch, gates, over = '', compose, busy = false, onSt
   const waiting = Boolean(question || permissions.length) || stuck;
   return (
     <>
-      <RunHeader launch={launch} panel={panel} onOpen={onOpen} onConsole={onConsole} onStop={() => void act(onStop)} />
+      <RunHeader {...actions} launch={launch} panel={panel} onOpen={onOpen} onConsole={onConsole} onStop={() => void act(onStop)} />
       <section className="thread" aria-label="Last started run">
         <RunThread launch={launch} asked={asked} read={readThread} waits={question?.question ?? permissions[0]?.id}>
           <RunCard

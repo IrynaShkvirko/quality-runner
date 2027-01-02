@@ -134,6 +134,11 @@ holds a gate, a permission or a question, a failed or stopped session and a fini
 wrote something in the last 30 minutes; **Unfinished** holds older open runs; **Settled**, which you can close, holds
 closed and provisional ones.
 
+**Archive**, on a card or in the run's `⋯` menu, only takes a run out of the list and out of **All runs**; the
+**Archived** filter shows it again. **Delete run**, in the menu, removes its conversation, run journal and attached
+files for good, after asking. Its test cases, bugs, reports, branches and tickets stay. A run that is going, or a
+journal written in the last 30 minutes by a run started elsewhere, is not deleted.
+
 The bar at the top opens the pages below. **Runs** goes back to the run you looked at last, **All runs** above the
 cards lists every run in one table, and **Settings** holds Connections, Capabilities and Config & limits. **Live**
 beside the name refreshes the page when you click it. The 5-hour and weekly numbers at the right show your plan's use as

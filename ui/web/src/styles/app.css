@@ -577,3 +577,16 @@ table { width: 100%; border-collapse: collapse; font-size: var(--font-size-sm); 
   .connections li { grid-template-columns: minmax(0, 1fr) auto; }
   .connections li > div { grid-column: 1 / -1; order: 1; }
 }
+
+/* A run's archive button, over the corner of its card while the pointer or the keyboard is on it. */
+.runs li { position: relative; }
+.run-archive { position: absolute; right: 8px; bottom: 8px; display: flex; padding: 5px; border: 1px solid var(--color-line-2); border-radius: 7px; background: var(--color-page); color: var(--color-text); cursor: pointer; opacity: 0; }
+.runs li:hover .run-archive, .runs li:focus-within .run-archive { opacity: 1; }
+.runs li:hover .run-state, .runs li:focus-within .run-state { margin-right: 28px; }
+@media (hover: none) { .run-archive { opacity: 1; } .runs li .run-state { margin-right: 28px; } }
+
+.confirm-back { position: fixed; inset: 0; z-index: 50; display: grid; place-items: center; padding: 16px; background: rgb(0 0 0 / 55%); }
+.confirm { max-width: 420px; margin: 0; }
+.confirm h2 { margin-top: 0; }
+.confirm-actions { display: flex; justify-content: flex-end; gap: 8px; }
+.confirm .danger { color: var(--color-bad); border-color: var(--color-bad); }

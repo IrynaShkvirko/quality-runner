@@ -50,3 +50,31 @@ describe('RunHeader', () => {
     expect(await screen.findByText('The browser did not allow copying')).toBeTruthy();
   });
 });
+
+describe('RunMenu actions', () => {
+  it('archives, and deletes only after the question is answered', async () => {
+    const archive = vi.fn();
+    const remove = vi.fn().mockRejectedValueOnce(new Error('stop the run first')).mockResolvedValue(undefined);
+    render(<RunHeader launch={{ ...launch, state: 'finished' }} onStop={vi.fn()} onArchive={archive} onDelete={remove} />);
+    const more = () => fireEvent.click(screen.getByRole('button', { name: 'More actions' }));
+
+    more();
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Archive run' }));
+    expect(archive).toHaveBeenCalledWith(true);
+
+    more();
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Delete run' }));
+    expect(remove).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'Delete run' }));
+    expect((await screen.findByRole('alert')).textContent).toBe('stop the run first');
+    fireEvent.click(screen.getByRole('button', { name: 'Delete run' }));
+    await vi.waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+  });
+
+  it('does not offer to delete a run that is going', () => {
+    render(<RunHeader launch={launch} onStop={vi.fn()} onDelete={vi.fn()} />);
+    fireEvent.click(screen.getByRole('button', { name: 'More actions' }));
+
+    expect((screen.getByRole('menuitem', { name: 'Delete run' }) as HTMLButtonElement).disabled).toBe(true);
+  });
+});

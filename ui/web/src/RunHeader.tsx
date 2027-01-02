@@ -3,19 +3,18 @@
  */
 import { useState } from 'react';
 import type { Launch } from './api';
-import { usePopover } from './popover';
+import { RunMenu, type RunActions } from './RunMenu';
 import { Icon } from './Sidebar';
 
 const TERMINAL = 'M5 7l5 5-5 5M12 17h7';
 const PANEL = 'M4 5h16v14H4zM14 5v14';
-const MORE = 'M5 12h.01M12 12h.01M19 12h.01';
 
 export interface PanelSwitch {
   shown: boolean;
   toggle: () => void;
 }
 
-interface RunHeaderProps {
+interface RunHeaderProps extends RunActions {
   launch: Launch;
   panel?: PanelSwitch;
   onOpen?: (run: string) => void;
@@ -23,25 +22,18 @@ interface RunHeaderProps {
   onStop: () => void;
 }
 
-export function RunHeader({ launch, panel, onOpen, onConsole, onStop }: RunHeaderProps) {
-  const { open, setOpen, box } = usePopover<HTMLDivElement>();
+export function RunHeader({ launch, panel, onOpen, onConsole, onStop, ...actions }: RunHeaderProps) {
   const [copied, setCopied] = useState('');
   const run = launch.run ?? '';
   const key = launch.name?.split(' · ')[0] || 'Run';
 
   const copy = async () => {
-    setOpen(false);
     try {
       await navigator.clipboard.writeText(launch.resume);
       setCopied('Command copied');
     } catch {
       setCopied('The browser did not allow copying');
     }
-  };
-
-  const choose = (action: () => void) => () => {
-    setOpen(false);
-    action();
   };
 
   return (
@@ -88,26 +80,23 @@ export function RunHeader({ launch, panel, onOpen, onConsole, onStop }: RunHeade
             <Icon path={PANEL} />
           </button>
         ) : null}
-        <div className="menu-anchor" ref={box}>
-          <button type="button" className="icon-button" aria-label="More actions" aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(!open)}>
-            <Icon path={MORE} />
-          </button>
-          {open ? (
-            <div className="header-menu" role="menu">
+        <RunMenu {...actions} going={launch.state === 'running' || launch.state === 'queued'}>
+          {(choose) => (
+            <>
               {run && onOpen ? (
                 <button type="button" role="menuitem" onClick={choose(() => onOpen(run))}>
                   Open run
                 </button>
               ) : null}
-              <button type="button" role="menuitem" onClick={() => void copy()}>
+              <button type="button" role="menuitem" onClick={choose(() => void copy())}>
                 Copy terminal command
               </button>
               <button type="button" role="menuitem" disabled={launch.state !== 'running' && launch.state !== 'queued'} onClick={choose(onStop)}>
                 Stop run
               </button>
-            </div>
-          ) : null}
-        </div>
+            </>
+          )}
+        </RunMenu>
       </div>
     </header>
   );

@@ -14,6 +14,7 @@ const FILTERS = [
   ['waiting', 'Waiting for you'],
   ['in-progress', 'In progress'],
   ['closed', 'Closed'],
+  ['archived', 'Archived'],
 ] as const;
 
 const FILTERED: Record<string, Group[]> = { waiting: ['waiting'], 'in-progress': ['working', 'unfinished'], closed: ['settled'] };
@@ -28,9 +29,12 @@ interface SidebarProps {
   selectedId: string;
   onPage: (page: Page) => void;
   onRun: (id: string) => void;
+  /** The keys of the runs put out of the list; they show under the Archived filter. */
+  archived?: string[];
+  onArchive?: (key: string, archived: boolean) => void;
 }
 
-export function Sidebar({ runs, launches, shownKey, onLaunch, page, selectedId, onPage, onRun }: SidebarProps) {
+export function Sidebar({ runs, launches, shownKey, onLaunch, page, selectedId, onPage, onRun, archived = [], onArchive }: SidebarProps) {
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState('');
   const [filtering, setFiltering] = useState(false);
@@ -56,7 +60,8 @@ export function Sidebar({ runs, launches, shownKey, onLaunch, page, selectedId, 
       };
     })
     .filter((row) => `${row.hint ?? ''} ${row.title} ${row.repo ?? ''} ${row.branch ?? ''}`.toLowerCase().includes(query.trim().toLowerCase()))
-    .filter((row) => !filter || FILTERED[filter].includes(row.status.group));
+    .filter((row) => archived.includes(row.key) === (filter === 'archived'))
+    .filter((row) => !filter || filter === 'archived' || FILTERED[filter].includes(row.status.group));
   // A search or a filter is looking for something: closing Settled does not hide what it finds.
   const looking = query.trim() !== '' || filter !== '';
 
@@ -130,7 +135,13 @@ export function Sidebar({ runs, launches, shownKey, onLaunch, page, selectedId, 
                       <ul>
                         {mine.map(({ key, open, ...row }) => (
                           <li key={key}>
-                            <RunCardRow {...row} now={now} onClick={open} />
+                            <RunCardRow
+                              {...row}
+                              now={now}
+                              onClick={open}
+                              archived={filter === 'archived'}
+                              onArchive={onArchive && (() => onArchive(key, filter !== 'archived'))}
+                            />
                           </li>
                         ))}
                       </ul>

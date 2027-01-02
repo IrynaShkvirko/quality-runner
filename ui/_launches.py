@@ -7,13 +7,18 @@ restart shows them again; what was still queued does not start by itself.
 from __future__ import annotations
 
 import threading
+import time
 from collections.abc import Callable
 
+import _archive
+import _attachments
 import _config
+import _runs
 import _saved
 from _launch import Launcher, Settings
 
 MAX_RUNS = 20    # the longest unused one is forgotten first; its journal and documents stay
+QUIET = 30 * 60    # a journal written since may belong to a run in a terminal, as the run list assumes
 
 
 class Launches:
@@ -86,10 +91,65 @@ class Launches:
             _saved.write(_saved.file(self.cfg), [run.snapshot() for run in list(self._runs.values())])
 
     def get(self, key: str = "") -> Launcher | None:
-        """The run of that key; without one, the latest. None when there is no such run."""
+        """The run of that key; without one, the latest that is not archived. None when there is no such run."""
         if key:
             return self._runs.get(key)
-        return next(reversed(list(self._runs.values())), None)
+        hidden = _archive.read(self.cfg)
+        return next((run for run in reversed(list(self._runs.values())) if run.key not in hidden), None)
+
+    def archived(self) -> list[str]:
+        return sorted(_archive.read(self.cfg))
+
+    def _journal_of(self, name: str) -> tuple[Launcher | None, str]:
+        """The run started here that has that key, and the journal: that run's, else the one of that name."""
+        if run := self._runs.get(name):
+            return run, (run.state() or {}).get("run", "")
+        return None, name if _runs.journal_written(self.cfg, name) is not None else ""
+
+    def archive(self, name: str, archived: bool) -> tuple[int, dict]:
+        """Put a run out of the lists, or bring it back. It goes on as it was."""
+        run, journal = self._journal_of(name)
+        if not run and not journal:
+            return 404, {"error": "there is no such run"}
+        with self._saving:
+            names = _archive.read(self.cfg)
+            both = {name, journal} - {""}    # the journal stays hidden when the card is forgotten
+            try:
+                _archive.write(self.cfg, names | both if archived else names - both)
+            except OSError:
+                return 500, {"error": "the list of archived runs could not be written"}
+        return 200, {}
+
+    def remove(self, name: str) -> tuple[int, dict]:
+        """Delete a run for good: its card, conversation, attached files and journal. Documents, branches and
+        tickets stay."""
+        run, journal = self._journal_of(name)
+        if not run and not journal:
+            return 404, {"error": "there is no such run"}
+        others = [other for other in list(self._runs.values()) if other is not run]
+        shared = bool(journal) and any((other.state() or {}).get("run") == journal for other in others)
+        if not run:
+            if shared:
+                return 409, {"error": "this run was started here: delete it from its card"}
+            if time.time() - (_runs.journal_written(self.cfg, journal) or 0) < QUIET:
+                return 409, {"error": "this run was written to in the last 30 minutes: it may still be going"}
+        with self._slot:    # so that it is not taken from the queue meanwhile
+            if run and (run.running or run.queued):
+                return 409, {"error": "stop the run before deleting it"}
+            if run:
+                self._runs.pop(run.key, None)
+        if run:
+            for session in {run.key, *(row["session"] for row in (run.state() or {}).get("sessions", []))}:
+                _attachments.remove(run.cfg, session)
+            self.save()
+        if journal and not shared:
+            _runs.delete_run(self.cfg, journal)
+        with self._saving:
+            try:
+                _archive.write(self.cfg, _archive.read(self.cfg) - {name, journal})
+            except OSError:
+                pass    # a name left over hides nothing: the run is gone
+        return 200, {}
 
     def _of(self, session: str) -> Launcher | None:
         return next((run for run in list(self._runs.values()) if run.session == session), None)

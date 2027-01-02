@@ -22,9 +22,10 @@ interface AllRunsProps {
   readUsage: () => Promise<Usage>;
   onOpen: (run: string) => void;
   onLaunch: (key: string) => void;
+  archived?: string[];
 }
 
-export function AllRuns({ runs, launches, readUsage, onOpen, onLaunch }: AllRunsProps) {
+export function AllRuns({ runs, launches, readUsage, onOpen, onLaunch, archived = [] }: AllRunsProps) {
   const [usage, setUsage] = useState<Usage | null>(null);
   const [group, setGroup] = useState<Group | ''>('');
   const [query, setQuery] = useState('');
@@ -43,7 +44,9 @@ export function AllRuns({ runs, launches, readUsage, onOpen, onLaunch }: AllRuns
 
   const now = new Date();
   const priced = usage?.priced ?? false;
-  const all = runRows(runs, launches, now).map((row) => ({ ...row, ...named(row) }));
+  const all = runRows(runs, launches, now)
+    .filter((row) => !archived.includes(row.key))
+    .map((row) => ({ ...row, ...named(row) }));
   const wanted = query.trim().toLowerCase();
   const rows = all
     .filter((row) => !group || row.status.group === group)

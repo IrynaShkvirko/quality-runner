@@ -1,7 +1,7 @@
 """What the UI reads from a project's QA root: run journals, their event files, and the documents the runs produced.
 
 With ``git.worktree_per_session`` a run writes its files in a worktree of its own, so those are read as well
-(``checkouts``). Read-only. A request never becomes a path: a run or a document is served only when it is in the list
+(``checkouts``). Only ``delete_run`` writes. A request never becomes a path: a run or a document is served only when it is in the list
 built here.
 """
 from __future__ import annotations
@@ -98,6 +98,25 @@ def _journals(cfg: _config.Config) -> dict[str, tuple[Path, _config.Config]]:
             if not held or _replaces((path, _events_file(path)), (held[0], _events_file(held[0]))):
                 found[path.stem] = (path, checkout)
     return found
+
+
+def journal_written(cfg: _config.Config, run: str) -> float | None:
+    """When the run's journal or events were last written; None when there is no such run."""
+    if run not in (found := _journals(cfg)):
+        return None
+    journal = found[run][0]
+    return max(path.stat().st_mtime for path in (journal, _events_file(journal)) if path.is_file())
+
+
+def delete_run(cfg: _config.Config, run: str) -> None:
+    """Remove the run's journal and events from every checkout that has them. Its documents stay."""
+    for other in checkouts(cfg):
+        if other.is_none("qa.runs"):
+            continue
+        for journal in _journal.list_journals(other.abs(other.get("qa.runs"))):
+            if journal.stem == run:
+                _events_file(journal).unlink(missing_ok=True)
+                journal.unlink(missing_ok=True)
 
 
 def home(cfg: _config.Config, run: str) -> _config.Config:

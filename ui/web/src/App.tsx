@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
-import { fetchContent, fetchDocuments, fetchRuns, fetchTimeline, fetchUsage, fetchConnections, fetchSettings, fetchAbilities, fetchOverview, fetchLimits, fetchConsole, fetchPanel, fetchThread, WrongToken, fetchLaunch, startRun, stopRun, answerRun, dropMessage, nextPhase, decidePermission, type DocumentEntry, type Launch, type Run } from './api';
+import { fetchContent, fetchDocuments, fetchRuns, fetchTimeline, fetchUsage, fetchConnections, fetchSettings, fetchAbilities, fetchOverview, fetchLimits, fetchConsole, fetchPanel, fetchThread, WrongToken, fetchLaunch, startRun, stopRun, answerRun, dropMessage, archiveRun, deleteRun, nextPhase, decidePermission, type DocumentEntry, type Launch, type Run } from './api';
 import { Shell } from './Shell';
 import { followChanges } from './stream';
 import { savedTheme, showTheme } from './theme';
@@ -33,6 +33,7 @@ export function App() {
   /** The key of the run you chose to look at, '' for the latest. */
   const chosen = useRef('');
   const [gates, setGates] = useState('single-approval');
+  const [archived, setArchived] = useState<string[]>([]);
   /** How many sessions the server runs at once. */
   const [parallel, setParallel] = useState(1);
   /** The started run has its own order: its steps are read far more often than the rest. */
@@ -47,6 +48,7 @@ export function App() {
     setLaunch(found.launch);
     setLaunches(found.launches);
     setGates(found.gates);
+    setArchived(found.archived);
     setParallel(found.parallel);
   };
 
@@ -116,6 +118,20 @@ export function App() {
         onAnswer={async (id, answer, files) => {
           await answerRun(session.token, id, answer, files);
           chosen.current = automates(answer) ? '' : chosen.current;
+          await load(session.token, true);
+        }}
+        archived={archived}
+        onArchive={async (id, put) => {
+          try {
+            await archiveRun(session.token, id, put);
+            await load(session.token, true);
+          } catch (failure) {
+            setError(reason(failure));
+          }
+        }}
+        onRemove={async (id) => {
+          await deleteRun(session.token, id);
+          if (chosen.current === id) chosen.current = '';
           await load(session.token, true);
         }}
         onDrop={async (id) => {

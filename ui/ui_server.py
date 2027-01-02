@@ -110,7 +110,8 @@ class Handler(BaseHTTPRequestHandler):
         elif self.command == "GET" and self.path == "/api/stream":
             self._stream()
         elif path in ("/api/launch", "/api/launch/console", "/api/launch/panel", "/api/launch/thread", "/api/launch/stop", "/api/launch/answer",
-                      "/api/launch/next", "/api/launch/permission", "/api/launch/drop") and self.server.launcher is not None:
+                      "/api/launch/next", "/api/launch/permission", "/api/launch/drop",
+                      "/api/launch/archive", "/api/launch/delete") and self.server.launcher is not None:
             self._launch(path)
         elif self.command == "GET" and path == "/api/capabilities" and self.server.cfg is not None:
             self._answer(200, capabilities(self.server.cfg))
@@ -161,7 +162,8 @@ class Handler(BaseHTTPRequestHandler):
         key = parse_qs(urlsplit(self.path).query).get("run", [""])[0]    # which run a read is about
         if self.command == "GET" and path == "/api/launch":
             self._answer(200, {"launch": launcher.state(key) or launcher.state(), "launches": launcher.states(),
-                               "gates": str(launcher.cfg.get("gates.mode")), "parallel": launcher.settings.parallel})
+                               "gates": str(launcher.cfg.get("gates.mode")), "parallel": launcher.settings.parallel,
+                               "archived": launcher.archived()})
         elif self.command == "GET" and path == "/api/launch/console":
             self._answer(200, {"console": launcher.console(key)})
         elif self.command == "GET" and path == "/api/launch/panel":
@@ -179,6 +181,16 @@ class Handler(BaseHTTPRequestHandler):
                 self._answer(*launcher.answer(session, answer, files))
             else:
                 self._answer(400, {"error": "send JSON with the run's id and the answer"})
+        elif self.command == "POST" and path == "/api/launch/archive":
+            body = self._body()
+            name, archived = body.get("id"), body.get("archived")
+            if isinstance(name, str) and isinstance(archived, bool):
+                self._answer(*launcher.archive(name, archived))
+            else:
+                self._answer(400, {"error": "send JSON with the run's id and archived"})
+        elif self.command == "POST" and path == "/api/launch/delete":
+            name = self._body().get("id")
+            self._answer(*launcher.remove(name if isinstance(name, str) else ""))
         elif self.command == "POST" and path == "/api/launch/drop":
             session = self._body().get("id")
             self._answer(*launcher.drop(session if isinstance(session, str) else ""))
