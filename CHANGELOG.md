@@ -7,6 +7,7 @@ All notable changes to this package are documented here. The format follows
 ## [Unreleased]
 
 ### Added
+- The message that ends a session says either `Nothing` or what you need to do now, never both.
 - The **Documents** page lists features on the left, with their titles and counts of cases and bugs. It can be searched
   by key or title, and folds features not changed for 30 days under **Older**.
 - A run can be archived, from its card in the sidebar or its menu, and brought back under the **Archived** filter. It

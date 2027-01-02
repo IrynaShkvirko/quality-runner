@@ -85,7 +85,7 @@ The reader wants to know how it went and what to do now: up to 10 lines, blank l
 
 **CHANGED FROM THE PLAN:** {what differs from what the human approved}
 
-**NEEDS YOU:** {the one thing to do, or "nothing"}
+**NEEDS YOU:** {only the word Nothing, or only the action needed now; never both, no later needs}
 
 **NEXT:** {the next phase or batch}
 
