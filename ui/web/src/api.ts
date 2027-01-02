@@ -204,6 +204,11 @@ export interface DocumentEntry {
   path: string;
   kind: string;
   modified: string;
+  /** The tracker's titles of those features that have one. */
+  titles?: Record<string, string>;
+  /** The ids of a test-case file's cases, and of a note's bugs. */
+  cases?: string[];
+  bugs?: string[];
   /** The features the file is about; none for a file of no one feature. */
   features?: string[];
 }

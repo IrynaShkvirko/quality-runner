@@ -2,6 +2,7 @@ import { useEffect, useState, type KeyboardEvent } from 'react';
 import type { DocumentEntry } from './api';
 import { BugsView } from './BugsView';
 import { DocumentView } from './DocumentView';
+import { FeatureList, featureRows, featuresOf, named, OTHER } from './FeatureList';
 
 /** The tabs of a feature, in the order the method writes the files. Bugs are gathered from its note and drafts. */
 const TABS = [
@@ -17,12 +18,7 @@ const TABS = [
   { kind: 'report', label: 'Reports', empty: 'No report' },
 ];
 
-/** The picker's entry for files of no one feature. */
-const OTHER = '';
-
 const fileName = (path: string): string => path.slice(path.lastIndexOf('/') + 1).replace(/\.md$/, '');
-
-const featuresOf = (entry: DocumentEntry): string[] => (entry.features?.length ? entry.features : [OTHER]);
 
 interface DocumentsViewProps {
   documents: DocumentEntry[];
@@ -34,7 +30,8 @@ interface DocumentsViewProps {
 export function DocumentsView({ documents, read, initial }: DocumentsViewProps) {
   // The drafts and writes of a run are only read by the Bugs tab.
   const shown = documents.filter((entry) => entry.kind !== 'writes').sort((a, b) => b.modified.localeCompare(a.modified));
-  const features = [...new Set(shown.flatMap(featuresOf))].sort((a, b) => Number(a === OTHER) - Number(b === OTHER));
+  const rows = featureRows(shown);
+  const features = rows.map((row) => row.name);
   const first = shown.find((entry) => entry.path === initial);
   const [wantedFeature, setWantedFeature] = useState<string | null>(first ? featuresOf(first)[0]! : null);
   // The feature with the newest file opens by itself.
@@ -50,6 +47,8 @@ export function DocumentsView({ documents, read, initial }: DocumentsViewProps) 
   );
   const [wanted, setWanted] = useState(initial ?? '');
 
+  const current = rows.find((row) => row.name === feature);
+  const counts: Record<string, number> = { test_cases: current?.cases ?? 0, bugs: current?.bugs ?? 0, report: filesOf('report').length };
   const files = filesOf(kind);
   const open = files.find((entry) => entry.path === wanted) ?? files[0];
   const tab = TABS.find((found) => found.kind === kind);
@@ -76,68 +75,63 @@ export function DocumentsView({ documents, read, initial }: DocumentsViewProps) 
 
   return (
     <div className="documents">
-      {features.length ? (
-        <div className="features" role="group" aria-label="Feature">
-          <span>Feature</span>
-          {features.map((name) => (
-            <button key={name} type="button" className="file" aria-current={name === feature} onClick={() => pick(name)}>
-              {name || 'Other'}
+      {rows.length ? <FeatureList features={rows} selected={feature} onPick={pick} /> : null}
+      <div className="feature-documents">
+        {current ? <h2 className="feature-title">{named(current)}</h2> : null}
+        <div role="tablist" aria-label="Documents" className="tabs">
+          {TABS.map((found) => (
+            <button
+              key={found.kind}
+              id={`tab-${found.kind}`}
+              type="button"
+              role="tab"
+              className="tab"
+              aria-selected={found.kind === kind}
+              aria-controls="document-panel"
+              tabIndex={found.kind === kind || (!tab && found === TABS[0]) ? 0 : -1}
+              onClick={() => setKind(found.kind)}
+              onKeyDown={onKeyDown}
+            >
+              {found.label}
+              {counts[found.kind] ? <span className="count"> {counts[found.kind]}</span> : null}
             </button>
           ))}
         </div>
-      ) : null}
-      <div role="tablist" aria-label="Documents" className="tabs">
-        {TABS.map((found) => (
-          <button
-            key={found.kind}
-            id={`tab-${found.kind}`}
-            type="button"
-            role="tab"
-            className="tab"
-            aria-selected={found.kind === kind}
-            aria-controls="document-panel"
-            tabIndex={found.kind === kind || (!tab && found === TABS[0]) ? 0 : -1}
-            onClick={() => setKind(found.kind)}
-            onKeyDown={onKeyDown}
-          >
-            {found.label}
-          </button>
-        ))}
-      </div>
-      <div role="tabpanel" id="document-panel" aria-label={tab ? tab.label : 'Feature note'}>
-        {open ? (
-          <>
-            {files.length > 1 ? (
-              <ul className="files" aria-label="Files">
-                {files.map((entry) => (
-                  <li key={entry.path}>
-                    <button
-                      type="button"
-                      className="file"
-                      title={entry.path}
-                      aria-current={entry.path === open.path}
-                      onClick={() => setWanted(entry.path)}
-                    >
-                      {fileName(entry.path)}
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            ) : null}
-            <article className="card document" aria-label={fileName(open.path)}>
-              {kind === 'bugs' ? (
-                <BugsView key={`bugs ${open.path}`} note={open} documents={documents} read={read} />
-              ) : (
-                <DocumentView key={open.path} path={open.path} version={open.modified} kind={open.kind} read={read} />
-              )}
-            </article>
-          </>
-        ) : (
-          <p className="note">
-            {tab?.empty ?? 'No feature note'}
-            {feature ? ` for ${feature}` : ''} yet.{tab && 'why' in tab ? ` ${tab.why}` : ''}
-          </p>
-        )}
+        <div role="tabpanel" id="document-panel" aria-label={tab ? tab.label : 'Feature note'}>
+          {open ? (
+            <>
+              {files.length > 1 ? (
+                <ul className="files" aria-label="Files">
+                  {files.map((entry) => (
+                    <li key={entry.path}>
+                      <button
+                        type="button"
+                        className="file"
+                        title={entry.path}
+                        aria-current={entry.path === open.path}
+                        onClick={() => setWanted(entry.path)}
+                      >
+                        {fileName(entry.path)}
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              ) : null}
+              <article className="card document" aria-label={fileName(open.path)}>
+                {kind === 'bugs' ? (
+                  <BugsView key={`bugs ${open.path}`} note={open} documents={documents} read={read} />
+                ) : (
+                  <DocumentView key={open.path} path={open.path} version={open.modified} kind={open.kind} read={read} />
+                )}
+              </article>
+            </>
+          ) : (
+            <p className="note">
+              {tab?.empty ?? 'No feature note'}
+              {feature ? ` for ${feature}` : ''} yet.{tab && 'why' in tab ? ` ${tab.why}` : ''}
+            </p>
+          )}
+        </div>
       </div>
     </div>
   );

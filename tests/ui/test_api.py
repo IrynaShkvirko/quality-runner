@@ -109,3 +109,13 @@ def test_a_large_file_is_refused(cfg):
     write(cfg.root / NOTE, "x" * (_runs.MAX_BYTES + 1))
 
     assert respond(cfg, f"/api/documents/content?path={NOTE}")[0] == 413
+
+
+def test_a_document_is_listed_with_the_ids_the_list_of_features_counts(tmp_path):
+    note, cases = tmp_path / "KEY-1.md", tmp_path / "cases.md"
+    note.write_text("- [ ] BUG-1: a\n- [x] **BUG-2**: b\n> **BUG-1 · a**\n## BUG-3 · c\nsee BUG-9\n", encoding="utf-8")
+    cases.write_text("### TC-1.1 one\n#### TC-1.2a two\n### TC-1.1 again\nTC-9.9\n", encoding="utf-8")
+
+    assert _runs._counted("note", note) == {"bugs": ["BUG-1", "BUG-2", "BUG-3"]}
+    assert _runs._counted("test_cases", cases) == {"cases": ["TC-1.1", "TC-1.2a"]}
+    assert _runs._counted("context", note) == {}
