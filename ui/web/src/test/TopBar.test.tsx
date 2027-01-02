@@ -65,7 +65,7 @@ describe('TopBar', () => {
     press('Runs');
     expect(heading()).toBe('second');
 
-    press(/KEY-4 · Dashboard/);
+    press(/^(?!Archive).*KEY-4 · Dashboard/);
     press('Usage');
     press('Runs');
     expect(heading()).toBe('KEY-4 · Dashboard');

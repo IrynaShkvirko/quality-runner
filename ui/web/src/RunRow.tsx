@@ -3,6 +3,9 @@
  */
 import type { Status } from './runStatus';
 
+const ARCHIVE = 'M4 5h16v4H4zM5 9v10h14V9M10 13h4';
+const UNARCHIVE = 'M4 5h16v4H4zM5 9v10h14V9M12 17v-5m-2 2 2-2 2 2';
+
 const UNITS: [Intl.RelativeTimeFormatUnit, number][] = [
   ['day', 86_400],
   ['hour', 3_600],
@@ -29,42 +32,54 @@ interface RunCardRowProps {
   status: Status;
   now: Date;
   onClick: () => void;
+  archived?: boolean;
+  onArchive?: () => void;
 }
 
-export function RunCardRow({ current, repo, at, title, hint, branch, status, now, onClick }: RunCardRowProps) {
+export function RunCardRow({ current, repo, at, title, hint, branch, status, now, onClick, archived, onArchive }: RunCardRowProps) {
   const time = at ? new Date(at) : null;
+  const verb = archived ? 'Unarchive' : 'Archive';
   return (
-    <button type="button" className="run" aria-current={current} onClick={onClick}>
-      <span className="run-line">
-        {repo ? (
-          <>
-            <span className="run-badge" aria-hidden="true">
-              {repo.split('/').pop()?.charAt(0).toUpperCase()}
-            </span>
-            <span className="run-repo" title={repo}>
-              {repo}
-            </span>
-          </>
-        ) : null}
-        {time && !Number.isNaN(time.getTime()) ? (
-          <time className="run-time" dateTime={time.toISOString()} title={time.toLocaleString()}>
-            {formatRelative(time, now)}
-          </time>
-        ) : null}
-      </span>
-      <span className="run-title" title={hint ?? title}>
-        {title}
-      </span>
-      <span className="run-line">
-        {branch ? (
-          <span className="run-branch" title={branch}>
-            {branch}
-          </span>
-        ) : null}
-        <span className="run-state" data-tone={status.tone}>
-          {status.label}
+    <>
+      <button type="button" className="run" aria-current={current} onClick={onClick}>
+        <span className="run-line">
+          {repo ? (
+            <>
+              <span className="run-badge" aria-hidden="true">
+                {repo.split('/').pop()?.charAt(0).toUpperCase()}
+              </span>
+              <span className="run-repo" title={repo}>
+                {repo}
+              </span>
+            </>
+          ) : null}
+          {time && !Number.isNaN(time.getTime()) ? (
+            <time className="run-time" dateTime={time.toISOString()} title={time.toLocaleString()}>
+              {formatRelative(time, now)}
+            </time>
+          ) : null}
         </span>
-      </span>
-    </button>
+        <span className="run-title" title={hint ?? title}>
+          {title}
+        </span>
+        <span className="run-line">
+          {branch ? (
+            <span className="run-branch" title={branch}>
+              {branch}
+            </span>
+          ) : null}
+          <span className="run-state" data-tone={status.tone}>
+            {status.label}
+          </span>
+        </span>
+      </button>
+      {onArchive ? (
+        <button type="button" className="run-archive" aria-label={`${verb} ${title}`} title={verb} onClick={onArchive}>
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" aria-hidden="true">
+            <path d={archived ? UNARCHIVE : ARCHIVE} />
+          </svg>
+        </button>
+      ) : null}
+    </>
   );
 }

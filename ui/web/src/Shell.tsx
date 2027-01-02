@@ -10,6 +10,7 @@ import { ConsoleView } from './ConsoleView';
 import { Connections } from './Connections';
 import { DocumentsView } from './DocumentsView';
 import { PhaseTimeline } from './PhaseTimeline';
+import { RunMenu, type RunActions } from './RunMenu';
 import { RunPanel } from './RunPanel';
 import { RunsTable } from './RunsTable';
 import { StartRun } from './StartRun';
@@ -34,6 +35,9 @@ interface ShellProps {
   /** All started runs. */
   launches: Launch[];
   onSelect: (key: string) => void;
+  archived?: string[];
+  onArchive?: (id: string, archived: boolean) => Promise<void>;
+  onRemove?: (id: string) => Promise<void>;
   /** How many sessions the server runs at once. */
   parallel: number;
   /** The project's `gates.mode`. */
@@ -58,7 +62,7 @@ interface ShellProps {
   readThread?: () => Promise<ThreadLog | null>;
 }
 
-export function Shell({ runs, documents, error, busy, live, launch, launches, onSelect, parallel, gates, onStart, onStop, onAnswer, onDrop, onNext, onDecide, onRefresh, readDocument, readTimeline, readUsage, readConnections, readSettings, readAbilities, readOverview, readLimits, readConsole, readPanel, readThread }: ShellProps) {
+export function Shell({ runs, documents, error, busy, live, launch, launches, onSelect, parallel, gates, onStart, onStop, onAnswer, onDrop, onNext, onDecide, onRefresh, readDocument, readTimeline, readUsage, readConnections, readSettings, readAbilities, readOverview, readLimits, readConsole, readPanel, readThread, archived = [], onArchive, onRemove }: ShellProps) {
   const [selectedId, setSelectedId] = useState('');
   const [page, setPage] = useState<Page>('run');
   /** The run from the list that was looked at last, '' for the started run. */
@@ -75,6 +79,16 @@ export function Shell({ runs, documents, error, busy, live, launch, launches, on
     }
   };
   const selected = runs.find((run) => run.id === selectedId);
+  /** What the server knows a run by: its card's key when it was started here, else its journal. */
+  const named = (run: string) => launches.find((other) => other.run === run)?.key ?? run;
+  const actions = (id: string) => ({
+    archived: archived.includes(id),
+    onArchive: onArchive && ((put: boolean) => void onArchive(id, put)),
+    onDelete: onRemove && (async () => {
+      await onRemove(id);
+      setSelectedId('');
+    }),
+  });
   const open = (next: Page) => {
     setSelectedId('');
     setDocument('');
@@ -118,6 +132,8 @@ export function Shell({ runs, documents, error, busy, live, launch, launches, on
           selectedId={selectedId}
           onPage={open}
           onRun={show}
+          archived={archived}
+          onArchive={onArchive && ((id, put) => void onArchive(id, put))}
         />
         <main className="main" data-view={page === 'console' && launch ? 'run' : page !== 'run' && page !== 'compose' ? 'document' : page === 'run' && (selected || launch) ? 'run' : undefined}>
           {SETTINGS.some(([value]) => value === page) ? (
@@ -138,6 +154,7 @@ export function Shell({ runs, documents, error, busy, live, launch, launches, on
               readUsage={readUsage}
               onOpen={show}
               onLaunch={showLaunch}
+              archived={archived}
             />
           ) : page === 'usage' ? (
             <RunsTable runs={runs} read={readUsage} onOpen={show} />
@@ -159,7 +176,7 @@ export function Shell({ runs, documents, error, busy, live, launch, launches, on
           ) : page === 'documents' ? (
             <DocumentsView documents={documents} read={readDocument} initial={document} />
           ) : selected ? (
-            <RunFacts key={selected.id} run={selected} readTimeline={readTimeline} />
+            <RunFacts key={selected.id} run={selected} readTimeline={readTimeline} {...actions(named(selected.id))} />
           ) : (
             <StartRun
               key={launch?.key}
@@ -189,6 +206,7 @@ export function Shell({ runs, documents, error, busy, live, launch, launches, on
               onDrop={onDrop}
               onNext={onNext}
               onDecide={onDecide}
+              actions={launch ? actions(launch.key ?? launch.id) : undefined}
             />
           )}
         </main>
@@ -211,7 +229,7 @@ export function Shell({ runs, documents, error, busy, live, launch, launches, on
   );
 }
 
-function RunFacts({ run, readTimeline }: { run: Run; readTimeline: ShellProps['readTimeline'] }) {
+function RunFacts({ run, readTimeline, ...actions }: { run: Run; readTimeline: ShellProps['readTimeline'] } & RunActions) {
   const facts: [string, string][] = [
     ['Status', statusLabel(run.status)],
     ['Date', run.date],
@@ -239,6 +257,9 @@ function RunFacts({ run, readTimeline }: { run: Run; readTimeline: ShellProps['r
             </>
           ) : null}
           <h1 title={run.id}>{run.name || run.id}</h1>
+        </div>
+        <div className="header-actions">
+          <RunMenu {...actions} going={status.group === 'working'} />
         </div>
       </header>
       <section className="thread" aria-label="Run">

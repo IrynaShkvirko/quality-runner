@@ -1,6 +1,7 @@
 """Starting a run from the web app: the CLI's arguments, one run at a time, only with the token."""
 import http.client
 import json
+import os
 import subprocess
 import sys
 import textwrap
@@ -90,7 +91,8 @@ def ended(server):
 
 
 def test_a_run_gets_the_command_line_as_the_cli_would(server):
-    assert call(server) == (200, {"launch": None, "launches": [], "gates": "single-approval", "parallel": 1})
+    assert call(server) == (200, {"launch": None, "launches": [], "gates": "single-approval", "parallel": 1,
+                                 "archived": []})
 
     status, value = start(server, "  Promo codes web ")
 
@@ -1053,3 +1055,52 @@ def test_a_message_that_asks_for_tests_is_read_as_the_command(typed, line):
 
 def test_without_a_feature_there_is_nothing_to_automate():
     assert _launch.automate_line("automate tc 1.1", strict=True) == ""
+
+
+def test_an_archived_run_leaves_the_default_view_and_comes_back(server):
+    key = start(server, "Promo codes web")[1]["launch"]["key"]
+    ended(server)
+
+    assert call(server, "POST", "/api/launch/archive", {"id": key, "archived": True}) == (200, {})
+    found = call(server)[1]
+    assert found["archived"] == [key] and found["launch"] is None and len(found["launches"]) == 1
+
+    assert call(server, "POST", "/api/launch/archive", {"id": key, "archived": False}) == (200, {})
+    assert call(server)[1]["launch"]["key"] == key
+
+
+def test_a_deleted_run_is_gone_after_a_restart(server):
+    key = start(server, "Promo codes web")[1]["launch"]["key"]
+    ended(server)
+    call(server, "POST", "/api/launch/archive", {"id": key, "archived": True})
+
+    assert call(server, "POST", "/api/launch/delete", {"id": key}) == (200, {})
+
+    found = call(server)[1]
+    assert found["launches"] == [] and found["archived"] == []
+    assert Launches(server.launcher.cfg, lambda change: None).states() == []
+
+
+def test_a_running_run_is_not_deleted(server):
+    key = start(server, "Promo codes hang")[1]["launch"]["key"]
+
+    assert call(server, "POST", "/api/launch/delete", {"id": key})[0] == 409
+    assert len(call(server)[1]["launches"]) == 1
+    call(server, "POST", "/api/launch/stop", {})
+
+
+def test_deleting_a_journal_keeps_the_documents_and_waits_for_a_quiet_one(server):
+    cfg = server.launcher.cfg
+    folder = cfg.abs(cfg.get("qa.runs"))
+    folder.mkdir(parents=True, exist_ok=True)
+    journal = folder / "2026-01-01-promo-web.md"
+    journal.write_text("---\nstatus: closed\n---\n", encoding="utf-8")
+    document = folder.parent / "kept.md"
+    document.write_text("kept", encoding="utf-8")
+
+    assert call(server, "POST", "/api/launch/delete", {"id": journal.stem})[0] == 409
+    os.utime(journal, (0, 0))
+    assert call(server, "POST", "/api/launch/delete", {"id": journal.stem}) == (200, {})
+    assert not journal.exists() and document.exists()
+    assert call(server, "POST", "/api/launch/delete", {"id": journal.stem})[0] == 404
+    assert call(server, "POST", "/api/launch/delete", {"id": "../kept"})[0] == 404

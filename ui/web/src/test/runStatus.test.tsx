@@ -1,5 +1,5 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Launch, Run } from '../api';
 import { launchStatus, runStatus } from '../runStatus';
 import { formatRelative } from '../RunRow';
@@ -82,5 +82,20 @@ describe('several started runs', () => {
 describe('a queued run', () => {
   it('says it is queued', () => {
     expect(launchStatus({ ...launch, state: 'queued' })).toEqual({ group: 'working', label: 'Queued', tone: 'idle' });
+  });
+});
+
+describe('archived runs', () => {
+  it('leave the list, and show under the Archived filter', () => {
+    const put = vi.fn();
+    const runs = [{ id: 'old-run', status: 'closed', date: '', modules: [], phases: [], platform: '', env: '', build: '', modified: '2026-01-01T00:00:00Z', has_events: false, name: 'KEY-1 · Old' }];
+    render(<Sidebar runs={runs} launches={[]} shownKey="" onLaunch={() => {}} page="run" selectedId="" onPage={() => {}} onRun={() => {}} archived={['old-run']} onArchive={put} />);
+    expect(screen.queryByText('KEY-1 · Old')).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Filter runs' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Archived' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Unarchive KEY-1 · Old' }));
+
+    expect(put).toHaveBeenCalledWith('old-run', false);
   });
 });

@@ -348,10 +348,10 @@ export const fetchPanel = async (token: string, run?: string): Promise<Panel | n
  * The started run that is shown, all started runs (without their steps), and where the project's runs stop for you
  * unless a run says otherwise (`gates.mode`).
  */
-export const fetchLaunch = async (token: string, run?: string): Promise<{ launch: Launch | null; launches: Launch[]; gates: string; parallel: number }> => {
-  const found = await get<{ launch?: Launch | null; launches?: Launch[]; gates?: string; parallel?: number }>(token, `/api/launch${about(run)}`);
+export const fetchLaunch = async (token: string, run?: string): Promise<{ launch: Launch | null; launches: Launch[]; gates: string; parallel: number; archived: string[] }> => {
+  const found = await get<{ launch?: Launch | null; launches?: Launch[]; gates?: string; parallel?: number; archived?: string[] }>(token, `/api/launch${about(run)}`);
   const launch = found.launch ?? null;
-  return { launch, launches: found.launches ?? (launch ? [launch] : []), gates: found.gates ?? 'single-approval', parallel: found.parallel ?? 1 };
+  return { launch, launches: found.launches ?? (launch ? [launch] : []), gates: found.gates ?? 'single-approval', parallel: found.parallel ?? 1, archived: found.archived ?? [] };
 };
 
 async function post(token: string, target: string, body: unknown): Promise<void> {
@@ -378,6 +378,12 @@ export const startRun = (token: string, args: string, notes = '', files: Upload[
 
 export const answerRun = (token: string, id: string, answer: string, files: Upload[] = []): Promise<void> =>
   post(token, '/api/launch/answer', files.length ? { id, answer, files } : { id, answer });
+
+/** `id` is a started run's key, or a journal's name. */
+export const archiveRun = (token: string, id: string, archived: boolean): Promise<void> => post(token, '/api/launch/archive', { id, archived });
+
+/** For good: the card, the conversation and the journal. Documents stay. */
+export const deleteRun = (token: string, id: string): Promise<void> => post(token, '/api/launch/delete', { id });
 
 /** Forget the message written while the session ran. */
 export const dropMessage = (token: string, id: string): Promise<void> => post(token, '/api/launch/drop', { id });
