@@ -139,6 +139,10 @@ closed and provisional ones.
 files for good, after asking. Its test cases, bugs, reports, branches and tickets stay. A run that is going, or a
 journal written in the last 30 minutes by a run started elsewhere, is not deleted.
 
+**Documents** lists the features on the left, with their titles and numbers of cases and bugs. Search by key or title;
+features not changed for 30 days are under **Older**, and files of no one feature under **Shared files**. In a narrow
+window the list is one dropdown.
+
 The bar at the top opens the pages below. **Runs** goes back to the run you looked at last, **All runs** above the
 cards lists every run in one table, and **Settings** holds Connections, Capabilities and Config & limits. **Live**
 beside the name refreshes the page when you click it. The 5-hour and weekly numbers at the right show your plan's use as

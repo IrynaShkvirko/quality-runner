@@ -7,6 +7,8 @@ All notable changes to this package are documented here. The format follows
 ## [Unreleased]
 
 ### Added
+- The **Documents** page lists features on the left, with their titles and counts of cases and bugs. It can be searched
+  by key or title, and folds features not changed for 30 days under **Older**.
 - A run can be archived, from its card in the sidebar or its menu, and brought back under the **Archived** filter. It
   can also be deleted for good: its conversation, journal and attached files go, its documents stay.
 - `automate` can be typed into a run's message box in the web app, and takes case ids (`automate tc 1.1`) to write

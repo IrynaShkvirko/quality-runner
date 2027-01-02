@@ -32,6 +32,9 @@ TICKET_KEY = re.compile(r"\b[A-Z][A-Z0-9_]+-\d+\b")
 NOTE_LINK = re.compile(r"^- Feature note:[ \t]*`([^`]+)`", re.M)
 TITLE = re.compile(r"^- \*\*Title:\*\*[ \t]*(.+?)[ \t]*$", re.M)
 MAX_TITLE = 120
+# what the list of features counts: the heading of a test case, and a bug where a note or its drafts name it
+CASE_HEAD = re.compile(r"^#{3,4} (TC-[0-9A-Z]+\.\d+[a-z]?)\b", re.M)
+BUG_HEAD = re.compile(r"^(?:- \[[ xX]\] \**|> \*\*|## )(BUG-\d+)\b", re.M)
 
 
 class TooLarge(Exception):
@@ -309,9 +312,31 @@ def _features(cfg: _config.Config, kind: str, path: Path) -> list[str]:
     return [path.name.split(".")[0]]
 
 
+def _counted(kind: str, path: Path) -> dict:
+    """``cases`` of a test-case file or ``bugs`` of a note, by id: two files may name the same one."""
+    name, found = {"test_cases": ("cases", CASE_HEAD), "note": ("bugs", BUG_HEAD)}.get(kind, ("", None))
+    if found is None:
+        return {}
+    try:
+        ids = sorted(set(found.findall(_read(path))))
+    except (OSError, TooLarge):
+        return {}
+    return {name: ids} if ids else {}
+
+
 def list_documents(cfg: _config.Config) -> list[dict]:
-    return [{"path": name, "kind": kind, "modified": _modified(path), "features": _features(cfg, kind, path)}
-            for name, (kind, path) in _documents(cfg).items()]
+    titles: dict[str, str] = {}
+    listed = []
+    for name, (kind, path) in _documents(cfg).items():
+        features = _features(cfg, kind, path)
+        entry = {"path": name, "kind": kind, "modified": _modified(path), "features": features, **_counted(kind, path)}
+        for feature in features:
+            if feature not in titles:
+                titles[feature] = ticket_title(cfg, feature) if TICKET_KEY.fullmatch(feature) else ""
+        if found := {feature: titles[feature] for feature in features if titles[feature]}:
+            entry["titles"] = found
+        listed.append(entry)
+    return listed
 
 
 def get_document(cfg: _config.Config, name: str) -> dict | None:
